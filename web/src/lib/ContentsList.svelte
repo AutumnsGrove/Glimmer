@@ -1,6 +1,12 @@
 <script lang="ts">
   import { api, type ChapterNarration } from '#lib/api.ts';
-  import { STATE_LABEL, chapterState, chapterTitle, hasUnnarrated } from '#lib/chapters.ts';
+  import {
+    STATE_LABEL,
+    chapterCost,
+    chapterState,
+    chapterTitle,
+    hasUnnarrated,
+  } from '#lib/chapters.ts';
   import { voiceInfo } from '#lib/voices.ts';
   import type { Player } from './player.svelte.ts';
 
@@ -61,7 +67,12 @@
         >
           <span class="num">{c.idx + 1}</span>
           <span class="title">{chapterTitle(c)}</span>
-          <span class="state" data-state={state}>{STATE_LABEL[state]}</span>
+          <span class="state" data-state={state}>
+            {STATE_LABEL[state]}
+            {#if chapterCost(narration[c.idx])}
+              <span class="cost">{chapterCost(narration[c.idx])}</span>
+            {/if}
+          </span>
         </button>
       </li>
     {/each}
@@ -123,8 +134,18 @@
 
   .state {
     grid-area: state;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.125rem;
     font-size: 0.8125rem;
     color: var(--text-2);
+  }
+
+  /* What the provider charged for this chapter, under what it is. It is a fact about the chapter, not a
+     control, so it sits in the same cell and takes no tap. */
+  .cost {
+    font-size: 0.75rem;
   }
 
   .state[data-state='reading'] {
