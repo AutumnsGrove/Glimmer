@@ -50,11 +50,20 @@ type Timeline struct {
 	Chunks   int
 	Narrated int
 	// Audio is the hash of the chapter file, the last part of its URL. Empty when nothing is narrated yet.
-	Audio      string
+	Audio string
+	// AudioKind says which endpoint serves that hash: a file joined from segments, or a chapter recorded
+	// whole by the paid fallback (D15).
+	AudioKind  string
 	AudioBytes int
 	DurationMS int
 	Words      []Word
 }
+
+// How a chapter's audio was made, which is also which URL serves it.
+const (
+	AudioAssembly  = "assembly"
+	AudioRendition = "rendition"
+)
 
 // Ready is whether the whole chapter is narrated.
 func (t Timeline) Ready() bool { return t.Narrated == t.Chunks }
@@ -117,6 +126,24 @@ func (s *Service) Timeline(ctx context.Context, docID string, chapterIdx int, sp
 	}
 	tl.Narrated = len(used)
 	tl.DurationMS = offset
+	tl.AudioKind = AudioAssembly
+
+	// A chapter joined from every sentence is the free path and the one to prefer. A chapter recorded whole
+	// by the fallback is the answer when the sentence path could not finish, and it is stored as one file
+	// because its frames cannot be appended (D15).
+	if tl.Narrated < tl.Chunks {
+		if r, found := s.Store.Rendition(ctx, chapter.ID, segSpec); found == nil {
+			var words []Word
+			if timingErr := json.Unmarshal([]byte(r.TimingJSON), &words); timingErr != nil {
+				return Timeline{}, fmt.Errorf("rendition %s has unreadable timing: %w", r.ID, timingErr)
+			}
+			tl.Words = words
+			tl.Narrated = tl.Chunks
+			tl.DurationMS = r.DurationMS
+			tl.Audio, tl.AudioBytes, tl.AudioKind = r.ID, r.Bytes, AudioRendition
+			return tl, nil
+		}
+	}
 	if len(used) == 0 {
 		return tl, nil
 	}
@@ -270,17 +297,32 @@ func (s *Service) ChapterNarration(ctx context.Context, docID string, spec Spec)
 	if err != nil {
 		return nil, err
 	}
-	readings, err := s.Store.Readings(ctx, []string{docID}, SegmentSpecJSON(spec.Model, spec.Voice))
+	specJSON := SegmentSpecJSON(spec.Model, spec.Voice)
+	readings, err := s.Store.Readings(ctx, []string{docID}, specJSON)
+	if err != nil {
+		return nil, err
+	}
+	whole, err := s.Store.RenditionDurations(ctx, []string{docID}, specJSON)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Narration, len(chapters))
+	byChapter := map[int]int{}
+	for _, d := range whole {
+		byChapter[d.ChapterIdx] = d.DurationMS
+	}
 	for _, r := range readings {
 		if r.Chapter < 0 || r.Chapter >= len(out) {
 			continue
 		}
 		n := &out[r.Chapter]
 		n.Chunks++
+		if _, ok := byChapter[r.Chapter]; ok {
+			// The chapter is recorded whole, so every sentence in it is spoken by that one file and its
+			// length is added once below, not once per sentence.
+			n.Done++
+			continue
+		}
 		switch {
 		case r.Narrated:
 			n.Done++
@@ -288,6 +330,11 @@ func (s *Service) ChapterNarration(ctx context.Context, docID string, spec Spec)
 		case !Speakable(r.Text):
 			// Nothing to say, so nothing to record: already done, as the job queue treats it.
 			n.Done++
+		}
+	}
+	for idx, duration := range byChapter {
+		if idx >= 0 && idx < len(out) {
+			out[idx].DurationMS = duration
 		}
 	}
 	return out, nil
@@ -301,13 +348,30 @@ func (s *Service) Narrations(ctx context.Context, docIDs []string, spec Spec) (m
 	if len(docIDs) == 0 {
 		return out, nil
 	}
-	readings, err := s.Store.Readings(ctx, docIDs, SegmentSpecJSON(spec.Model, spec.Voice))
+	specJSON := SegmentSpecJSON(spec.Model, spec.Voice)
+	readings, err := s.Store.Readings(ctx, docIDs, specJSON)
 	if err != nil {
 		return nil, err
+	}
+	whole, err := s.Store.RenditionDurations(ctx, docIDs, specJSON)
+	if err != nil {
+		return nil, err
+	}
+	byChapter := map[string]map[int]int{}
+	for _, d := range whole {
+		if byChapter[d.DocID] == nil {
+			byChapter[d.DocID] = map[int]int{}
+		}
+		byChapter[d.DocID][d.ChapterIdx] = d.DurationMS
 	}
 	for _, r := range readings {
 		n := out[r.DocID]
 		n.Chunks++
+		if _, ok := byChapter[r.DocID][r.Chapter]; ok {
+			n.Done++
+			out[r.DocID] = n
+			continue
+		}
 		switch {
 		case r.Narrated:
 			n.Done++
@@ -317,6 +381,13 @@ func (s *Service) Narrations(ctx context.Context, docIDs []string, spec Spec) (m
 			n.Done++
 		}
 		out[r.DocID] = n
+	}
+	for docID, chapters := range byChapter {
+		n := out[docID]
+		for _, duration := range chapters {
+			n.DurationMS += duration
+		}
+		out[docID] = n
 	}
 	return out, nil
 }
