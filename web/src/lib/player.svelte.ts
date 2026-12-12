@@ -13,11 +13,14 @@ import { buildLayout, type Paragraph } from './layout.ts';
 import {
   byteToIndex,
   firstWordOfChunk,
+  partAt,
+  partStart,
   wordAtPosition,
   wordAtTime,
   CHUNK,
   INDEX,
   START_MS,
+  type Part,
   type Word,
 } from './timeline.ts';
 
@@ -60,6 +63,11 @@ export class Player {
   private map: Uint32Array = new Uint32Array(1);
   private audio = new Audio();
   private src = '';
+  // A chapter recorded whole by the paid fallback may arrive in parts that cannot be joined, so the chapter
+  // clock is kept here and the element only ever plays one part of it.
+  private parts: readonly Part[] = [];
+  private partIndex = 0;
+  private partStartMs = 0;
   private resumeMs: number | null = null;
   private playWhenReady = false;
   private poll: ReturnType<typeof setTimeout> | null = null;
@@ -91,6 +99,19 @@ export class Player {
       this.save();
     });
     this.audio.addEventListener('ended', () => {
+      // A chapter recorded in parts is not finished because one part ran out: carry on into the next, on the
+      // same clock, without treating it as a new chapter.
+      const nextPart = this.partIndex + 1;
+      if (this.parts.length > 1 && nextPart < this.parts.length) {
+        this.playWhenReady = true;
+        this.start(
+          this.parts[nextPart]!.audio,
+          partStart(this.parts, nextPart),
+          partStart(this.parts, nextPart),
+          true,
+        );
+        return;
+      }
       // Out of audio is not out of book: with a job still running, wait for the next piece. With no job
       // behind it the chapter is a recorded prefix somebody left half done, so ask for the rest rather than
       // sit on it: the transport offers no Listen button once there is any audio.
@@ -107,7 +128,9 @@ export class Player {
     // The browser drops a screen wake lock whenever the page is hidden, so take it again on return.
     document.addEventListener('visibilitychange', this.onVisible);
     this.audio.addEventListener('durationchange', () => {
-      if (Number.isFinite(this.audio.duration)) this.durationMs = this.audio.duration * 1000;
+      // With parts, the element's duration is one part's; the timeline carries the chapter's total.
+      if (this.parts.length === 0 && Number.isFinite(this.audio.duration))
+        this.durationMs = this.audio.duration * 1000;
     });
   }
 
@@ -251,7 +274,14 @@ export class Player {
   seekMs(ms: number) {
     if (!this.src) return;
     const clamped = Math.max(0, Math.min(ms, this.durationMs || ms));
-    this.audio.currentTime = clamped / 1000;
+    const index = this.parts.length > 0 ? partAt(this.parts, clamped) : 0;
+    if (index !== this.partIndex) {
+      // Another part: the element has to load it and start inside it, at the chapter position asked for.
+      this.start(this.parts[index]!.audio, partStart(this.parts, index), clamped, false);
+      return;
+    }
+    const inside = clamped - this.partStartMs;
+    this.audio.currentTime = inside / 1000;
     this.positionMs = clamped;
     this.current = wordAtTime(this.words, clamped);
     this.save();
@@ -271,7 +301,7 @@ export class Player {
   }
 
   skip(deltaMs: number) {
-    this.seekMs(this.audio.currentTime * 1000 + deltaMs);
+    this.seekMs(this.chapterMs() + deltaMs);
   }
 
   setRate(rate: number) {
@@ -307,6 +337,21 @@ export class Player {
       this.words = t.words;
       this.paragraphs = this.layout(t.words);
     }
+    const parts = t.parts ?? [];
+    if (parts.length > 0) {
+      this.parts = parts;
+      this.durationMs = t.duration_ms;
+      // Applied again on a poll while she listens: only reload when the file she is on is not the one here.
+      const at = this.resumeMs ?? this.positionMs;
+      const index = partAt(parts, at);
+      if (parts[index]!.audio !== this.src) {
+        this.start(parts[index]!.audio, partStart(parts, index), at, autoplay);
+      }
+      return;
+    }
+    this.parts = [];
+    this.partIndex = 0;
+    this.partStartMs = 0;
     if (t.audio && t.audio !== this.src) this.load(t.audio, autoplay);
   }
 
@@ -343,20 +388,28 @@ export class Player {
   }
 
   private load(url: string, autoplay: boolean) {
-    const at = this.resumeMs ?? this.audio.currentTime * 1000;
-    const carryOn = this.playing || this.waiting || (autoplay && this.playWhenReady);
+    this.start(url, 0, this.resumeMs ?? this.chapterMs(), autoplay);
+  }
+
+  /** Loads one file, part or whole chapter, and starts `atChapterMs` into the chapter. */
+  private start(url: string, startsAt: number, atChapterMs: number, autoplay: boolean) {
+    const at = Math.max(0, Math.min(atChapterMs, this.durationMs || atChapterMs)) - startsAt;
+    const carryOn = autoplay || this.playing || this.waiting || this.playWhenReady;
     this.resumeMs = null;
     this.src = url;
     this.hasAudio = true;
+    this.partStartMs = startsAt;
+    this.partIndex = this.parts.length > 0 ? partAt(this.parts, atChapterMs) : 0;
     this.audio.src = url;
     this.audio.defaultPlaybackRate = this.rate;
     this.audio.playbackRate = this.rate;
     this.audio.addEventListener(
       'loadedmetadata',
       () => {
-        this.audio.currentTime = at / 1000;
-        this.positionMs = at;
-        this.current = wordAtTime(this.words, at);
+        const inside = Math.max(0, at) / 1000;
+        this.audio.currentTime = inside;
+        this.positionMs = startsAt + inside * 1000;
+        this.current = wordAtTime(this.words, this.positionMs);
         if (carryOn) {
           this.playWhenReady = false;
           // A play() outside the tap that asked for it can be refused (iOS); then it simply waits paused.
@@ -445,8 +498,13 @@ export class Player {
     if (document.visibilityState === 'visible' && !this.audio.paused) void this.holdAwake();
   };
 
+  /** Where playback is in the chapter, across whatever part is playing. */
+  private chapterMs(): number {
+    return this.partStartMs + this.audio.currentTime * 1000;
+  }
+
   private tick = () => {
-    const ms = this.audio.currentTime * 1000;
+    const ms = this.chapterMs();
     this.positionMs = ms;
     const i = wordAtTime(this.words, ms);
     if (i !== this.current) this.current = i;

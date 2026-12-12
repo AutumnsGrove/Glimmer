@@ -127,3 +127,27 @@ export function firstWordOfChunk(words: readonly Word[], chunk: number): number 
   }
   return found >= 0 && words[found]![CHUNK] === chunk ? found : -1;
 }
+
+/** One file of a chapter recorded in parts, with how long it runs. The parts are in play order. */
+export interface Part {
+  audio: string;
+  duration_ms: number;
+}
+
+/** The part a chapter position falls in, or the last one when the position is past the end. */
+export function partAt(parts: readonly Part[], ms: number): number {
+  let at = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const end = at + parts[i]!.duration_ms;
+    if (ms < end) return i;
+    at = end;
+  }
+  return Math.max(0, parts.length - 1);
+}
+
+/** Where a part begins on the chapter's clock, which is what its own currentTime is added to. */
+export function partStart(parts: readonly Part[], index: number): number {
+  let at = 0;
+  for (let i = 0; i < index && i < parts.length; i++) at += parts[i]!.duration_ms;
+  return at;
+}
