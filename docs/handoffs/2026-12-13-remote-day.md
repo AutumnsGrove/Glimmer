@@ -49,7 +49,19 @@ then `docs/handoffs/2026-12-11-night-session.md` §4 and §U3–U7, which is the
    anything. If it is not, stop and write the report: a red `main` is the day's first job, not something to
    work around.
 
-5. **Scratch space.** Throwaway scripts, fixtures and screenshots go in `/tmp` (or another scratch directory).
+5. **Recon.** The repository may have moved past this file: another session was landing work while it was
+   written (#53 a player fix, #54 chapter costs, which took D36). Before the first slice, read
+
+   ```bash
+   git log --oneline -10
+   grep -n 'D[0-9]* —' PLAN.md | tail -3      # the next free decision number
+   gh pr list                                  # anything open is someone else's; leave it alone
+   ```
+
+   and believe the repository, not a number in this file. If an open pull request already does part of a
+   slice, work around it; do not duplicate it, rebase it or push to it.
+
+6. **Scratch space.** Throwaway scripts, fixtures and screenshots go in `/tmp` (or another scratch directory).
    Nothing temporary is ever committed, and `web/build/` is never committed.
 
 ---
@@ -61,9 +73,14 @@ requests under §4, change code, tests, docs, `PLAN.md`, `mockups/`, run anythin
 tooling, use headless Chromium, and make judge calls where this file or the brief is silent.
 
 **You may not:** push or commit to `main` directly; force-push; rewrite published history; merge anyone
-else's pull request; approve a pull request; change GitHub repository settings, branch protection, secrets
-or workflows; install a runtime dependency in the frontend or backend that is not already in the module or
-`package.json`; or add a third-party font, icon or script at runtime (`AGENTS.md`).
+else's pull request; approve a pull request; push to or rebase a branch you did not create; change GitHub
+repository settings, branch protection, secrets or workflows; install a runtime dependency in the frontend
+or backend that is not already in the module or `package.json`; or add a third-party font, icon or script at
+runtime (`AGENTS.md`).
+
+**Another session may be in this repository at the same time.** It was on 2026-12-12, landing #53 and #54
+while this file was written. Pull `main` before each slice and read what landed; if it already does part of
+yours, adapt to it and say so, rather than duplicating or undoing it.
 
 **Never, at all:**
 
@@ -89,12 +106,16 @@ are given; do not improvise. Tick this table as you go, in the day report:
 
 | # | Slice | Branch | Decision | State |
 |---|---|---|---|---|
-| 1 | The shelf on a laptop, and deleting | `feat/the-shelf-on-a-laptop` | D36 | |
-| 2 | Bookmarks | `feat/bookmarks-in-the-margin` | D37 | |
-| 3 | A player that outlives the screen | `feat/a-player-that-outlives-the-screen` | D38 | |
-| 4 | Settings and the update handshake | `feat/settings-and-the-update` | D39 | |
-| 5 | The audit | `feat/the-audit` | | |
-| extra | Only if all five are merged: S5, the vault cold fetch | `feat/the-cold-fetch` | | |
+| 1 | The shelf on a laptop, and deleting | `feat/the-shelf-on-a-laptop` | next free | |
+| 2 | Bookmarks | `feat/bookmarks-in-the-margin` | next free | |
+| 3 | A player that outlives the screen | `feat/a-player-that-outlives-the-screen` | next free | |
+| 4 | Settings and the update handshake | `feat/settings-and-the-update` | next free | |
+| 5 | The audit | `feat/the-audit` | none | |
+| extra | Only if all five are merged: S5, the vault cold fetch | `feat/the-cold-fetch` | next free | |
+
+The night brief labels these D36 to D39. That was true when it was written and is not any more: D36 went to
+#54. Take the next free number from `PLAN.md` each time, in order, and write the numbers you used in the
+report.
 
 For each slice, read its section in `docs/handoffs/2026-12-11-night-session.md` before you start. That
 brief is the detail; this file is the order, the gates and the exits. The brief's `ui/*` branch names are
@@ -119,7 +140,7 @@ from before this day's naming; use the names in the table.
   `?confirm=1`; cancel has the initial focus. On phones the same dialog is reached from a per-row action.
   Audio is never removed by delete (D32), so there is no "remove audio from this device" control: it is S5,
   and if the board draws one, remove it from the board and re-render the still.
-- Record **D36**, noting that it closes D32's gap.
+- Record the next free decision number, noting that it closes D32's gap.
 - Tests: the confirmation's wording from `would_remove` (singular, plural, separators, zero words) in
   TypeScript; the handler tests for the 409 exist, add one only if the contract changes.
 - Done when §5's gates pass.
@@ -140,7 +161,7 @@ from before this day's naming; use the names in the table.
 - `note` stays empty. Do not build a notes editor; say so in the pull request.
 - **The bookmark list is not drawn**, so this slice includes a board: copy the nearest board's structure,
   add it to `mockups/`, `canvas.json` and the README table, and render the preview (§6).
-- Record **D37**.
+- Record the next free decision number.
 - Tests: the pure sort-and-label function in TypeScript; the store round trip, ordering, and
   delete-cascades-with-its-document in Go.
 
@@ -166,7 +187,7 @@ from before this day's naming; use the names in the table.
   not before, or the audio restarts a word in (#47). The rule is pure and tested in `web/src/lib/audio.ts`
   (`drained`, `takesUpNow`, `afterFileEnds`, `needsNewerFile`). Moving the player keeps those and their
   tests as they are.
-- Record **D38**.
+- Record the next free decision number.
 - Tests: the swap logic (save before replace, no double destroy) as far as it separates from the `Audio`
   element; the rest is a browser check, written up in the pull request the way the pause fix was (#45).
 
@@ -188,7 +209,7 @@ from before this day's naming; use the names in the table.
   that first reads them, `docs/INSTALL.md` and `docs/UPDATE.md` §8 updated, container still `read_only`.
 - **The pull request must say that the potato needs a `git pull` in `~/Vesper` before its next update**,
   because the watcher changes the image and not the compose file. Do not do it yourself.
-- Record **D39**.
+- Record the next free decision number.
 - Tests: Go handler tests with a temp directory for every path (check, apply, 409, missing directory, a
   control character in `available.json`, a stale heartbeat), plus the TypeScript for the "update
   available" wording.
@@ -233,8 +254,9 @@ gh pr create --base main --title "<the commit subject style>" --body-file /tmp/p
   (commands, widths looked at), the decision number it added, and a line for anything that could not be
   checked here. No `@` names, no issue-closing keywords.
 - A new decision is appended to `PLAN.md` in the pull request that makes it, in the existing style
-  (`D36 — ...`) and **immediately after** the previous one; the next free number is **D36**, then D37, D38,
-  D39.
+  (`D37 — ...`) and **immediately after** the previous one. The next free number is whatever
+  `grep -n 'D[0-9]* —' PLAN.md | tail -1` says plus one: D36 was taken by the cost display while this file
+  was being written, so do not copy the brief's numbers.
 - Update `PLAN.md`'s status rows in the pull request that makes them true: S1 (delete, bookmarks, the mini
   player), S3 (the library's screen), S5 only if you did it.
 
@@ -410,4 +432,5 @@ and the night handoff if there is work in flight. Then confirm `main` is green a
   build that only fails in CI is usually a lockfile or a version difference. Note the tool versions you used
   in the pull request if they differ from `docs/BUILD.md`.
 - **A filled `.env` is never read.** `docker-compose.yml` reads `~/Vesper/.env` on the box, not here.
-- **The next free decision number is D36.** If you add one out of order, fix the order.
+- **Decision numbers move.** #54 took D36 the day before this brief was used. Read the last one from
+  `PLAN.md`, and if you add one out of order, fix the order.
