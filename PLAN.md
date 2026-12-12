@@ -322,7 +322,7 @@ The highlight is the product. Everything else is in service of it.
 | Not yet read | full-contrast text, untinted |
 
 At every width: **tap a word to seek to it**, focus mode dims everything but the current sentence,
-font size and line height are adjustable, and the current line stays roughly 60% down the viewport so
+font size and line height are adjustable, and the current line stays in the middle of the viewport so
 your eye returns to the same place.
 
 | Width | Layout |

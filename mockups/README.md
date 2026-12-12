@@ -48,7 +48,7 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
 - **Voice.** Heart is the default (D16). The picker shows the engine chain in order with its state
   and cost, and says that a new voice renders new audio rather than replacing the old.
 - **Targets.** Every control is at least 44 px, including the seek bar and the sliders, which draw a 16 px thumb inside a 44 px hit row. The switch has a moving thumb, a check when on, and an On or Off label, so state never rests on color.
-- **Layout.** The current line sits about 60% down. Phone has the transport in the thumb zone, iPad
+- **Layout.** The current line sits in the middle of the screen, and the screen stays awake while audio plays. Phone has the transport in the thumb zone, iPad
   a floating transport, laptop a contents rail, the pane, and transport and voice on the right.
 - **Placeholders.** The sample book is Moby-Dick (public domain). Titles, durations and percentages
   in the library are made up. The typeface choices on the Appearance board are not final.
