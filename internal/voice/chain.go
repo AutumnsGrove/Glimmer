@@ -110,14 +110,40 @@ func (c *Chain) Models() []string {
 // reason, which is what an operator needs at 2 a.m.
 var ErrNoVoice = errors.New("no voice box answered")
 
-// Speak renders req on the first entry that will. A cancelled context ends it at once and is nobody's
-// fault, so it never counts against a breaker. A rejected request ends it too, without trying anything
-// further.
+// Speak renders req as a sentence on the first voice box that will. A chapter-granularity entry is skipped:
+// its audio cannot be appended to a chapter built from segments (D15), so it is asked for the whole chapter
+// and never for a chunk. A cancelled context ends it at once and is nobody's fault, so it never counts
+// against a breaker. A rejected request ends it too, without trying anything further.
 func (c *Chain) Speak(ctx context.Context, req Request) (Result, error) {
+	return c.speak(ctx, req, GranularitySentence)
+}
+
+// SpeakChapter renders req as a whole chapter on the first chapter-granularity entry that will: the paid
+// fallback, used only when no box answered a sentence. Its own breaker and probe apply, so a provider that is
+// down costs one timeout and a cooldown, not one timeout per chapter.
+func (c *Chain) SpeakChapter(ctx context.Context, req Request) (Result, error) {
+	return c.speak(ctx, req, GranularityChapter)
+}
+
+// CanSpeakChapter reports whether any entry could ever speak a whole chapter in this model, so the pipeline
+// can choose the chapter path before rendering the first sentence rather than after it fails.
+func (c *Chain) CanSpeakChapter(model string) bool {
+	for _, e := range c.entries {
+		if e.driver.Model() == model && e.driver.Capability().IsChapter() {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Result, error) {
 	var reasons []string
 	for _, e := range c.entries {
 		name := e.driver.Name()
 		if e.driver.Model() != req.Model {
+			continue
+		}
+		if e.driver.Capability().IsChapter() != (granularity == GranularityChapter) {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
@@ -218,11 +244,12 @@ func (e *entry) succeed(trustUntil time.Time) {
 
 // Status is one entry's breaker as the voices endpoint reports it.
 type Status struct {
-	Name      string
-	Model     string
-	Failures  int
-	OpenUntil time.Time
-	LastError string
+	Name       string
+	Model      string
+	Capability Capability
+	Failures   int
+	OpenUntil  time.Time
+	LastError  string
 }
 
 // Statuses reports every entry, in chain order.
@@ -231,11 +258,12 @@ func (c *Chain) Statuses() []Status {
 	for _, e := range c.entries {
 		e.mu.Lock()
 		out = append(out, Status{
-			Name:      e.driver.Name(),
-			Model:     e.driver.Model(),
-			Failures:  e.failures,
-			OpenUntil: e.openUntil,
-			LastError: e.lastError,
+			Name:       e.driver.Name(),
+			Model:      e.driver.Model(),
+			Capability: e.driver.Capability(),
+			Failures:   e.failures,
+			OpenUntil:  e.openUntil,
+			LastError:  e.lastError,
 		})
 		e.mu.Unlock()
 	}

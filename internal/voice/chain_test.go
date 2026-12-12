@@ -10,12 +10,13 @@ import (
 
 // fake is a driver whose answers the test scripts, and which counts what it was asked.
 type fake struct {
-	name     string
-	model    string
-	probeErr error
-	speakErr error
-	probes   int
-	speaks   int
+	name       string
+	model      string
+	capability Capability
+	probeErr   error
+	speakErr   error
+	probes     int
+	speaks     int
 	// blockUntilDone makes Speak wait for its context, to prove the chain bounds a render.
 	blockUntilDone bool
 }
@@ -28,7 +29,12 @@ func (f *fake) Model() string {
 	return f.model
 }
 
-func (f *fake) Capability() Capability { return Capability{Timings: "word"} }
+func (f *fake) Capability() Capability {
+	if f.capability.Timings == "" {
+		return Capability{Timings: "word", Granularity: GranularitySentence}
+	}
+	return f.capability
+}
 
 func (f *fake) Probe(context.Context) error {
 	f.probes++
@@ -309,5 +315,75 @@ func TestVoicesComeFromTheFirstEntryThatCanSay(t *testing.T) {
 	}
 	if _, err := chain.Voices(t.Context(), "nobody-has-this"); !errors.Is(err, ErrNoVoice) {
 		t.Errorf("a model no entry serves gave %v, want ErrNoVoice", err)
+	}
+}
+
+func TestASentenceNeverGoesToAChapterPricedEntry(t *testing.T) {
+	box := &fake{name: "air", probeErr: errors.New("asleep")}
+	paid := &fake{name: "openrouter", capability: Capability{
+		Timings: "word", CostPerAudioHourUSD: openRouterCost, Granularity: GranularityChapter,
+	}}
+	chain := NewChain([]Driver{box, paid}, Options{Now: newClock().Now})
+
+	if _, err := chain.Speak(t.Context(), req); !errors.Is(err, ErrNoVoice) {
+		t.Fatalf("a sentence with only a chapter entry gave %v, want ErrNoVoice", err)
+	}
+	if paid.speaks != 0 {
+		t.Error("a sentence was sent to the chapter entry, which would be paid per chunk")
+	}
+}
+
+func TestAChapterGoesToTheChapterEntryWhenNoBoxWill(t *testing.T) {
+	box := &fake{name: "air", probeErr: errors.New("asleep")}
+	paid := &fake{name: "openrouter", capability: Capability{
+		Timings: "word", CostPerAudioHourUSD: openRouterCost, Granularity: GranularityChapter,
+	}}
+	chain := NewChain([]Driver{box, paid}, Options{Now: newClock().Now})
+
+	res, err := chain.SpeakChapter(t.Context(), req)
+	if err != nil || res.Source != "openrouter" {
+		t.Fatalf("got %q, %v; want the chapter entry", res.Source, err)
+	}
+	if box.speaks != 0 {
+		t.Error("the box was asked for a chapter it cannot store")
+	}
+	if !chain.CanSpeakChapter(ModelKokoro) {
+		t.Error("CanSpeakChapter says no with a chapter entry configured")
+	}
+}
+
+func TestAChapterEntryIsNotAskedWhileABoxAnswers(t *testing.T) {
+	box := &fake{name: "air"}
+	paid := &fake{name: "openrouter", capability: Capability{Timings: "word", Granularity: GranularityChapter}}
+	chain := NewChain([]Driver{box, paid}, Options{Now: newClock().Now})
+
+	if _, err := chain.Speak(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	if paid.probes != 0 || paid.speaks != 0 {
+		t.Error("the paid entry was touched while a box was healthy")
+	}
+	if chain.CanSpeakChapter("nobody-has-this") {
+		t.Error("CanSpeakChapter says yes for a model no entry serves")
+	}
+}
+
+func TestEveryEntrysCatalogueRowIsReportedWithIt(t *testing.T) {
+	box := &fake{name: "air"}
+	paid := &fake{name: "openrouter", capability: Capability{
+		Timings: "word", CostPerAudioHourUSD: openRouterCost, Granularity: GranularityChapter,
+	}}
+	chain := NewChain([]Driver{box, paid}, Options{Now: newClock().Now})
+
+	entries := chain.Catalogue()[0].Entries
+
+	if len(entries) != 2 {
+		t.Fatalf("entries = %+v", entries)
+	}
+	if entries[0].Capability.CostPerAudioHourUSD != 0 {
+		t.Errorf("box cost = %v", entries[0].Capability.CostPerAudioHourUSD)
+	}
+	if entries[1].Capability.CostPerAudioHourUSD != openRouterCost || !entries[1].Capability.IsChapter() {
+		t.Errorf("paid row = %+v", entries[1].Capability)
 	}
 }
