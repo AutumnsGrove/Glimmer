@@ -28,13 +28,13 @@
     if (marked) follow(marked);
   });
 
-  /** Keeps the current line about 60% down the screen (mockups/README.md), and only when it drifts. */
+  /** Keeps the current line in the middle of the screen (mockups/README.md), and only when it drifts. */
   function follow(el: HTMLElement) {
     if (performance.now() - lastUser < HOLD_MS) return;
     const r = el.getBoundingClientRect();
     const h = window.innerHeight;
-    if (r.top > h * 0.25 && r.bottom < h * 0.72) return;
-    window.scrollBy({ top: r.top - h * 0.6, behavior: 'smooth' });
+    if (r.top > h * 0.38 && r.bottom < h * 0.62) return;
+    window.scrollBy({ top: r.top + r.height / 2 - h * 0.5, behavior: 'smooth' });
   }
 
   function tap(e: MouseEvent) {
@@ -96,7 +96,7 @@
   }
 
   /* Focus mode keeps the current sentence and steps everything else back. Opacity on the span, so the
-     line breaks, the 60%-down position and the pill do not move. */
+     line breaks, the centred position and the pill do not move. */
   .dim {
     opacity: 0.32;
   }
