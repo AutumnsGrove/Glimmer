@@ -16,8 +16,12 @@ import (
 const (
 	DefaultProbeTimeout = 500 * time.Millisecond
 	DefaultSpeakTimeout = 90 * time.Second
-	DefaultThreshold    = 3
-	DefaultCooldown     = 5 * time.Minute
+	// DefaultChapterSpeakTimeout is the same bound for a chapter-sized request. Ninety seconds is a chunk's
+	// budget; a chapter can be fifteen thousand characters of audio, minutes of synthesis at the provider's
+	// own rate, and cutting that off after the request has been sent is a charge with nothing to show for it.
+	DefaultChapterSpeakTimeout = 10 * time.Minute
+	DefaultThreshold           = 3
+	DefaultCooldown            = 5 * time.Minute
 
 	// trustedFor is how long a success vouches for an entry. A run of two hundred sentences should not probe
 	// two hundred times; the render itself is the better health check, and it is already being made.
@@ -27,12 +31,13 @@ const (
 // Options are the chain's knobs. The zero value is the plan's numbers and the real clock, so only a test
 // sets any of them.
 type Options struct {
-	ProbeTimeout time.Duration
-	SpeakTimeout time.Duration
-	Threshold    int
-	Cooldown     time.Duration
-	Now          func() time.Time
-	Logger       *slog.Logger
+	ProbeTimeout        time.Duration
+	SpeakTimeout        time.Duration
+	ChapterSpeakTimeout time.Duration
+	Threshold           int
+	Cooldown            time.Duration
+	Now                 func() time.Time
+	Logger              *slog.Logger
 }
 
 // Chain tries its drivers in order and short-circuits on the first that answers. Falling through is explicit
@@ -60,6 +65,9 @@ func NewChain(drivers []Driver, opts Options) *Chain {
 	}
 	if opts.SpeakTimeout <= 0 {
 		opts.SpeakTimeout = DefaultSpeakTimeout
+	}
+	if opts.ChapterSpeakTimeout <= 0 {
+		opts.ChapterSpeakTimeout = DefaultChapterSpeakTimeout
 	}
 	if opts.Threshold <= 0 {
 		opts.Threshold = DefaultThreshold
@@ -110,14 +118,40 @@ func (c *Chain) Models() []string {
 // reason, which is what an operator needs at 2 a.m.
 var ErrNoVoice = errors.New("no voice box answered")
 
-// Speak renders req on the first entry that will. A cancelled context ends it at once and is nobody's
-// fault, so it never counts against a breaker. A rejected request ends it too, without trying anything
-// further.
+// Speak renders req as a sentence on the first voice box that will. A chapter-granularity entry is skipped:
+// its audio cannot be appended to a chapter built from segments (D15), so it is asked for the whole chapter
+// and never for a chunk. A cancelled context ends it at once and is nobody's fault, so it never counts
+// against a breaker. A rejected request ends it too, without trying anything further.
 func (c *Chain) Speak(ctx context.Context, req Request) (Result, error) {
+	return c.speak(ctx, req, GranularitySentence)
+}
+
+// SpeakChapter renders req as a whole chapter on the first chapter-granularity entry that will: the paid
+// fallback, used only when no box answered a sentence. Its own breaker and probe apply, so a provider that is
+// down costs one timeout and a cooldown, not one timeout per chapter.
+func (c *Chain) SpeakChapter(ctx context.Context, req Request) (Result, error) {
+	return c.speak(ctx, req, GranularityChapter)
+}
+
+// CanSpeakChapter reports whether any entry could ever speak a whole chapter in this model, so the pipeline
+// can choose the chapter path before rendering the first sentence rather than after it fails.
+func (c *Chain) CanSpeakChapter(model string) bool {
+	for _, e := range c.entries {
+		if e.driver.Model() == model && e.driver.Capability().IsChapter() {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Result, error) {
 	var reasons []string
 	for _, e := range c.entries {
 		name := e.driver.Name()
 		if e.driver.Model() != req.Model {
+			continue
+		}
+		if e.driver.Capability().IsChapter() != (granularity == GranularityChapter) {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
@@ -142,7 +176,7 @@ func (c *Chain) Speak(ctx context.Context, req Request) (Result, error) {
 			}
 		}
 
-		speakCtx, cancel := context.WithTimeout(ctx, c.opts.SpeakTimeout)
+		speakCtx, cancel := context.WithTimeout(ctx, c.speakTimeout(granularity))
 		res, err := e.driver.Speak(speakCtx, req)
 		cancel()
 		switch {
@@ -218,11 +252,12 @@ func (e *entry) succeed(trustUntil time.Time) {
 
 // Status is one entry's breaker as the voices endpoint reports it.
 type Status struct {
-	Name      string
-	Model     string
-	Failures  int
-	OpenUntil time.Time
-	LastError string
+	Name       string
+	Model      string
+	Capability Capability
+	Failures   int
+	OpenUntil  time.Time
+	LastError  string
 }
 
 // Statuses reports every entry, in chain order.
@@ -231,11 +266,12 @@ func (c *Chain) Statuses() []Status {
 	for _, e := range c.entries {
 		e.mu.Lock()
 		out = append(out, Status{
-			Name:      e.driver.Name(),
-			Model:     e.driver.Model(),
-			Failures:  e.failures,
-			OpenUntil: e.openUntil,
-			LastError: e.lastError,
+			Name:       e.driver.Name(),
+			Model:      e.driver.Model(),
+			Capability: e.driver.Capability(),
+			Failures:   e.failures,
+			OpenUntil:  e.openUntil,
+			LastError:  e.lastError,
 		})
 		e.mu.Unlock()
 	}
@@ -307,4 +343,12 @@ func (c *Chain) Voices(ctx context.Context, model string) ([]string, error) {
 		return nil, fmt.Errorf("%w: no entry can list voices for model %q", ErrNoVoice, model)
 	}
 	return nil, fmt.Errorf("%w: %s", ErrNoVoice, strings.Join(reasons, "; "))
+}
+
+// speakTimeout is how long one request may take: a chunk's budget for a sentence, a chapter's for a chapter.
+func (c *Chain) speakTimeout(granularity string) time.Duration {
+	if granularity == GranularityChapter {
+		return c.opts.ChapterSpeakTimeout
+	}
+	return c.opts.SpeakTimeout
 }

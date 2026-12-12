@@ -271,14 +271,20 @@ func checkConfig(env map[string]string) Check {
 		value, ok := env[name]
 		switch {
 		case !ok && name == voiceBoxVar:
-			// The one variable something reads today. Without it the library still opens and reads, but nothing
-			// can be narrated, which is worth a warning and not a failure: the box may be read-only on purpose.
-			parts = append(parts, name+" missing (no voice box, so nothing can be narrated)")
+			// Without it the library still opens and reads, but narration depends on the paid fallback, which
+			// costs money. That is worth a warning and not a failure: the box may be read-only on purpose.
+			detail := name + " missing (no voice box, so nothing can be narrated)"
+			if strings.TrimSpace(env["VESPER_OPENROUTER_KEY"]) != "" {
+				detail = name + " missing (no voice box; narration would use the paid fallback)"
+			}
+			parts = append(parts, detail)
 			if status == OK {
 				status = Warn
 			}
 		case !ok && name == "VESPER_TTS_KEY":
 			parts = append(parts, name+" missing (optional: no key is sent to the voice boxes)")
+		case !ok && name == "VESPER_OPENROUTER_KEY":
+			parts = append(parts, name+" missing (optional: no paid fallback when both voice boxes are asleep)")
 		case !ok:
 			parts = append(parts, name+" missing (not used yet)")
 		case strings.TrimSpace(value) == "":

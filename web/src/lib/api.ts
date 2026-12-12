@@ -94,7 +94,15 @@ export interface Catalogue {
   default_voice: string;
   voices: string[];
   voices_error?: string;
-  entries: { name: string; failures: number; open_until: string | null; last_error: string }[];
+  entries: {
+    name: string;
+    failures: number;
+    open_until: string | null;
+    last_error: string;
+    timings?: 'word' | 'char' | 'none';
+    cost_per_audio_hour_usd?: number;
+    granularity?: 'sentence' | 'chapter';
+  }[];
 }
 
 /** How far each chapter is recorded in the document's voice (GET /documents/{id}/narration). */

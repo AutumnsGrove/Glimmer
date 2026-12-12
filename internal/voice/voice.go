@@ -56,7 +56,22 @@ type Capability struct {
 	Timings string
 	// CostPerAudioHourUSD is zero for a box we own.
 	CostPerAudioHourUSD float64
+	// Granularity is the smallest unit the entry can be asked for: a sentence, or a whole chapter. A chapter
+	// entry cannot join the segment path, because what it returns is one VBR stream rather than appendable
+	// frames (D15). The pipeline reads this, not the entry's name.
+	Granularity string
 }
+
+// Granularities a capability can name.
+const (
+	// GranularitySentence is a voice box: speak a chunk, append the frames (D5).
+	GranularitySentence = "sentence"
+	// GranularityChapter is the paid fallback: speak a chapter in one request and store it whole (D15).
+	GranularityChapter = "chapter"
+)
+
+// IsChapter reports whether the entry can only speak whole chapters.
+func (c Capability) IsChapter() bool { return c.Granularity == GranularityChapter }
 
 // Driver is one place text can be turned into speech.
 type Driver interface {

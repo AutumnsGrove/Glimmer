@@ -82,7 +82,11 @@ type rig struct {
 }
 
 // newRig builds a service over a real database in a temporary directory and starts its workers.
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T) *rig { return newRigWith(t, nil) }
+
+// newRigWith builds a rig whose pipeline speaks through speaker, which a test uses to stand in the paid
+// fallback. A nil speaker is the sentence-only fake.
+func newRigWith(t *testing.T, speaker Speaker) *rig {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "data")
 	db, err := store.Open(t.Context(), dir)
@@ -91,9 +95,12 @@ func newRig(t *testing.T) *rig {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	r := &rig{store: db, voice: &fakeVoice{}, dir: dir}
+	if speaker == nil {
+		speaker = r.voice
+	}
 	var ids atomic.Int64
 	r.svc = New(Config{
-		Store: db, Speaker: r.voice, DataDir: dir,
+		Store: db, Speaker: speaker, DataDir: dir,
 		NewID: func() string { return fmt.Sprintf("job-%d", ids.Add(1)) },
 	})
 	return r

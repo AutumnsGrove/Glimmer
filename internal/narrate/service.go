@@ -238,23 +238,71 @@ func (s *Service) run(ctx context.Context, job store.Job) error {
 	// itself, and a finished job would read "2 of 3", which the player draws as a bar that never fills.
 	done := 0
 	total := len(todo)
-	if err := s.Store.SetJobProgress(ctx, job.ID, done, total); err != nil {
-		return err
+	if progressErr := s.Store.SetJobProgress(ctx, job.ID, done, total); progressErr != nil {
+		return progressErr
 	}
+
+	// A whole-chapter entry can only be asked for a chapter, so the runner needs the chapter rows before it
+	// knows whether that path is even open. One cheap query, and only when the chain has such an entry.
+	chapterSpeaker, canChapter := s.Speaker.(ChapterSpeaker)
+	canChapter = canChapter && chapterSpeaker.CanSpeakChapter(spec.Model)
+	covered := map[int]bool{}
+	var chapters []store.Chapter
+	if canChapter {
+		chapters, err = s.Store.Chapters(ctx, job.DocID)
+		if err != nil {
+			return err
+		}
+		// Chapters already recorded whole cost nothing and must not be rendered sentence by sentence: the
+		// audio she has already paid for is the one the player is reading.
+		for _, k := range todo {
+			if covered[k.ChapterIdx] || k.ChapterIdx >= len(chapters) {
+				continue
+			}
+			if _, found := s.Store.Rendition(ctx, chapters[k.ChapterIdx].ID, segSpec); found == nil {
+				covered[k.ChapterIdx] = true
+			}
+		}
+	}
+
 	for i, k := range todo {
+		if covered[k.ChapterIdx] {
+			continue
+		}
 		if _, ok := have[ids[i]]; ok {
 			continue
 		}
-		if err := s.flight.do(ids[i], func() error { return s.render(ctx, k, spec, segSpec, ids[i]) }); err != nil {
+		err := s.flight.do(ids[i], func() error { return s.render(ctx, k, spec, segSpec, ids[i]) })
+		if err == nil {
+			done = i + 1
+			if progressErr := s.Store.SetJobProgress(ctx, job.ID, done, total); progressErr != nil {
+				return progressErr
+			}
+			continue
+		}
+		// Every voice box has gone away. If the chain has an entry that records a chapter whole, the chapter is
+		// recorded once through it instead of failing a book that she is waiting to read (D15, D35).
+		if !errors.Is(err, voice.ErrNoVoice) || !canChapter || k.ChapterIdx >= len(chapters) {
 			return fmt.Errorf("sentence %d of %q: %w", k.Idx+1, job.DocID, err)
 		}
-		done = i + 1
-		if err := s.Store.SetJobProgress(ctx, job.ID, done, total); err != nil {
-			return err
+		if cerr := s.renderChapter(ctx, chapters[k.ChapterIdx], speakableIn(todo, k.ChapterIdx), spec); cerr != nil {
+			return fmt.Errorf("chapter %d of %q: %w", k.ChapterIdx+1, job.DocID, cerr)
+		}
+		covered[k.ChapterIdx] = true
+	}
+	// The last positions may all have been cached or recorded whole, so the loop can end below the total.
+	return s.Store.SetJobProgress(ctx, job.ID, total, total)
+}
+
+// speakableIn is the chunks of one chapter, in order: what a whole-chapter render has to read.
+func speakableIn(todo []store.Chunk, chapter int) []store.Chunk {
+	var out []store.Chunk
+	for _, k := range todo {
+		if k.ChapterIdx == chapter {
+			out = append(out, k)
 		}
 	}
-	// The last positions may all have been cached already, so the loop can end below the total.
-	return s.Store.SetJobProgress(ctx, job.ID, total, total)
+	return out
 }
 
 // render makes one segment: speak the chunk, map the engine's word offsets back to the canonical text, write

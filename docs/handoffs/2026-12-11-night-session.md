@@ -540,7 +540,8 @@ Mockup: `LibraryLaptop.dc.html`. This also finishes what D32 postponed.
   device** is S5, so do not draw a control for it. If the board shows one, remove it from the board.
 - On phones the same delete lives in a per-row action in the library list (a "More" menu is fine); the
   confirmation dialog is shared.
-- Record the delete flow as **D34**, noting that it closes D32's gap.
+- Record the delete flow as **D36**, noting that it closes D32's gap. (D34 was taken by the URL extractor and
+  D35 by the paid fallback, both after this brief was written.)
 - Tests: the confirmation's text from `would_remove`, singular and plural, thousands separators, zero
   words. Handler tests exist for the 409; add one only if the contract changes (it should not).
 
@@ -565,7 +566,7 @@ includes a board (§4.3).
 - The `note` field exists in the schema. Do not build a notes editor tonight; leave `note` empty and say so
   in the PR. A half-built notes UI is worse than none.
 - A bookmark is by sentence and word, which is how `progress` already works, so there is no new coordinate
-  space. Record this as **D35**.
+  space. Record this as **D37**.
 - Tests: the pure sort-and-label function in TypeScript; the store round trip, ordering and the
   delete-cascades-with-its-document behaviour in Go.
 
@@ -593,7 +594,7 @@ moves ownership of the `Audio` element.
   still advances (D31); the resume prompt still works after a reload.
 - Be careful of memory: `Player.destroy()` exists for a reason. Destroy on replace and on the final close,
   not on route change.
-- Record it as **D36** (what owns the audio element, and when it is destroyed).
+- Record it as **D38** (what owns the audio element, and when it is destroyed).
 - Tests: the swap logic (save before replace, no double destroy) as far as it can be separated from the
   `Audio` element; the rest is a browser check, written up in the PR the way the resume check was.
 
@@ -627,7 +628,7 @@ tested (`deploy/watcher/`, `docs/UPDATE.md`).
   Appearance (the library's default look, reusing the sheet); a link to the library. Nothing destructive
   lives here except `apply`, which asks first and says the page may reload.
 - **Meridian and `doctor`** are out of scope.
-- Record the endpoints and the 30-minute silent rule as **D37**.
+- Record the endpoints and the 30-minute silent rule as **D39**.
 - Tests: Go handler tests with a temp directory for every path (`check`, `apply`, `409`, missing dir, an
   `available.json` with a control character, a stale heartbeat), plus the TypeScript for the "update
   available" wording.
