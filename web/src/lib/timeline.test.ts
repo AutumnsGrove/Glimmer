@@ -5,6 +5,7 @@ import {
   firstWordOfChunk,
   partAt,
   partStart,
+  resumeAfterLoad,
   wordAtOffset,
   wordAtPosition,
   wordAtTime,
@@ -159,5 +160,25 @@ describe('a chapter recorded in parts', () => {
     assert.equal(partAt([], 0), 0);
     assert.equal(partAt([], 5000), 0);
     assert.equal(partStart([], 0), 0);
+  });
+});
+
+describe('resuming after a new file loads', () => {
+  const idle = { playing: false, waiting: false, playWhenReady: false };
+
+  it('does not start playback just because a poll offered a longer timeline', () => {
+    // The case that broke: she pauses, a poll delivers more audio, and autoplay alone resumed it.
+    assert.equal(resumeAfterLoad(idle, true), false);
+  });
+
+  it('carries on when something asked for playback, or when audio was already running', () => {
+    assert.equal(resumeAfterLoad({ ...idle, playWhenReady: true }, true), true);
+    assert.equal(resumeAfterLoad({ ...idle, playing: true }, false), true);
+    assert.equal(resumeAfterLoad({ ...idle, waiting: true }, false), true);
+  });
+
+  it('never starts a seek or a swap into a paused player', () => {
+    assert.equal(resumeAfterLoad(idle, false), false);
+    assert.equal(resumeAfterLoad({ ...idle, playing: true }, false), true);
   });
 });

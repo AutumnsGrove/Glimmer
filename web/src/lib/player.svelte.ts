@@ -15,6 +15,7 @@ import {
   firstWordOfChunk,
   partAt,
   partStart,
+  resumeAfterLoad,
   wordAtPosition,
   wordAtTime,
   CHUNK,
@@ -394,7 +395,10 @@ export class Player {
   /** Loads one file, part or whole chapter, and starts `atChapterMs` into the chapter. */
   private start(url: string, startsAt: number, atChapterMs: number, autoplay: boolean) {
     const at = Math.max(0, Math.min(atChapterMs, this.durationMs || atChapterMs)) - startsAt;
-    const carryOn = autoplay || this.playing || this.waiting || this.playWhenReady;
+    const carryOn = resumeAfterLoad(
+      { playing: this.playing, waiting: this.waiting, playWhenReady: this.playWhenReady },
+      autoplay,
+    );
     this.resumeMs = null;
     this.src = url;
     this.hasAudio = true;

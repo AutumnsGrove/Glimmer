@@ -128,6 +128,18 @@ export function firstWordOfChunk(words: readonly Word[], chunk: number): number 
   return found >= 0 && words[found]![CHUNK] === chunk ? found : -1;
 }
 
+/**
+ * Whether a newly loaded file should start playing. A pause is a pause: `autoplay` on its own must not start
+ * the audio, because a poll that finds a longer timeline passes it while she is listening, and she may have
+ * paused a moment before. Only something that asked for playback (`playWhenReady`) makes it play.
+ */
+export function resumeAfterLoad(
+  state: { playing: boolean; waiting: boolean; playWhenReady: boolean },
+  autoplay: boolean,
+): boolean {
+  return state.playing || state.waiting || (autoplay && state.playWhenReady);
+}
+
 /** One file of a chapter recorded in parts, with how long it runs. The parts are in play order. */
 export interface Part {
   audio: string;
