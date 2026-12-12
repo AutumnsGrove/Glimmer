@@ -2,12 +2,14 @@
 //
 // Three things here are easy to get wrong, and each has a reason:
 //  - The timeline is a prefix while a job runs, and every new length is a new immutable audio URL
-//    (docs/API.md 4). So the audio source is swapped mid-listen, at the same position, without a gap.
+//    (docs/API.md 4). A newer file is taken up when the one playing runs out, or when a seek asks for audio
+//    past its end, never in the middle of a sentence, because a swap restarts the audio (#47).
 //  - Speed is `playbackRate` and nothing else (AGENTS.md). Nothing in here writes audio.
 //  - The highlight follows `audio.currentTime` on animation frames, not on `timeupdate`, which fires about
 //    four times a second and would make the pill visibly lag a fast reader.
 
 import { api, messageOf, type Doc, type Job, type Timeline } from './api.ts';
+import { afterFileEnds, needsNewerFile, takesUpNow } from './audio.ts';
 import { nextChapter } from './chapters.ts';
 import { buildLayout, type Paragraph } from './layout.ts';
 import {
@@ -59,6 +61,9 @@ export class Player {
   /** The chapter on screen. A chapter is one timeline and one audio file (docs/API.md 4). */
   chapter = $state(0);
   switchingTo = $state<string | null>(null);
+  /** The newest audio the server has for the chapter on screen, which may not be the file playing (see
+   *  `takeUp`). The end of the file and a seek past its end are the two moments it is taken up. */
+  private latest = '';
 
   private id = '';
   private map: Uint32Array = new Uint32Array(1);
@@ -100,30 +105,53 @@ export class Player {
       this.save();
     });
     this.audio.addEventListener('ended', () => {
-      // A chapter recorded in parts is not finished because one part ran out: carry on into the next, on the
-      // same clock, without treating it as a new chapter.
-      const nextPart = this.partIndex + 1;
-      if (this.parts.length > 1 && nextPart < this.parts.length) {
-        this.playWhenReady = true;
-        this.start(
-          this.parts[nextPart]!.audio,
-          partStart(this.parts, nextPart),
-          partStart(this.parts, nextPart),
-          true,
-        );
-        return;
-      }
-      // Out of audio is not out of book: with a job still running, wait for the next piece. With no job
-      // behind it the chapter is a recorded prefix somebody left half done, so ask for the rest rather than
-      // sit on it: the transport offers no Listen button once there is any audio.
-      if (!this.ready) {
-        this.waiting = true;
-        if (!this.poll && this.chunks > 0) void this.narrate();
-      }
-      // A chapter finished: carry on into the next, narrating it first if it has nothing yet.
-      else {
-        const next = nextChapter(this.doc?.chapters.length ?? 0, this.chapter);
-        if (next !== null) void this.openChapter(next, true);
+      switch (
+        afterFileEnds({
+          part: this.partIndex,
+          parts: this.parts.length,
+          newer: this.latest !== '' && this.latest !== this.src,
+          ready: this.ready,
+        })
+      ) {
+        case 'part': {
+          // A chapter recorded in parts is not finished because one part ran out: carry on into the next, on the
+          // same clock, without treating it as a new chapter.
+          const nextPart = this.partIndex + 1;
+          this.playWhenReady = true;
+          this.start(
+            this.parts[nextPart]!.audio,
+            partStart(this.parts, nextPart),
+            partStart(this.parts, nextPart),
+            true,
+          );
+          return;
+        }
+        case 'take-up':
+          // The chapter grew while this file played, so the rest of it is in a newer file: continue there at the
+          // position the file stopped, rather than call a chapter with more audio in it finished.
+          //
+          // It has to say it means to play. Reaching the end fires `pause` before `ended`, so `playing` is already
+          // false by now and `playWhenReady` is what carries the intent into the load. Without this the newer
+          // file loads paused at the boundary and the audio stops at the end of every prefix.
+          //
+          // This line is the one piece of the branch no test reaches: `web/` has no DOM harness, so the element's
+          // handlers cannot be run here, and `resumeAfterLoad` already covers what it is passed. Check it on the
+          // device: a chapter that is still recording must carry on at the boundary instead of stopping.
+          this.playWhenReady = true;
+          this.load(this.latest, true);
+          return;
+        case 'wait':
+          // With a job still running, wait for the next piece. With no job behind it the chapter is a recorded
+          // prefix somebody left half done, so ask for the rest rather than sit on it: the transport offers no
+          // Listen button once there is any audio.
+          this.waiting = true;
+          if (!this.poll && this.chunks > 0) void this.narrate();
+          return;
+        case 'next-chapter': {
+          // A chapter finished: carry on into the next, narrating it first if it has nothing yet.
+          const next = nextChapter(this.doc?.chapters.length ?? 0, this.chapter);
+          if (next !== null) void this.openChapter(next, true);
+        }
       }
     });
     // The browser drops a screen wake lock whenever the page is hidden, so take it again on return.
@@ -218,6 +246,7 @@ export class Player {
     this.audio.removeAttribute('src');
     this.audio.load();
     this.src = '';
+    this.latest = '';
     this.job = null;
     this.switchingTo = null;
     this.hasAudio = false;
@@ -274,6 +303,13 @@ export class Player {
 
   seekMs(ms: number) {
     if (!this.src) return;
+    // A seek past the end of the loaded file is inside audio that already exists in a newer one. Take it up and
+    // start there, rather than clamp the tap to the end of the file this player happens to hold.
+    if (needsNewerFile(ms, this.partStartMs, this.audio.duration, this.latest !== this.src)) {
+      this.resumeMs = ms;
+      this.load(this.latest, this.playing);
+      return;
+    }
     const clamped = Math.max(0, Math.min(ms, this.durationMs || ms));
     const index = this.parts.length > 0 ? partAt(this.parts, clamped) : 0;
     if (index !== this.partIndex) {
@@ -327,7 +363,10 @@ export class Player {
 
   /** Takes a timeline in. `autoplay` is true when this is the audio the listener asked for. */
   private apply(t: Timeline, autoplay: boolean) {
-    if (this.switchingTo && !this.takeOver(t)) return;
+    // A voice she just asked for is the one swap that cannot wait: it takes over the moment its recording
+    // reaches her word, and that is the point of asking.
+    const asked = this.switchingTo !== null;
+    if (asked && !this.takeOver(t)) return;
     this.chunks = t.chunks;
     this.narrated = t.narrated;
     this.ready = t.ready;
@@ -345,6 +384,7 @@ export class Player {
       // Applied again on a poll while she listens: only reload when the file she is on is not the one here.
       const at = this.resumeMs ?? this.positionMs;
       const index = partAt(parts, at);
+      this.latest = parts[index]!.audio;
       if (parts[index]!.audio !== this.src) {
         this.start(parts[index]!.audio, partStart(parts, index), at, autoplay);
       }
@@ -353,9 +393,24 @@ export class Player {
     this.parts = [];
     this.partIndex = 0;
     this.partStartMs = 0;
-    if (t.audio && t.audio !== this.src) this.load(t.audio, autoplay);
+    // The chapter's recorded length, which is the newer file's length even while an older one is playing. It is
+    // what the seek bar covers and what a seek is clamped to, so it has to be the recording's, not the file's.
+    this.durationMs = t.duration_ms;
+    this.latest = t.audio ?? '';
+    if (t.audio) this.takeUp(t.audio, autoplay, asked);
   }
 
+  /**
+   * Points the element at the chapter's newest audio. While she listens, a file is only replaced once it has
+   * run out: a chapter still being narrated is a new file every sentence, and swapping to it mid-sentence
+   * restarts the audio a word in (#47). The newer URL is kept in `latest`, and the end of the file and a seek
+   * past its end are where it is taken up. A player with nothing playing has nothing to interrupt, so a paused
+   * one takes the newer file at once and can seek in what has been recorded since.
+   */
+  private takeUp(url: string, autoplay: boolean, asked: boolean) {
+    if (url === this.src) return;
+    if (takesUpNow(this.audio, this.playing, asked)) this.load(url, autoplay);
+  }
   /** The text of the chapter on screen, with the timeline's words in it. */
   private layout(words: Word[]) {
     const c = this.doc!.chapters[this.chapter];
@@ -401,6 +456,7 @@ export class Player {
     );
     this.resumeMs = null;
     this.src = url;
+    this.latest = url;
     this.hasAudio = true;
     this.partStartMs = startsAt;
     this.partIndex = this.parts.length > 0 ? partAt(this.parts, atChapterMs) : 0;
