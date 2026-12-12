@@ -26,6 +26,9 @@ services:
       # (doctor says so). The key is optional, sent as a bearer token to every box if it is set.
       VESPER_TTS_URL: ${VESPER_TTS_URL:-}
       VESPER_TTS_KEY: ${VESPER_TTS_KEY:-}
+      # The paid fallback, used only when no voice box can answer. Empty means it is not in the chain, so
+      # nothing is ever sent to it (AGENTS.md).
+      VESPER_OPENROUTER_KEY: ${VESPER_OPENROUTER_KEY:-}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

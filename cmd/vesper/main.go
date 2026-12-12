@@ -190,6 +190,9 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 	if chain.Len() == 0 {
 		logger.Warn("no voice box is configured, so nothing can be narrated: set VESPER_TTS_URL (docs/INSTALL.md)")
 	}
+	if chain.CanSpeakChapter(narrate.DefaultModel) {
+		logger.Info("the paid fallback is in the chain, for when both voice boxes are asleep")
+	}
 	svc := narrate.New(narrate.Config{Store: db, Speaker: chain, DataDir: dataDir, Logger: logger})
 
 	// The workers stop with the server, whichever of the two ends first, and the database is not closed until
@@ -225,6 +228,15 @@ func voiceChain(env map[string]string, logger *slog.Logger) (*voice.Chain, error
 			return nil, fmt.Errorf("VESPER_TTS_URL: %w", err)
 		}
 		drivers = append(drivers, box)
+	}
+	// The paid fallback is last and appears only when a key is configured: audio is never sent to a provider
+	// that is not in the config (AGENTS.md), and an entry that cannot authenticate is not a fallback.
+	if key := strings.TrimSpace(env["VESPER_OPENROUTER_KEY"]); key != "" {
+		paid, err := voice.NewOpenRouter(key, &http.Client{})
+		if err != nil {
+			return nil, fmt.Errorf("VESPER_OPENROUTER_KEY: %w", err)
+		}
+		drivers = append(drivers, paid)
 	}
 	return voice.NewChain(drivers, voice.Options{Logger: logger}), nil
 }

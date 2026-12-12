@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AutumnsGrove/vesper/internal/narrate"
 	"github.com/AutumnsGrove/vesper/internal/store"
 	"github.com/AutumnsGrove/vesper/internal/version"
 )
@@ -307,5 +308,36 @@ func TestNoVoiceAddressIsAnEmptyChainAndABadOneIsAnError(t *testing.T) {
 	_, err := voiceChain(map[string]string{"VESPER_TTS_URL": "https://ok.example:8880,not-an-address"}, nil)
 	if err == nil || !strings.Contains(err.Error(), "VESPER_TTS_URL") {
 		t.Errorf("a malformed address gave %v, want an error naming the variable", err)
+	}
+}
+
+func TestThePaidFallbackIsLastAndOnlyWithAKey(t *testing.T) {
+	without, err := voiceChain(map[string]string{"VESPER_TTS_URL": "https://air.example.ts.net:8880"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if without.CanSpeakChapter(narrate.DefaultModel) {
+		t.Error("the fallback is in the chain with no key configured")
+	}
+
+	with, err := voiceChain(map[string]string{
+		"VESPER_TTS_URL":        "https://air.example.ts.net:8880",
+		"VESPER_OPENROUTER_KEY": "not-a-real-key",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !with.CanSpeakChapter(narrate.DefaultModel) {
+		t.Fatal("a configured key did not add the chapter entry")
+	}
+	statuses := with.Statuses()
+	if last := statuses[len(statuses)-1]; last.Name != "openrouter.ai" {
+		t.Errorf("last entry = %q, want the paid fallback", last.Name)
+	}
+
+	// A key with nothing else is a chain: the paid entry alone still narrates, which is the point of it.
+	alone, err := voiceChain(map[string]string{"VESPER_OPENROUTER_KEY": "not-a-real-key"}, nil)
+	if err != nil || !alone.CanSpeakChapter(narrate.DefaultModel) || len(alone.Statuses()) != 1 {
+		t.Errorf("a key alone = %d entries, %v", alone.Len(), err)
 	}
 }
