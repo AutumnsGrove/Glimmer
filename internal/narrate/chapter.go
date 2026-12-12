@@ -25,10 +25,30 @@ type ChapterSpeaker interface {
 // segment's file is addressed by its text, and this one by its sound.
 const RenditionDir = "renditions"
 
-// chapterWords maps the engine's words, which are offsets into the joined spoken text, back to offsets into
-// the document. It is canonicalWords for a chapter: the same merge of overlapping words, but a word is found
-// in its own sentence's piece and then shifted by the chunk's start, so the result carries the chunk and the
-// word's place in it that resume needs.
+// maxChapterRequest is how much text one paid request may carry. The model reads about three thousand words
+// and its buffered answer has a cap of its own (D15), so a chapter is requested in parts of at most this many
+// characters. It is deliberately below the driver's own ceiling: a part that is refused for size after being
+// sent is a charge with nothing to show for it.
+const maxChapterRequest = 12_000
+
+// chapterPart is one sentence's spoken text, where it sits in the request being made, and the chunk it came
+// from.
+type chapterPart struct {
+	start, end int
+	spoken     text.Spoken
+	chunk      store.Chunk
+}
+
+// chapterSentence is a sentence waiting to be packed into a request.
+type chapterSentence struct {
+	spoken text.Spoken
+	chunk  store.Chunk
+}
+
+// chapterWords maps the engine's words, which are offsets into the joined spoken text of one request, back to
+// offsets into the document. It is canonicalWords for a chapter: the same merge of overlapping words, but a
+// word is found in its own sentence's piece and then shifted by the chunk's start, so the result carries the
+// chunk and the word's place in it that resume needs.
 func chapterWords(parts []chapterPart, words []voice.Word) ([]Word, error) {
 	out := make([]Word, 0, len(words))
 	index := map[string]int{}
@@ -38,7 +58,7 @@ func chapterWords(parts []chapterPart, words []voice.Word) ([]Word, error) {
 			next++
 		}
 		if next >= len(parts) {
-			return nil, fmt.Errorf("word %d..%d is past the end of the chapter", w.Start, w.End)
+			return nil, fmt.Errorf("word %d..%d is past the end of the request", w.Start, w.End)
 		}
 		p := parts[next]
 		start, end := w.Start-p.start, w.End-p.start
@@ -70,24 +90,66 @@ func chapterWords(parts []chapterPart, words []voice.Word) ([]Word, error) {
 	return out, nil
 }
 
-// chapterPart is one sentence's spoken text, where it sits in the joined text, and the chunk it came from.
-type chapterPart struct {
-	start, end int
-	spoken     text.Spoken
-	chunk      store.Chunk
+// recordedWhole reports whether a set of rendition parts is the whole chapter: every part from zero, and no
+// plan longer than the set. A failure part-way through leaves the parts that succeeded, and those must never
+// read as a finished chapter.
+func recordedWhole(parts []store.Rendition) bool {
+	if len(parts) == 0 {
+		return false
+	}
+	for i, p := range parts {
+		if p.Part != i || p.PartsTotal != len(parts) {
+			return false
+		}
+	}
+	return true
 }
 
-// renderChapter records a whole chapter through the paid fallback: one request, one file, no segments (D15).
-// It is only reached when no voice box could answer a sentence, and it writes the rendition before the row,
-// so a row never points at a file that is not there.
+// timingChunks is the first and last chunk a stored part's words point at, which is how a part proves it was
+// cut from the same sentences as the plan being asked for now.
+func timingChunks(raw string) (first, last int, ok bool) {
+	var words []Word
+	if err := json.Unmarshal([]byte(raw), &words); err != nil || len(words) == 0 {
+		return 0, 0, false
+	}
+	return words[0].Chunk, words[len(words)-1].Chunk, true
+}
+
+// packSentences groups sentences into requests that each fit the model's reach, in order. A sentence longer
+// than the whole budget is a request on its own: splitting inside a sentence would need its own offsets, and
+// the driver's message about a chapter that is too long is the honest answer for that one.
+func packSentences(sentences []chapterSentence, max int) [][]chapterSentence {
+	var groups [][]chapterSentence
+	var current []chapterSentence
+	size := 0
+	for _, s := range sentences {
+		n := len(s.spoken.Text)
+		if len(current) > 0 && size+1+n > max {
+			groups = append(groups, current)
+			current, size = nil, 0
+		}
+		if len(current) > 0 {
+			size++ // the space the joined text puts between sentences
+		}
+		current = append(current, s)
+		size += n
+	}
+	if len(current) > 0 {
+		groups = append(groups, current)
+	}
+	return groups
+}
+
+// renderChapter records a chapter through the paid fallback: one request per part that fits the model, one
+// file per part, no segments (D15, D35). A part already stored under the same plan is not bought again, so a
+// retry after a failure costs only the parts that are missing.
 func (s *Service) renderChapter(ctx context.Context, chapter store.Chapter, chunks []store.Chunk, spec Spec) error {
 	speaker, ok := s.Speaker.(ChapterSpeaker)
 	if !ok || !speaker.CanSpeakChapter(spec.Model) {
 		return fmt.Errorf("%w: no entry can record a whole chapter", voice.ErrNoVoice)
 	}
 
-	var parts []chapterPart
-	var joined strings.Builder
+	var sentences []chapterSentence
 	for _, k := range chunks {
 		if !Speakable(k.Text) {
 			continue
@@ -96,17 +158,57 @@ func (s *Service) renderChapter(ctx context.Context, chapter store.Chapter, chun
 		if strings.TrimSpace(spoken.Text) == "" {
 			continue
 		}
+		sentences = append(sentences, chapterSentence{spoken: spoken, chunk: k})
+	}
+	if len(sentences) == 0 {
+		return nil
+	}
+	groups := packSentences(sentences, maxChapterRequest)
+
+	segSpec := SegmentSpecJSON(spec.Model, spec.Voice)
+	stored := map[int]bool{}
+	if existing, err := s.Store.Renditions(ctx, chapter.ID, segSpec); err == nil {
+		for _, r := range existing {
+			if r.PartsTotal != len(groups) || r.Part < 0 || r.Part >= len(groups) {
+				continue
+			}
+			// Only a part from the same plan is the same part: the same total, and the same sentences at both
+			// ends. The second half is what keeps a changed budget from reusing a part cut at a different
+			// sentence, whose timings would then point into text it never read.
+			group := groups[r.Part]
+			first, last, ok := timingChunks(r.TimingJSON)
+			if ok && first == group[0].chunk.Idx && last == group[len(group)-1].chunk.Idx {
+				stored[r.Part] = true
+			}
+		}
+	}
+
+	for i, group := range groups {
+		if stored[i] {
+			continue
+		}
+		if err := s.renderPart(ctx, chapter, spec, group, i, len(groups)); err != nil {
+			return err
+		}
+	}
+	// A shorter plan than last time leaves parts past the end, which would play after the chapter had finished.
+	return s.Store.DeleteRenditionParts(ctx, chapter.ID, segSpec, len(groups))
+}
+
+// renderPart asks for one part and stores it with timings into the document and into its own audio.
+func (s *Service) renderPart(ctx context.Context, chapter store.Chapter, spec Spec, group []chapterSentence, part, total int) error {
+	var parts []chapterPart
+	var joined strings.Builder
+	for _, s := range group {
 		if joined.Len() > 0 {
 			joined.WriteByte(' ')
 		}
 		start := joined.Len()
-		joined.WriteString(spoken.Text)
-		parts = append(parts, chapterPart{start: start, end: joined.Len(), spoken: spoken, chunk: k})
-	}
-	if len(parts) == 0 {
-		return nil
+		joined.WriteString(s.spoken.Text)
+		parts = append(parts, chapterPart{start: start, end: joined.Len(), spoken: s.spoken, chunk: s.chunk})
 	}
 
+	speaker := s.Speaker.(ChapterSpeaker)
 	res, err := speaker.SpeakChapter(ctx, voice.Request{Text: joined.String(), Model: spec.Model, Voice: spec.Voice})
 	if err != nil {
 		return err
@@ -127,9 +229,9 @@ func (s *Service) renderChapter(ctx context.Context, chapter store.Chapter, chun
 		return err
 	}
 	return s.Store.PutRendition(ctx, store.Rendition{
-		ID: id, ChapterID: chapter.ID, SpecJSON: SegmentSpecJSON(spec.Model, spec.Voice),
-		AudioPath: rel, Bytes: len(res.Audio), DurationMS: res.DurationMS, SampleRate: res.SampleRate,
-		Channels: res.Channels, TimingJSON: string(timing), TimingKind: "word",
+		ID: id, ChapterID: chapter.ID, SpecJSON: SegmentSpecJSON(spec.Model, spec.Voice), Part: part,
+		PartsTotal: total, AudioPath: rel, Bytes: len(res.Audio), DurationMS: res.DurationMS,
+		SampleRate: res.SampleRate, Channels: res.Channels, TimingJSON: string(timing), TimingKind: "word",
 		Engine: res.Engine, Model: res.Model, Voice: res.Voice,
 	}, s.now())
 }

@@ -259,7 +259,7 @@ func (s *Service) run(ctx context.Context, job store.Job) error {
 			if covered[k.ChapterIdx] || k.ChapterIdx >= len(chapters) {
 				continue
 			}
-			if _, found := s.Store.Rendition(ctx, chapters[k.ChapterIdx].ID, segSpec); found == nil {
+			if existing, found := s.Store.Renditions(ctx, chapters[k.ChapterIdx].ID, segSpec); found == nil && recordedWhole(existing) {
 				covered[k.ChapterIdx] = true
 			}
 		}

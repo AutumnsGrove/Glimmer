@@ -57,6 +57,16 @@ type Timeline struct {
 	AudioBytes int
 	DurationMS int
 	Words      []Word
+	// Parts is a chapter recorded whole in more than one file, in play order, each with its own length. The
+	// word times are already continuous across them, so the player only has to switch source at a boundary.
+	Parts []Part
+}
+
+// Part is one file of a chapter recorded in parts, with the length the next one starts after.
+type Part struct {
+	ID         string
+	Bytes      int
+	DurationMS int
 }
 
 // How a chapter's audio was made, which is also which URL serves it.
@@ -126,21 +136,31 @@ func (s *Service) Timeline(ctx context.Context, docID string, chapterIdx int, sp
 	}
 	tl.Narrated = len(used)
 	tl.DurationMS = offset
-	tl.AudioKind = AudioAssembly
 
 	// A chapter joined from every sentence is the free path and the one to prefer. A chapter recorded whole
-	// by the fallback is the answer when the sentence path could not finish, and it is stored as one file
-	// because its frames cannot be appended (D15).
+	// by the fallback is the answer when the sentence path could not finish, and it arrives as one file per
+	// part because its frames cannot be appended (D15, D35).
 	if tl.Narrated < tl.Chunks {
-		if r, found := s.Store.Rendition(ctx, chapter.ID, segSpec); found == nil {
-			var words []Word
-			if timingErr := json.Unmarshal([]byte(r.TimingJSON), &words); timingErr != nil {
-				return Timeline{}, fmt.Errorf("rendition %s has unreadable timing: %w", r.ID, timingErr)
+		recorded, found := s.Store.Renditions(ctx, chapter.ID, segSpec)
+		if found == nil && recordedWhole(recorded) {
+			tl.Words = nil
+			offset := 0
+			for _, r := range recorded {
+				var words []Word
+				if timingErr := json.Unmarshal([]byte(r.TimingJSON), &words); timingErr != nil {
+					return Timeline{}, fmt.Errorf("rendition %s has unreadable timing: %w", r.ID, timingErr)
+				}
+				for _, w := range words {
+					w.StartMS += offset
+					w.EndMS += offset
+					tl.Words = append(tl.Words, w)
+				}
+				offset += r.DurationMS
+				tl.Parts = append(tl.Parts, Part{ID: r.ID, Bytes: r.Bytes, DurationMS: r.DurationMS})
 			}
-			tl.Words = words
 			tl.Narrated = tl.Chunks
-			tl.DurationMS = r.DurationMS
-			tl.Audio, tl.AudioBytes, tl.AudioKind = r.ID, r.Bytes, AudioRendition
+			tl.DurationMS = offset
+			tl.Audio, tl.AudioBytes, tl.AudioKind = recorded[0].ID, recorded[0].Bytes, AudioRendition
 			return tl, nil
 		}
 	}
@@ -152,7 +172,7 @@ func (s *Service) Timeline(ctx context.Context, docID string, chapterIdx int, sp
 	if err != nil {
 		return Timeline{}, err
 	}
-	tl.Audio, tl.AudioBytes = hash, size
+	tl.Audio, tl.AudioBytes, tl.AudioKind = hash, size, AudioAssembly
 	return tl, nil
 }
 

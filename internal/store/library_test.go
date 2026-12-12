@@ -504,9 +504,10 @@ func TestProgressIsRecorded(t *testing.T) {
 func rendition() store.Rendition {
 	return store.Rendition{
 		ID: "r-1", ChapterID: "c-a-0", SpecJSON: `{"model":"kokoro-82m","voice":"af_heart"}`,
+		Part: 0, PartsTotal: 1,
 		AudioPath: "audio/renditions/r-1.mp3", Bytes: 4096, DurationMS: 2000, SampleRate: 24000,
-		Channels: 1, TimingJSON: `[[0,3,0,100]]`, TimingKind: "word",
-		Engine: "kokoro", Model: "kokoro-82m", Voice: "af_heart",
+		Channels: 1, TimingJSON: `[{"Start":0,"End":3,"StartMS":0,"EndMS":100,"Chunk":0,"Index":0}]`,
+		TimingKind: "word", Engine: "kokoro", Model: "kokoro-82m", Voice: "af_heart",
 	}
 }
 
@@ -520,16 +521,18 @@ func TestARenditionIsFoundByItsVoiceAndByItsAudio(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	byVoice, err := s.Rendition(ctx, "c-a-0", `{"model":"kokoro-82m","voice":"af_heart"}`)
-	if err != nil || byVoice.DurationMS != 2000 || byVoice.AudioPath != "audio/renditions/r-1.mp3" {
+	byVoice, err := s.Renditions(ctx, "c-a-0", `{"model":"kokoro-82m","voice":"af_heart"}`)
+	if err != nil || len(byVoice) != 1 || byVoice[0].DurationMS != 2000 ||
+		byVoice[0].AudioPath != "audio/renditions/r-1.mp3" {
 		t.Fatalf("by voice = %+v, %v", byVoice, err)
 	}
 	byID, err := s.RenditionByID(ctx, "r-1")
 	if err != nil || byID.ChapterID != "c-a-0" {
 		t.Fatalf("by id = %+v, %v", byID, err)
 	}
-	if _, err := s.Rendition(ctx, "c-a-1", "nope"); !errors.Is(err, store.ErrNotFound) {
-		t.Errorf("a chapter with no rendition gave %v, want ErrNotFound", err)
+	none, err := s.Renditions(ctx, "c-a-1", "nope")
+	if err != nil || len(none) != 0 {
+		t.Errorf("a chapter with no rendition gave %+v, %v; want nothing", none, err)
 	}
 }
 
@@ -548,8 +551,8 @@ func TestARenditionIsReplacedNotAccumulated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.Rendition(ctx, "c-a-0", rendition().SpecJSON)
-	if err != nil || got.ID != "r-2" || got.DurationMS != 4000 {
+	got, err := s.Renditions(ctx, "c-a-0", rendition().SpecJSON)
+	if err != nil || len(got) != 1 || got[0].ID != "r-2" || got[0].DurationMS != 4000 {
 		t.Fatalf("rendition = %+v, %v; want the newer recording", got, err)
 	}
 }
@@ -576,5 +579,59 @@ func TestRenditionDurationsNameTheChapterAndItsLength(t *testing.T) {
 	}
 	if _, err := s.RenditionDurations(ctx, []string{"d-a"}, "another-voice"); err != nil {
 		t.Fatalf("a voice with no recordings failed: %v", err)
+	}
+}
+
+func TestRenditionPartsComeBackInOrderAndStaleOnesGo(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	spec := rendition().SpecJSON
+
+	second := rendition()
+	second.ID, second.Part, second.PartsTotal, second.DurationMS = "r-2", 1, 2, 3000
+	if err := s.PutRendition(ctx, second, t0); err != nil {
+		t.Fatal(err)
+	}
+	first := rendition()
+	first.Part, first.PartsTotal, first.DurationMS = 0, 2, 2000
+	if err := s.PutRendition(ctx, first, t0); err != nil {
+		t.Fatal(err)
+	}
+
+	parts, err := s.Renditions(ctx, "c-a-0", spec)
+	if err != nil || len(parts) != 2 || parts[0].Part != 0 || parts[1].Part != 1 {
+		t.Fatalf("parts = %+v, %v; want them in order", parts, err)
+	}
+	durations, err := s.RenditionDurations(ctx, []string{"d-a"}, spec)
+	if err != nil || len(durations) != 1 || durations[0].DurationMS != 5000 {
+		t.Fatalf("durations = %+v, %v; want the parts added together", durations, err)
+	}
+
+	if err := s.DeleteRenditionParts(ctx, "c-a-0", spec, 1); err != nil {
+		t.Fatal(err)
+	}
+	left, _ := s.Renditions(ctx, "c-a-0", spec)
+	if len(left) != 1 || left[0].Part != 0 {
+		t.Errorf("after removing from part 1: %+v", left)
+	}
+}
+
+func TestARenditionWithNoPlanIsOnePart(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	r := rendition()
+	r.PartsTotal = 0
+	if err := s.PutRendition(ctx, r, t0); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Renditions(ctx, "c-a-0", r.SpecJSON)
+	if len(got) != 1 || got[0].PartsTotal != 1 {
+		t.Errorf("stored %+v, want one part of one", got)
 	}
 }

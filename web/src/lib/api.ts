@@ -77,6 +77,9 @@ export interface Timeline {
   duration_ms: number;
   audio: string | null;
   audio_bytes: number;
+  /** Present when the chapter was recorded whole in more than one file, in play order. The word times are
+   *  already continuous across them, so one clock drives the highlight. */
+  parts: { audio: string; bytes: number; duration_ms: number }[];
   words: Word[];
 }
 

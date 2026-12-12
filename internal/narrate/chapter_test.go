@@ -17,10 +17,11 @@ import (
 // chapter requests so a test can prove the expensive path was taken once and not per sentence.
 type chapterVoice struct {
 	*fakeVoice
-	chapterErr   error
-	chapterCalls int
-	chapterText  []string
-	mu           sync.Mutex
+	chapterErr    error
+	chapterCalls  int
+	chapterText   []string
+	beforeChapter func() error
+	mu            sync.Mutex
 }
 
 func (c *chapterVoice) CanSpeakChapter(string) bool { return true }
@@ -30,7 +31,13 @@ func (c *chapterVoice) SpeakChapter(ctx context.Context, req voice.Request) (voi
 	c.chapterCalls++
 	c.chapterText = append(c.chapterText, req.Text)
 	err := c.chapterErr
+	before := c.beforeChapter
 	c.mu.Unlock()
+	if before != nil {
+		if hookErr := before(); hookErr != nil {
+			return voice.Result{}, hookErr
+		}
+	}
 	if err != nil {
 		return voice.Result{}, err
 	}
@@ -80,10 +87,11 @@ func TestEveryBoxAsleepRecordsTheChapterWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rend, err := r.store.Rendition(t.Context(), chapters[0].ID, SegmentSpecJSON(DefaultModel, DefaultVoice))
-	if err != nil {
+	stored, err := r.store.Renditions(t.Context(), chapters[0].ID, SegmentSpecJSON(DefaultModel, DefaultVoice))
+	if err != nil || len(stored) == 0 {
 		t.Fatalf("no rendition was stored: %v", err)
 	}
+	rend := stored[0]
 	if rend.DurationMS <= 0 || rend.Bytes == 0 || len(rend.TimingJSON) == 0 {
 		t.Errorf("rendition = %+v", rend)
 	}
@@ -236,5 +244,250 @@ func TestAMisreadPaidAnswerFailsOnceInsteadOfBuyingTheChapterAgain(t *testing.T)
 	}
 	if calls, _ := v.chapters(); calls != 1 {
 		t.Errorf("the chapter was recorded %d times, want once", calls)
+	}
+}
+
+// longText is comfortably more than one paid request: about 21,000 characters of ordinary sentences.
+var longText = strings.Repeat("The curb was wet and the bus was already pulling away. ", 400)
+
+func TestPackSentencesFillsRequestsWithoutSplittingSentences(t *testing.T) {
+	sentences := []chapterSentence{
+		{spoken: text.Speak("One two three."), chunk: store.Chunk{ID: "k0"}},
+		{spoken: text.Speak("Four five six."), chunk: store.Chunk{ID: "k1"}},
+		{spoken: text.Speak("Seven eight nine."), chunk: store.Chunk{ID: "k2"}},
+	}
+	groups := packSentences(sentences, 14) // exactly one sentence each, no room for the space
+	if len(groups) != 3 {
+		t.Fatalf("groups = %d, want one per sentence when each is near the budget", len(groups))
+	}
+	for i, g := range groups {
+		if len(g) != 1 || g[0].chunk.ID != sentences[i].chunk.ID {
+			t.Errorf("group %d = %+v, want the sentence in order", i, g)
+		}
+	}
+
+	if one := packSentences(sentences, maxChapterRequest); len(one) != 1 {
+		t.Errorf("a chapter that fits was split into %d requests", len(one))
+	}
+	oversized := []chapterSentence{{spoken: text.Speak(strings.Repeat("word ", 40)), chunk: store.Chunk{ID: "big"}}}
+	if got := packSentences(oversized, 10); len(got) != 1 || len(got[0]) != 1 {
+		t.Errorf("an oversized sentence = %+v, want a request of its own", got)
+	}
+}
+
+func TestALongChapterIsRecordedInPartsWithOneTimeline(t *testing.T) {
+	v := &chapterVoice{fakeVoice: &fakeVoice{}}
+	r := newRigWith(t, v)
+
+	doc := r.add(t, longText)
+	chapters, err := r.store.Chapters(t.Context(), doc.ID)
+	if err != nil || len(chapters) == 0 {
+		t.Fatalf("chapters = %v, %v", chapters, err)
+	}
+	chunks, err := r.store.Chunks(t.Context(), doc.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Model: DefaultModel, Voice: DefaultVoice}
+	if renderErr := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); renderErr != nil {
+		t.Fatal(renderErr)
+	}
+
+	calls, texts := v.chapters()
+	if calls < 2 {
+		t.Fatalf("the chapter was recorded in %d request(s); it does not fit one", calls)
+	}
+	for _, text := range texts {
+		if len(text) > maxChapterRequest {
+			t.Errorf("a request carried %d characters, past the %d budget", len(text), maxChapterRequest)
+		}
+	}
+
+	stored, err := r.store.Renditions(t.Context(), chapters[0].ID, SegmentSpecJSON(DefaultModel, DefaultVoice))
+	if err != nil || len(stored) != calls {
+		t.Fatalf("stored %d part(s), %v; want one per request", len(stored), err)
+	}
+	for i, part := range stored {
+		if part.Part != i || part.PartsTotal != calls {
+			t.Errorf("part %d = %+v, want part %d of %d", i, part, i, calls)
+		}
+	}
+
+	tl, err := r.svc.Timeline(t.Context(), doc.ID, 0, Spec{Model: DefaultModel, Voice: DefaultVoice})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tl.Parts) != calls || !tl.Ready() {
+		t.Fatalf("timeline has %d part(s), ready = %v", len(tl.Parts), tl.Ready())
+	}
+	if tl.AudioKind != AudioRendition || tl.Audio != stored[0].ID {
+		t.Errorf("timeline serves %q %q, want the first part", tl.AudioKind, tl.Audio)
+	}
+	total := 0
+	for _, p := range tl.Parts {
+		total += p.DurationMS
+	}
+	if tl.DurationMS != total {
+		t.Errorf("chapter duration %d, parts add to %d", tl.DurationMS, total)
+	}
+	// The words are continuous across the parts: the second part starts where the first ended, so one clock
+	// drives the highlight for the whole chapter.
+	for i, w := range tl.Words {
+		if i == 0 {
+			continue
+		}
+		if w.StartMS < tl.Words[i-1].StartMS || w.Start < tl.Words[i-1].Start {
+			t.Fatalf("word %d goes backwards at %d ms", i, w.StartMS)
+		}
+		if w.StartMS >= tl.DurationMS {
+			t.Fatalf("word %d at %d ms is past the chapter's %d", i, w.StartMS, tl.DurationMS)
+		}
+	}
+}
+
+func TestARetryAfterAFailedPartBuysOnlyTheMissingPart(t *testing.T) {
+	v := &chapterVoice{fakeVoice: &fakeVoice{}}
+	// Fail the second request, then answer normally: the first part is stored and must not be asked for again.
+	var chapterCalls int
+	failNext := true
+	v.hook = func(_ context.Context, _ int, _ voice.Request) error { return nil }
+	v.beforeChapter = func() error {
+		chapterCalls++
+		if chapterCalls == 2 && failNext {
+			failNext = false
+			return errors.New("the provider dropped the connection")
+		}
+		return nil
+	}
+	r := newRigWith(t, v)
+
+	doc := r.add(t, longText)
+	chapters, _ := r.store.Chapters(t.Context(), doc.ID)
+	chunks, err := r.store.Chunks(t.Context(), doc.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Model: DefaultModel, Voice: DefaultVoice}
+
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); err == nil {
+		t.Fatal("a failed part did not fail the render")
+	}
+	first, _ := r.store.Renditions(t.Context(), chapters[0].ID, SegmentSpecJSON(DefaultModel, DefaultVoice))
+	if len(first) != 1 {
+		t.Fatalf("stored %d part(s) after a failure, want the one that succeeded", len(first))
+	}
+
+	callsBefore := chapterCalls
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); err != nil {
+		t.Fatal(err)
+	}
+	total := len(mustRenditions(t, r, chapters[0].ID))
+	if got := chapterCalls - callsBefore; got != total-1 {
+		t.Errorf("the retry made %d request(s) for %d part(s); the stored part was bought again", got, total)
+	}
+}
+
+func mustRenditions(t *testing.T, r *rig, chapterID string) []store.Rendition {
+	t.Helper()
+	stored, err := r.store.Renditions(t.Context(), chapterID, SegmentSpecJSON(DefaultModel, DefaultVoice))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stored
+}
+
+func TestRecordedWholeNeedsEveryPartFromTheFirst(t *testing.T) {
+	for name, parts := range map[string][]store.Rendition{
+		"none":            nil,
+		"one of two":      {{Part: 0, PartsTotal: 2}},
+		"a gap":           {{Part: 0, PartsTotal: 3}, {Part: 2, PartsTotal: 3}},
+		"out of order":    {{Part: 1, PartsTotal: 2}, {Part: 0, PartsTotal: 2}},
+		"all of two":      {{Part: 0, PartsTotal: 2}, {Part: 1, PartsTotal: 2}},
+		"more than plans": {{Part: 0, PartsTotal: 1}, {Part: 1, PartsTotal: 1}},
+	} {
+		want := name == "all of two"
+		if got := recordedWhole(parts); got != want {
+			t.Errorf("%s: recordedWhole = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestAPartialRenditionIsNotServedAsAChapter(t *testing.T) {
+	r := newRig(t)
+	doc := r.add(t, story)
+	chapters, err := r.store.Chapters(t.Context(), doc.ID)
+	if err != nil || len(chapters) == 0 {
+		t.Fatalf("chapters = %v, %v", chapters, err)
+	}
+	// Part one of two: what a failure part-way through leaves behind.
+	if putErr := r.store.PutRendition(t.Context(), store.Rendition{
+		ID:        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		ChapterID: chapters[0].ID, SpecJSON: SegmentSpecJSON(DefaultModel, DefaultVoice),
+		Part: 0, PartsTotal: 2, AudioPath: "audio/renditions/a.mp3", Bytes: 4, DurationMS: 400,
+		TimingJSON: `[{"Start":0,"End":3,"StartMS":0,"EndMS":100,"Chunk":0,"Index":0}]`, TimingKind: "word",
+	}, time.Now()); putErr != nil {
+		t.Fatal(putErr)
+	}
+
+	tl, err := r.svc.Timeline(t.Context(), doc.ID, 0, Spec{Model: DefaultModel, Voice: DefaultVoice})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tl.Audio != "" || tl.AudioKind != "" || len(tl.Parts) != 0 {
+		t.Errorf("a partial recording is served as audio: %+v", tl)
+	}
+	if tl.Ready() {
+		t.Error("a chapter missing its end reads as ready")
+	}
+
+	one, err := r.svc.Narration(t.Context(), doc.ID, defaultSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one.Complete() {
+		t.Errorf("narration = %+v, want incomplete while a part is missing", one)
+	}
+}
+
+func TestAPartCutFromDifferentSentencesIsNotReused(t *testing.T) {
+	v := &chapterVoice{fakeVoice: &fakeVoice{}}
+	r := newRigWith(t, v)
+
+	doc := r.add(t, longText)
+	chapters, _ := r.store.Chapters(t.Context(), doc.ID)
+	chunks, err := r.store.Chunks(t.Context(), doc.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Model: DefaultModel, Voice: DefaultVoice}
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := v.chapters()
+	if calls < 2 {
+		t.Fatalf("the chapter was recorded in %d request(s); the test needs more than one", calls)
+	}
+
+	// The same total, but the first part's words belong to a sentence it never read, as a changed budget would
+	// leave behind. It has to be recorded again rather than served.
+	segSpec := SegmentSpecJSON(spec.Model, spec.Voice)
+	stored, _ := r.store.Renditions(t.Context(), chapters[0].ID, segSpec)
+	bogus := stored[0]
+	bogus.TimingJSON = `[{"Start":0,"End":1,"StartMS":0,"EndMS":100,"Chunk":9999,"Index":0}]`
+	if err := r.store.PutRendition(t.Context(), bogus, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := v.chapters()
+	if after != calls+1 {
+		t.Errorf("the re-render made %d request(s), want exactly the one mismatched part", after-calls)
+	}
+	stored, _ = r.store.Renditions(t.Context(), chapters[0].ID, segSpec)
+	first, _, ok := timingChunks(stored[0].TimingJSON)
+	if !ok || first == 9999 {
+		t.Errorf("the mismatched part's timings were kept: %+v", stored[0].TimingJSON)
 	}
 }
