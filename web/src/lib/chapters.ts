@@ -1,6 +1,7 @@
 // How the contents list words a chapter. Pure, so Node tests it.
 
 import type { Chapter, ChapterNarration } from './api.ts';
+import { formatMoney } from './money.ts';
 
 /** A chapter's own title, or "Chapter 3" when the source gave it none (a pasted text's one chapter is the
  *  document's title, and a split with no headings has blanks). */
@@ -36,4 +37,10 @@ export function hasUnnarrated(list: readonly ChapterNarration[]): boolean {
 /** The chapter after this one, or null at the end of the book. */
 export function nextChapter(count: number, idx: number): number | null {
   return idx + 1 < count ? idx + 1 : null;
+}
+
+/** What a chapter cost the provider, said only when it cost anything: "Paid $0.08", or ''. */
+export function chapterCost(n: ChapterNarration | undefined): string {
+  const money = n ? formatMoney(n.spent_micro_usd) : '';
+  return money ? `Paid ${money}` : '';
 }

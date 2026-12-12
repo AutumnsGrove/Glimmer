@@ -32,6 +32,8 @@ export interface DocumentSummary {
   narrated: number;
   /** Recorded length so far, null before anything is recorded. */
   duration_ms: number | null;
+  /** What the paid fallback was billed for this book, in millionths of a dollar (D36). Zero is the usual. */
+  spent_micro_usd: number;
   progress: Progress | null;
   created_at: string;
 }
@@ -48,6 +50,8 @@ export interface Doc {
   created_at: string;
   chapters: Chapter[];
   progress: Progress | null;
+  /** What the paid fallback was billed for this book, in millionths of a dollar (D36). */
+  spent_micro_usd: number;
   text: string;
 }
 
@@ -114,6 +118,8 @@ export interface ChapterNarration {
   chunks: number;
   narrated: number;
   duration_ms: number;
+  /** What this chapter cost the provider, in millionths of a dollar (D36). Zero when a box narrated it. */
+  spent_micro_usd: number;
 }
 
 export class ApiError extends Error {
