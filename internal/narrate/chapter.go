@@ -231,6 +231,7 @@ func (s *Service) renderPart(ctx context.Context, chapter store.Chapter, spec Sp
 	return s.Store.PutRendition(ctx, store.Rendition{
 		ID: id, ChapterID: chapter.ID, SpecJSON: SegmentSpecJSON(spec.Model, spec.Voice), Part: part,
 		PartsTotal: total, AudioPath: rel, Bytes: len(res.Audio), DurationMS: res.DurationMS,
+		CostMicros: res.CostMicros,
 		SampleRate: res.SampleRate, Channels: res.Channels, TimingJSON: string(timing), TimingKind: "word",
 		Engine: res.Engine, Model: res.Model, Voice: res.Voice,
 	}, s.now())

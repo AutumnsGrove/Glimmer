@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 )
 
 // Request is one unit of narration. Text is what the engine hears, which is the spoken form of a chunk
@@ -44,6 +45,9 @@ type Result struct {
 	Channels    int
 	BitrateKbps int
 	DurationMS  int
+	// CostMicros is what this answer was billed at, in millionths of a dollar, filled in by the chain from the
+	// entry's own rate (D36). Zero is the honest answer for a box we own.
+	CostMicros int
 	// Source is the chain entry that answered, which is what the UI says out loud when one book was narrated
 	// by two machines.
 	Source string
@@ -72,6 +76,18 @@ const (
 
 // IsChapter reports whether the entry can only speak whole chapters.
 func (c Capability) IsChapter() bool { return c.Granularity == GranularityChapter }
+
+// CostMicros is what a recording of this length costs at this entry's rate, in millionths of a dollar. A box we
+// own is zero, and so is a recording of nothing. The chain prices every answer this way, so a driver does not
+// have to know what it charges, only what it is (D36).
+func (c Capability) CostMicros(durationMS int) int {
+	if c.CostPerAudioHourUSD <= 0 || durationMS <= 0 {
+		return 0
+	}
+	// A millisecond is a millionth of a second, so the rate per audio hour converts with 3.6: 3,600,000 ms in an
+	// hour divided by 1,000,000 micros in a dollar.
+	return int(math.Round(float64(durationMS) * c.CostPerAudioHourUSD / 3.6))
+}
 
 // Driver is one place text can be turned into speech.
 type Driver interface {

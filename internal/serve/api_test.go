@@ -848,3 +848,46 @@ func TestAChapterRecordedInPartsIsServedAsPartsOnOneClock(t *testing.T) {
 	wantStatus(t, w.do(t, http.MethodGet, "/audio/rendition/not-hex", ""), http.StatusNotFound)
 	wantStatus(t, w.do(t, http.MethodGet, "/audio/rendition/"+strings.Repeat("0", 64), ""), http.StatusNotFound)
 }
+
+// What the paid fallback charged is a fact about the recording, so it comes back with the book that holds it
+// and with the chapter that was recorded (D36). No API assembles audio here: the rows are the whole statement.
+func TestWhatTheProviderChargedIsOnTheBookAndItsChapter(t *testing.T) {
+	w := newWorld(t)
+	id := w.twoChapters(t)
+	chapters, err := w.store.Chapters(t.Context(), id)
+	if err != nil || len(chapters) < 2 {
+		t.Fatalf("chapters = %v, %v", chapters, err)
+	}
+	if err := w.store.PutRendition(t.Context(), store.Rendition{
+		ID: strings.Repeat("c", 64), ChapterID: chapters[0].ID, Part: 0, PartsTotal: 1,
+		SpecJSON:  narrate.SegmentSpecJSON(narrate.DefaultModel, narrate.DefaultVoice),
+		AudioPath: "audio/renditions/paid.mp3", Bytes: 8, DurationMS: 400, CostMicros: 80_000,
+		SampleRate: 24000, Channels: 1, TimingJSON: "[]", TimingKind: "word",
+		Engine: "kokoro", Model: narrate.DefaultModel, Voice: narrate.DefaultVoice,
+	}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	doc := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id, ""))
+	if doc["spent_micro_usd"] != float64(80_000) {
+		t.Errorf("document spent_micro_usd = %v, want 80000", doc["spent_micro_usd"])
+	}
+
+	list := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/documents", ""))
+	items, _ := list["documents"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["spent_micro_usd"] != float64(80_000) {
+		t.Errorf("shelf = %v, want the same 80000", list["documents"])
+	}
+
+	narration := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/narration", ""))
+	per, _ := narration["chapters"].([]any)
+	if len(per) != len(chapters) {
+		t.Fatalf("chapters = %v, want %d", narration["chapters"], len(chapters))
+	}
+	if first := per[0].(map[string]any); first["spent_micro_usd"] != float64(80_000) {
+		t.Errorf("chapter spent_micro_usd = %v, want 80000", first["spent_micro_usd"])
+	}
+	if second := per[1].(map[string]any); second["spent_micro_usd"] != float64(0) {
+		t.Errorf("an untouched chapter spent %v, want 0", second["spent_micro_usd"])
+	}
+}

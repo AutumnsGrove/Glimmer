@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ChapterNarration } from './api.ts';
-import { chapterState, chapterTitle, hasUnnarrated, nextChapter } from './chapters.ts';
+import { chapterCost, chapterState, chapterTitle, hasUnnarrated, nextChapter } from './chapters.ts';
 
 const n = (chunks: number, narrated: number): ChapterNarration => ({
   idx: 0,
   chunks,
   narrated,
   duration_ms: 0,
+  spent_micro_usd: 0,
 });
 
 describe('chapterTitle', () => {
@@ -44,5 +45,16 @@ describe('the rest of the book', () => {
   it('knows the end of the book', () => {
     assert.equal(nextChapter(3, 0), 1);
     assert.equal(nextChapter(3, 2), null);
+  });
+});
+
+describe('chapterCost', () => {
+  it('says nothing for a chapter a box narrated', () => {
+    assert.equal(chapterCost(n(4, 4)), '');
+    assert.equal(chapterCost(undefined), '');
+  });
+
+  it('says what the provider charged, for the chapter that was paid for', () => {
+    assert.equal(chapterCost({ ...n(4, 4), spent_micro_usd: 80_000 }), 'Paid $0.08');
   });
 });

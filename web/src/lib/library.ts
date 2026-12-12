@@ -2,6 +2,7 @@
 // counts (docs/API.md); the words "finished", "narrated" and "reading" are defined here, once.
 
 import type { DocumentSummary } from './api.ts';
+import { formatMoney } from './money.ts';
 
 export type Filter = 'all' | 'reading' | 'narrated' | 'pasted';
 
@@ -87,14 +88,20 @@ export function narrationStatus(d: DocumentSummary): string {
   return 'Not narrated';
 }
 
-/** The line under a title: kind, length, status. Length is audio when there is some, words when not. */
+/**
+ * The line under a title: kind, length, status, and what it cost. Length is audio when there is some, words
+ * when not. The price is a fact about the book, so it is on the shelf where the book is, and only when the
+ * paid fallback was used at all (D36).
+ */
 export function metaLine(d: DocumentSummary): string {
   const kind = KIND[d.source] ?? 'Text';
   const length =
     d.duration_ms !== null && isNarrated(d)
       ? formatDuration(d.duration_ms)
       : `${d.word_count.toLocaleString('en-US')} words`;
-  return `${kind} · ${length} · ${narrationStatus(d)}`;
+  const spent = formatMoney(d.spent_micro_usd);
+  const paid = spent ? ` · ${spent} paid` : '';
+  return `${kind} · ${length} · ${narrationStatus(d)}${paid}`;
 }
 
 /** How a source kind is worded on the shelf. A book is not a saved link, and a link is not a book. */

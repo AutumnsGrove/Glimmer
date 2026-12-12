@@ -24,6 +24,7 @@ function doc(over: Partial<DocumentSummary> = {}): DocumentSummary {
     chunks: 10,
     narrated: 0,
     duration_ms: null,
+    spent_micro_usd: 0,
     progress: null,
     created_at: '2026-12-01T00:00:00.000Z',
     ...over,
@@ -108,6 +109,12 @@ describe('words on the shelf', () => {
       'Text · 1,200 words · Part narrated, 60%',
     );
     assert.equal(metaLine(doc({ narrated: 10, duration_ms: 540_000 })), 'Text · 9 min · Narrated');
+    assert.equal(
+      metaLine(doc({ narrated: 10, duration_ms: 540_000, spent_micro_usd: 80_000 })),
+      'Text · 9 min · Narrated · $0.08 paid',
+    );
+    // A book narrated by the boxes says nothing about money.
+    assert.equal(metaLine(doc({ spent_micro_usd: 0 })), 'Text · 1,200 words · Not narrated');
     assert.equal(
       metaLine(doc({ narrated: 10, duration_ms: 540_000, progress: at(9) })),
       'Text · 9 min · Finished',
