@@ -3,12 +3,11 @@
   import { resolve } from '$app/paths';
   import { api, messageOf, type DocumentSummary } from '#lib/api.ts';
   import AddSheet from '#lib/AddSheet.svelte';
+  import Cover from '#lib/Cover.svelte';
   import {
     FILTERS,
     continueWith,
     everyPage,
-    coverHue,
-    coverLetter,
     metaLine,
     readFraction,
     visible,
@@ -50,8 +49,6 @@
     if (searching) queueMicrotask(() => search?.focus());
     else query = '';
   }
-
-  const tint = (id: string) => `--hue: ${coverHue(id)}`;
 </script>
 
 <svelte:head>
@@ -108,9 +105,7 @@
   {:else}
     {#if resume && showResume}
       <section class="continue" aria-labelledby="continue">
-        <div class="cover" style={tint(resume.id)} aria-hidden="true">
-          {coverLetter(resume.title)}
-        </div>
+        <Cover id={resume.id} title={resume.title} />
         <div class="body">
           <p id="continue" class="eyebrow">Continue</p>
           <h2>{resume.title}</h2>
@@ -135,9 +130,7 @@
         {#each shown as doc (doc.id)}
           <li>
             <a href={resolve('/read/[id]', { id: doc.id })}>
-              <span class="cover small" style={tint(doc.id)} aria-hidden="true">
-                {coverLetter(doc.title)}
-              </span>
+              <Cover id={doc.id} title={doc.title} small />
               <span class="text">
                 <span class="name">{doc.title}</span>
                 <span class="meta">{metaLine(doc)}</span>
@@ -276,28 +269,6 @@
     background: var(--pill);
     color: var(--pill-ink);
     font-weight: 600;
-  }
-
-  /* The cover is a letter on a tint of the document's own hue: no art to fetch, and always the same color */
-  .cover {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 6.5rem;
-    height: 8.75rem;
-    border-radius: 0.75rem;
-    background: oklch(0.52 0.1 var(--hue));
-    color: oklch(0.96 0.02 var(--hue));
-    font-family: var(--reading);
-    font-weight: 700;
-    font-size: 2.5rem;
-  }
-
-  .cover.small {
-    width: 3.25rem;
-    height: 4.5rem;
-    border-radius: 0.5rem;
-    font-size: 1.5rem;
   }
 
   .continue {
