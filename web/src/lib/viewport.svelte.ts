@@ -20,6 +20,9 @@ class Viewport {
     const on = () => {
       this.width = window.innerWidth;
     };
+    // Read it now as well as on each change: this is one singleton for the tab, so a window resized while
+    // another page was open has already moved, and no event is coming to say so.
+    on();
     window.addEventListener('resize', on);
     window.addEventListener('orientationchange', on);
     return () => {

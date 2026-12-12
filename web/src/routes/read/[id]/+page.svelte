@@ -173,6 +173,12 @@
       grid-template-columns: 280px minmax(0, 1fr) 340px;
     }
 
+    /* The pane names its own column: the rails are drawn only once there is a document, and auto-placement
+       would otherwise put the loading note, or the error, in the 280 px first column. */
+    .pane {
+      grid-column: 2;
+    }
+
     /* Focus mode keeps the text and the floating bar, so the rails go and the column is the whole width */
     .shell.focus {
       display: block;
