@@ -2,12 +2,14 @@
 //
 // Three things here are easy to get wrong, and each has a reason:
 //  - The timeline is a prefix while a job runs, and every new length is a new immutable audio URL
-//    (docs/API.md 4). So the audio source is swapped mid-listen, at the same position, without a gap.
+//    (docs/API.md 4). A newer file is taken up when the one playing runs out, never in the middle of it,
+//    because a swap restarts the audio (#47).
 //  - Speed is `playbackRate` and nothing else (AGENTS.md). Nothing in here writes audio.
 //  - The highlight follows `audio.currentTime` on animation frames, not on `timeupdate`, which fires about
 //    four times a second and would make the pill visibly lag a fast reader.
 
 import { api, messageOf, type Doc, type Job, type Timeline } from './api.ts';
+import { takesUpNow } from './audio.ts';
 import { nextChapter } from './chapters.ts';
 import { buildLayout, type Paragraph } from './layout.ts';
 import {
@@ -327,7 +329,10 @@ export class Player {
 
   /** Takes a timeline in. `autoplay` is true when this is the audio the listener asked for. */
   private apply(t: Timeline, autoplay: boolean) {
-    if (this.switchingTo && !this.takeOver(t)) return;
+    // A voice she just asked for is the one swap that cannot wait: it takes over the moment its recording
+    // reaches her word, and that is the point of asking.
+    const asked = this.switchingTo !== null;
+    if (asked && !this.takeOver(t)) return;
     this.chunks = t.chunks;
     this.narrated = t.narrated;
     this.ready = t.ready;
@@ -353,7 +358,20 @@ export class Player {
     this.parts = [];
     this.partIndex = 0;
     this.partStartMs = 0;
-    if (t.audio && t.audio !== this.src) this.load(t.audio, autoplay);
+    if (t.audio) this.takeUp(t.audio, autoplay, asked);
+  }
+
+  /**
+   * Points the element at the chapter's newest audio. While she listens, a file is only replaced once it has
+   * run out: a chapter still being narrated is a new file every sentence, and swapping to it mid-sentence
+   * restarts the audio a word in (#47). Nothing is remembered for later, because the poll brings the newer
+   * file again, and the end of the file is the moment it can be taken up. A player with nothing playing has
+   * nothing to interrupt, so a paused one takes the newer file at once and can seek in what has been
+   * recorded since.
+   */
+  private takeUp(url: string, autoplay: boolean, asked: boolean) {
+    if (url === this.src) return;
+    if (takesUpNow(this.audio, this.playing, asked)) this.load(url, autoplay);
   }
 
   /** The text of the chapter on screen, with the timeline's words in it. */
