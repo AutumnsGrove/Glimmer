@@ -112,8 +112,8 @@ fallback (`/audio/rendition/{id}`, D35). Both, and `/audio/segment/{id}`, serve 
 `Accept-Ranges: bytes`), so a seek is a byte offset. The name is a content hash, so the file behind a URL never
 changes and the response is `private, immutable`. The newest three assemblies per chapter are kept, because a
 chapter that is still being narrated gets a new one each time it grows; a rendition is not pruned, because it
-was paid for. So a client takes a newer file up when the one it is playing runs out: replacing one
-mid-sentence restarts the audio.
+was paid for. So a client takes a newer file up when the one it is playing runs out, or when a seek asks
+for a position past that file's end: replacing one mid-sentence restarts the audio.
 
 `parts` lists a chapter the fallback recorded in more than one file, in play order: `audio` there is the first
 part, and each part has its own `duration_ms`. The `words` milliseconds are continuous across the parts, so one
