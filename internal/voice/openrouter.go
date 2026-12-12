@@ -147,28 +147,31 @@ func (o *OpenRouter) Speak(ctx context.Context, req Request) (Result, error) {
 		Words     []orWord `json:"words"`
 	}
 	if decodeErr := json.Unmarshal(raw, &out); decodeErr != nil {
-		return Result{}, fmt.Errorf("%s answered with something that is not timed speech: %w", o.Name(), decodeErr)
+		return Result{}, Rejected("%s answered with something that is not timed speech: %v", o.Name(), decodeErr)
 	}
 	if out.MediaType != "" && out.MediaType != "audio/mpeg" {
-		return Result{}, fmt.Errorf("%s answered with %q, want audio/mpeg", o.Name(), out.MediaType)
+		return Result{}, Rejected("%s answered with %q, want audio/mpeg", o.Name(), out.MediaType)
 	}
 	audio, err := base64.StdEncoding.DecodeString(out.Audio)
 	if err != nil {
-		return Result{}, fmt.Errorf("%s's audio is not base64: %w", o.Name(), err)
+		return Result{}, Rejected("%s's audio is not base64: %v", o.Name(), err)
 	}
+	// Everything below this line happens after the provider answered 200, which means the chapter was
+	// synthesised and billed. A failure from here is the answer's shape, not the network's, so it is a
+	// rejection: the job fails once with the reason instead of buying the same chapter up to eight times.
 	if len(audio) == 0 {
-		return Result{}, fmt.Errorf("%s answered with no audio", o.Name())
+		return Result{}, Rejected("%s answered with no audio", o.Name())
 	}
 	if len(out.Words) == 0 {
-		return Result{}, fmt.Errorf("%s returned no word timings", o.Name())
+		return Result{}, Rejected("%s returned no word timings", o.Name())
 	}
 	words, err := alignWords(req.Text, out.Words)
 	if err != nil {
-		return Result{}, fmt.Errorf("%s: %w", o.Name(), err)
+		return Result{}, Rejected("%s: %v", o.Name(), err)
 	}
 	sampleRate, channels, duration, err := mp3Frames(audio)
 	if err != nil {
-		return Result{}, fmt.Errorf("%s's audio is not readable MP3: %w", o.Name(), err)
+		return Result{}, Rejected("%s's audio is not readable MP3: %v", o.Name(), err)
 	}
 	return Result{
 		Audio: audio, Words: words, Engine: "kokoro", Model: o.model, Voice: req.Voice,

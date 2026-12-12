@@ -387,3 +387,36 @@ func TestEveryEntrysCatalogueRowIsReportedWithIt(t *testing.T) {
 		t.Errorf("paid row = %+v", entries[1].Capability)
 	}
 }
+
+func TestAChapterIsBoundedByItsOwnDeadlineNotAChunks(t *testing.T) {
+	// A chapter is minutes of synthesis at the provider's rate, so the chunk budget must not apply to it.
+	if NewChain(nil, Options{}).opts.ChapterSpeakTimeout <= DefaultSpeakTimeout {
+		t.Fatalf("chapter budget %v is not larger than the chunk budget %v",
+			NewChain(nil, Options{}).opts.ChapterSpeakTimeout, DefaultSpeakTimeout)
+	}
+
+	paid := &fake{name: "openrouter", blockUntilDone: true, capability: Capability{
+		Timings: "word", Granularity: GranularityChapter,
+	}}
+	chain := NewChain([]Driver{paid}, Options{
+		Now: newClock().Now, SpeakTimeout: time.Minute, ChapterSpeakTimeout: 20 * time.Millisecond,
+	})
+	started := time.Now()
+	_, err := chain.SpeakChapter(t.Context(), req)
+	if err == nil {
+		t.Fatal("a render that never answers returned success")
+	}
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
+		t.Errorf("chapter request ran %v; it was not bounded by the chapter budget", elapsed)
+	}
+}
+
+func TestABoxSaysWhichUnitItSpeaks(t *testing.T) {
+	box, err := NewBox("https://voicebox.example:8880", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := box.Capability().Granularity; got != GranularitySentence {
+		t.Errorf("box granularity = %q, want %q", got, GranularitySentence)
+	}
+}

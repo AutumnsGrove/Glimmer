@@ -132,8 +132,8 @@ func TestSpeakRefusesAudioItsOwnFrameHeadersCannotConfirm(t *testing.T) {
 		}, http.StatusOK)(w, r)
 	})
 	_, err := o.Speak(t.Context(), Request{Text: "Hello.", Model: ModelKokoro, Voice: "af_heart"})
-	if err == nil {
-		t.Fatal("wrote audio that is not MP3")
+	if !errors.Is(err, ErrRejected) {
+		t.Fatalf("err = %v, want a rejection: a billed answer must not be asked for again", err)
 	}
 }
 
@@ -145,8 +145,8 @@ func TestSpeakRefusesAWordThatIsNotInTheText(t *testing.T) {
 		}, http.StatusOK)(w, r)
 	})
 	_, err := o.Speak(t.Context(), Request{Text: "Hello.", Model: ModelKokoro, Voice: "af_heart"})
-	if err == nil {
-		t.Fatal("accepted a word that is not in the text")
+	if !errors.Is(err, ErrRejected) {
+		t.Fatalf("err = %v, want a rejection: a billed answer must not be asked for again", err)
 	}
 }
 

@@ -16,8 +16,12 @@ import (
 const (
 	DefaultProbeTimeout = 500 * time.Millisecond
 	DefaultSpeakTimeout = 90 * time.Second
-	DefaultThreshold    = 3
-	DefaultCooldown     = 5 * time.Minute
+	// DefaultChapterSpeakTimeout is the same bound for a chapter-sized request. Ninety seconds is a chunk's
+	// budget; a chapter can be fifteen thousand characters of audio, minutes of synthesis at the provider's
+	// own rate, and cutting that off after the request has been sent is a charge with nothing to show for it.
+	DefaultChapterSpeakTimeout = 10 * time.Minute
+	DefaultThreshold           = 3
+	DefaultCooldown            = 5 * time.Minute
 
 	// trustedFor is how long a success vouches for an entry. A run of two hundred sentences should not probe
 	// two hundred times; the render itself is the better health check, and it is already being made.
@@ -27,12 +31,13 @@ const (
 // Options are the chain's knobs. The zero value is the plan's numbers and the real clock, so only a test
 // sets any of them.
 type Options struct {
-	ProbeTimeout time.Duration
-	SpeakTimeout time.Duration
-	Threshold    int
-	Cooldown     time.Duration
-	Now          func() time.Time
-	Logger       *slog.Logger
+	ProbeTimeout        time.Duration
+	SpeakTimeout        time.Duration
+	ChapterSpeakTimeout time.Duration
+	Threshold           int
+	Cooldown            time.Duration
+	Now                 func() time.Time
+	Logger              *slog.Logger
 }
 
 // Chain tries its drivers in order and short-circuits on the first that answers. Falling through is explicit
@@ -60,6 +65,9 @@ func NewChain(drivers []Driver, opts Options) *Chain {
 	}
 	if opts.SpeakTimeout <= 0 {
 		opts.SpeakTimeout = DefaultSpeakTimeout
+	}
+	if opts.ChapterSpeakTimeout <= 0 {
+		opts.ChapterSpeakTimeout = DefaultChapterSpeakTimeout
 	}
 	if opts.Threshold <= 0 {
 		opts.Threshold = DefaultThreshold
@@ -168,7 +176,7 @@ func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Res
 			}
 		}
 
-		speakCtx, cancel := context.WithTimeout(ctx, c.opts.SpeakTimeout)
+		speakCtx, cancel := context.WithTimeout(ctx, c.speakTimeout(granularity))
 		res, err := e.driver.Speak(speakCtx, req)
 		cancel()
 		switch {
@@ -335,4 +343,12 @@ func (c *Chain) Voices(ctx context.Context, model string) ([]string, error) {
 		return nil, fmt.Errorf("%w: no entry can list voices for model %q", ErrNoVoice, model)
 	}
 	return nil, fmt.Errorf("%w: %s", ErrNoVoice, strings.Join(reasons, "; "))
+}
+
+// speakTimeout is how long one request may take: a chunk's budget for a sentence, a chapter's for a chapter.
+func (c *Chain) speakTimeout(granularity string) time.Duration {
+	if granularity == GranularityChapter {
+		return c.opts.ChapterSpeakTimeout
+	}
+	return c.opts.SpeakTimeout
 }

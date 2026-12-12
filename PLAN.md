@@ -909,6 +909,11 @@ the hash of the audio so the URL is content-addressed like every other file, and
 once, not once per sentence. It is deliberately not an assembly: an assembly is a cache that may be deleted,
 and this file cost money.
 
+*Two bounds that are not a chunk's.* A chapter request has its own deadline, ten minutes rather than a chunk's
+ninety seconds, because a chapter can be minutes of synthesis and cutting it off after it was sent is a charge
+with nothing to show for it. And an answer that arrived, was billed and cannot be read is a rejection: the job
+fails once with the reason instead of buying the same chapter up to eight times.
+
 *What this does not do.* A chapter past the model's context, about three thousand words and capped locally at
 15,000 characters, is refused with a message that says what to do. D15's answer for the overflow is parts the
 player walks through, which is a player change and its own slice. The price of each chapter is not written

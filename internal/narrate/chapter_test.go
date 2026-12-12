@@ -212,3 +212,29 @@ func TestChapterWordsFindEachSentenceInItsOwnPlace(t *testing.T) {
 		t.Fatalf("the test's own joined text is not what it says")
 	}
 }
+
+func TestAMisreadPaidAnswerFailsOnceInsteadOfBuyingTheChapterAgain(t *testing.T) {
+	v := &chapterVoice{fakeVoice: &fakeVoice{}, chapterErr: voice.Rejected("openrouter.ai: the words do not appear in the text")}
+	v.hook = func(_ context.Context, n int, _ voice.Request) error {
+		if n == 0 {
+			return voice.ErrNoVoice
+		}
+		return nil
+	}
+	r := newRigWith(t, v)
+	r.start(t)
+
+	doc := r.add(t, story)
+	job, _, _ := r.svc.Narrate(t.Context(), doc.ID, defaultSpec)
+	failed := r.await(t, job.ID, store.JobFailed)
+
+	if failed.Attempts != 1 {
+		t.Errorf("attempts = %d, want one: a billed answer that cannot be read must not be bought again", failed.Attempts)
+	}
+	if !strings.Contains(failed.LastError, "do not appear") {
+		t.Errorf("reason = %q, want the provider's misread answer", failed.LastError)
+	}
+	if calls, _ := v.chapters(); calls != 1 {
+		t.Errorf("the chapter was recorded %d times, want once", calls)
+	}
+}

@@ -53,8 +53,10 @@ export function offered(cat: Catalogue | undefined, current: string): VoiceInfo[
 }
 
 export function entryLabel(index: number, e?: Catalogue['entries'][number]): string {
-  if (index === 0) return 'Voice box';
+  // The unit comes first: a chain that is only a paid key still has a fallback, and calling it "Voice box"
+  // would be the one place the UI named a machine's role wrongly.
   if (e?.granularity === 'chapter') return 'Fallback';
+  if (index === 0) return 'Voice box';
   if (index === 1) return 'Second voice box';
   return `Voice box ${index + 1}`;
 }

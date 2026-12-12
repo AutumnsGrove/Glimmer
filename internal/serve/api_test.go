@@ -31,9 +31,11 @@ type fakeBox struct {
 	voiceEr error
 }
 
-func (f *fakeBox) Name() string                             { return "fake-box" }
-func (f *fakeBox) Model() string                            { return voice.ModelKokoro }
-func (f *fakeBox) Capability() voice.Capability             { return voice.Capability{Timings: "word"} }
+func (f *fakeBox) Name() string  { return "fake-box" }
+func (f *fakeBox) Model() string { return voice.ModelKokoro }
+func (f *fakeBox) Capability() voice.Capability {
+	return voice.Capability{Timings: "word", Granularity: voice.GranularitySentence}
+}
 func (f *fakeBox) Voices(context.Context) ([]string, error) { return f.voices, f.voiceEr }
 
 func (f *fakeBox) Probe(context.Context) error {
@@ -691,12 +693,14 @@ func TestTheCatalogueSaysWhatIsAvailableAndWhyWhenTheBoxIsAsleep(t *testing.T) {
 			DefaultVoice string   `json:"default_voice"`
 			Voices       []string `json:"voices"`
 			Entries      []struct {
-				Name string `json:"name"`
+				Name        string `json:"name"`
+				Granularity string `json:"granularity"`
 			} `json:"entries"`
 		} `json:"models"`
 	}](t, rec)
 	if len(cat.Models) != 1 || cat.Models[0].ID != "kokoro-82m" || cat.Models[0].Timings != "word" ||
-		cat.Models[0].DefaultVoice != "af_heart" || len(cat.Models[0].Voices) != 2 || cat.Models[0].Entries[0].Name != "fake-box" {
+		cat.Models[0].DefaultVoice != "af_heart" || len(cat.Models[0].Voices) != 2 ||
+		cat.Models[0].Entries[0].Name != "fake-box" || cat.Models[0].Entries[0].Granularity != "sentence" {
 		t.Fatalf("catalogue = %+v", cat)
 	}
 

@@ -55,7 +55,9 @@ func (b *Box) Name() string { return b.base.Host }
 func (b *Box) Model() string { return b.model }
 
 // Capability is the box's catalogue row: native word times, and free (D14, D17).
-func (b *Box) Capability() Capability { return Capability{Timings: "word", CostPerAudioHourUSD: 0} }
+func (b *Box) Capability() Capability {
+	return Capability{Timings: "word", CostPerAudioHourUSD: 0, Granularity: GranularitySentence}
+}
 
 // Voices lists the voices the box has cached, which is what it can speak right now and not merely what the
 // model knows. The list is the box's own answer, so a voice downloaded later appears without a release.
