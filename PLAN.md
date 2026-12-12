@@ -914,9 +914,15 @@ ninety seconds, because a chapter can be minutes of synthesis and cutting it off
 with nothing to show for it. And an answer that arrived, was billed and cannot be read is a rejection: the job
 fails once with the reason instead of buying the same chapter up to eight times.
 
-*What this does not do.* A chapter past the model's context, about three thousand words and capped locally at
-15,000 characters, is refused with a message that says what to do. D15's answer for the overflow is parts the
-player walks through, which is a player change and its own slice. The price of each chapter is not written
-down per row; the catalogue carries the rate and the ledger belongs with the vault (S5). Deleting a document
-cascades its rendition rows and leaves the files for the vault's sweep, the same way a segment's file is kept
-after a delete.
+*Parts.* A chapter past the model's reach, about three thousand words, is requested in parts of at most twelve
+thousand characters. Each part is its own rendition row (`part`, `parts_total`) with its own file, because
+nothing VBR can be joined. The timeline carries the parts in order with the word clock continued across them,
+so the player switches source at a boundary and the highlight never jumps. A part already recorded under the
+same plan is never bought again, so a retry after a failed part pays only for the missing ones, and a set that
+is not every part from zero is not a chapter: the timeline, the runner's skip and the narration counts all say
+so. A single sentence longer than the whole budget is still refused by the driver's own message, which is the
+only honest answer for it.
+
+*What this does not do.* The price of each chapter is not written down per row; the catalogue carries the rate
+and the ledger belongs with the vault (S5). Deleting a document cascades its rendition rows and leaves the
+files for the vault's sweep, the same way a segment's file is kept after a delete.

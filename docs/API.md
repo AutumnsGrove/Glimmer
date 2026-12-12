@@ -93,6 +93,7 @@ right one without knowing where each chapter's sentences begin; `PUT .../progres
 {"chapter": {"idx": 0, "title": "...", "level": 1, "start": 0, "end": 70},
  "model": "kokoro-82m", "voice": "af_heart", "chunks": 3, "narrated": 3, "ready": true,
  "duration_ms": 2600, "audio": "/audio/assembly/<hash>", "audio_bytes": 71,
+ "parts": [],
  "words": [[0, 3, 0, 200, 0, 0], [4, 8, 200, 400, 0, 1]]}
 ```
 
@@ -112,6 +113,11 @@ fallback (`/audio/rendition/{id}`, D35). Both, and `/audio/segment/{id}`, serve 
 changes and the response is `private, immutable`. The newest three assemblies per chapter are kept, because a
 chapter that is still being narrated gets a new one each time it grows; a rendition is not pruned, because it
 was paid for.
+
+`parts` lists a chapter the fallback recorded in more than one file, in play order: `audio` there is the first
+part, and each part has its own `duration_ms`. The `words` milliseconds are continuous across the parts, so one
+clock drives the highlight and the player switches source at a part boundary. It is empty for a joined chapter;
+a set of parts that does not start at zero and reach the end is not a chapter and is not served.
 
 A `503` from the timeline means a recording's file is missing from this box's disk. That is a cache miss, not
 corruption, and the answer is the vault (S5), never a second synthesis.

@@ -138,8 +138,8 @@ container holds exactly what the binary uses. Today that is `VESPER_TTS_URL`, `V
 - `VESPER_OPENROUTER_KEY` puts the paid fallback in the chain, after the boxes (D35). It is only asked when no
   box answers, it records a whole chapter in one request (about three thousand words at a time), and it costs
   about $0.05 an audio-hour. Unset or empty, it is not in the chain and nothing is ever sent to it. A chapter
-  past that size is refused with a message rather than silently re-synthesised; narrate it in smaller
-  chapters, or wake a Mac.
+  past that size is requested in parts, which the player plays in order, so the limit is per request rather
+  than per chapter; a single sentence longer than the budget is refused with a message saying so.
 
 `doctor` reports each entry as `present`, `empty` or `missing`, and never a value. A missing
 `VESPER_TTS_URL` is a warning (the library opens and reads, but nothing can be narrated); a variable that
