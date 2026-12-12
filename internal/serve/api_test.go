@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -758,4 +759,67 @@ func TestInternalErrorsDoNotLeakTheirDetail(t *testing.T) {
 	if msg := decodeBody[map[string]string](t, rec)["error"]; strings.Contains(msg, "sql") || strings.Contains(msg, "closed") {
 		t.Errorf("the 500 leaked internals: %q", msg)
 	}
+}
+
+// A chapter recorded whole by the paid fallback is served from its own URL, with the word times it was stored
+// with. The pipeline that writes it is tested in internal/narrate; this is the API half: the row is the same
+// store, so the test puts it there and checks what the player would be handed.
+func TestAChapterRecordedWholeIsServedWithItsOwnWords(t *testing.T) {
+	w := newWorld(t)
+	Pasted := w.paste(t, "One sentence. Another sentence.")
+	id := Pasted["id"].(string)
+	chapters, err := w.store.Chapters(t.Context(), id)
+	if err != nil || len(chapters) == 0 {
+		t.Fatalf("chapters = %v, %v", chapters, err)
+	}
+
+	chunks, err := w.store.Chunks(t.Context(), id, 0)
+	if err != nil || len(chunks) == 0 {
+		t.Fatalf("chunks = %v, %v", chunks, err)
+	}
+	audioID := strings.Repeat("a", 64)
+	timing, _ := json.Marshal([]narrate.Word{
+		{Start: chunks[0].Start, End: chunks[0].End, StartMS: 0, EndMS: 400, Chunk: chunks[0].Idx, Index: 0},
+	})
+	if err := w.store.PutRendition(t.Context(), store.Rendition{
+		ID: audioID, ChapterID: chapters[0].ID, SpecJSON: narrate.SegmentSpecJSON(narrate.DefaultModel, narrate.DefaultVoice),
+		AudioPath: "audio/renditions/" + audioID + ".mp3", Bytes: 12, DurationMS: 400, SampleRate: 24000,
+		Channels: 1, TimingJSON: string(timing), TimingKind: "word",
+		Engine: "kokoro", Model: narrate.DefaultModel, Voice: narrate.DefaultVoice,
+	}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(w.dir, "audio", "renditions", audioID+".mp3")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("fake-mp3-12"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	timeline := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/timeline", ""))
+	if timeline["audio"] != "/audio/rendition/"+audioID {
+		t.Errorf("audio = %v, want the rendition's own URL", timeline["audio"])
+	}
+	if timeline["narrated"] != timeline["chunks"] || timeline["ready"] != true {
+		t.Errorf("narrated = %v of %v, ready = %v", timeline["narrated"], timeline["chunks"], timeline["ready"])
+	}
+	if words, _ := timeline["words"].([]any); len(words) != 1 {
+		t.Errorf("words = %v, want the stored timing", timeline["words"])
+	}
+
+	rec := w.do(t, http.MethodGet, "/audio/rendition/"+audioID, "")
+	wantStatus(t, rec, http.StatusOK)
+	if rec.Body.String() != "fake-mp3-12" {
+		t.Errorf("audio body = %q", rec.Body.String())
+	}
+
+	rangeRec := w.do(t, http.MethodGet, "/audio/rendition/"+audioID, "", "Range", "bytes=0-3")
+	wantStatus(t, rangeRec, http.StatusPartialContent)
+	if rangeRec.Body.String() != "fake" {
+		t.Errorf("range body = %q", rangeRec.Body.String())
+	}
+
+	wantStatus(t, w.do(t, http.MethodGet, "/audio/rendition/not-hex", ""), http.StatusNotFound)
+	wantStatus(t, w.do(t, http.MethodGet, "/audio/rendition/"+strings.Repeat("0", 64), ""), http.StatusNotFound)
 }

@@ -92,6 +92,7 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/segments/{id}", a.getSegment)
 	mux.HandleFunc("GET /audio/assembly/{hash}", a.assemblyAudio)
 	mux.HandleFunc("GET /audio/segment/{id}", a.segmentAudio)
+	mux.HandleFunc("GET /audio/rendition/{id}", a.renditionAudio)
 	// What is left over under /api/ is either a real path with the wrong method, which is a 405 that says what
 	// is allowed, or a path that is not there, which is a JSON 404. Left to the mux, this catch-all would turn
 	// every wrong method into a "no such endpoint", and the player's own fallback would answer in HTML.
@@ -628,7 +629,7 @@ func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
 	}
 	var audio any
 	if tl.Audio != "" {
-		audio = "/audio/assembly/" + tl.Audio
+		audio = "/audio/" + tl.AudioKind + "/" + tl.Audio
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"chapter":     chapterJSON{Idx: tl.Chapter.Idx, Title: tl.Chapter.Title, Level: tl.Chapter.Level, Start: tl.Chapter.Start, End: tl.Chapter.End},
@@ -677,10 +678,13 @@ func (a *API) putProgress(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) voices(w http.ResponseWriter, r *http.Request) {
 	type entry struct {
-		Name      string  `json:"name"`
-		Failures  int     `json:"failures"`
-		OpenUntil *string `json:"open_until"`
-		LastError string  `json:"last_error"`
+		Name        string  `json:"name"`
+		Failures    int     `json:"failures"`
+		OpenUntil   *string `json:"open_until"`
+		LastError   string  `json:"last_error"`
+		Timings     string  `json:"timings"`
+		CostPerHour float64 `json:"cost_per_audio_hour_usd"`
+		Granularity string  `json:"granularity"`
 	}
 	type model struct {
 		ID           string   `json:"id"`
@@ -698,7 +702,11 @@ func (a *API) voices(w http.ResponseWriter, r *http.Request) {
 			DefaultVoice: narrate.DefaultVoice, Voices: []string{}, Entries: []entry{},
 		}
 		for _, e := range m.Entries {
-			ent := entry{Name: e.Name, Failures: e.Failures, LastError: e.LastError}
+			ent := entry{
+				Name: e.Name, Failures: e.Failures, LastError: e.LastError,
+				Timings: e.Capability.Timings, CostPerHour: e.Capability.CostPerAudioHourUSD,
+				Granularity: e.Capability.Granularity,
+			}
 			if !e.OpenUntil.IsZero() {
 				s := stamp(e.OpenUntil)
 				ent.OpenUntil = &s
@@ -749,6 +757,20 @@ func (a *API) assemblyAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.serveAudio(w, r, asm.Path)
+}
+
+func (a *API) renditionAudio(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !hexID.MatchString(id) {
+		writeError(w, http.StatusNotFound, "that does not exist, or has been deleted")
+		return
+	}
+	rend, err := a.Store.RenditionByID(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.serveAudio(w, r, rend.AudioPath)
 }
 
 func (a *API) segmentAudio(w http.ResponseWriter, r *http.Request) {

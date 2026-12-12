@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { api, type Catalogue } from '#lib/api.ts';
   import type { Player } from '#lib/player.svelte.ts';
-  import { entryLabel, entryState, modelNote, offered, voiceInfo } from '#lib/voices.ts';
+  import { entryLabel, entryNote, entryState, offered, voiceInfo } from '#lib/voices.ts';
 
   let { player, dialog = $bindable() }: { player: Player; dialog?: HTMLDialogElement } = $props();
 
@@ -80,10 +80,8 @@
       {#each catalogue.entries as e, i (i)}
         <li>
           <span>
-            <span class="name">{entryLabel(i)}</span>
-            <span class="detail">
-              {i === 0 ? modelNote(catalogue) : 'Same voices · tried next'}
-            </span>
+            <span class="name">{entryLabel(i, e)}</span>
+            <span class="detail">{entryNote(catalogue, e, i)}</span>
           </span>
           <span class="state" data-state={entryState(e)}>{entryState(e)}</span>
         </li>

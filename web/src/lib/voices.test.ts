@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Catalogue } from './api.ts';
-import { entryLabel, entryState, modelNote, offered, voiceInfo } from './voices.ts';
+import { entryLabel, entryNote, entryState, modelNote, offered, voiceInfo } from './voices.ts';
 
 const cat: Catalogue = {
   id: 'kokoro-82m',
@@ -53,10 +53,31 @@ describe('offered', () => {
 });
 
 describe('the chain', () => {
-  it('labels boxes by position, never by name', () => {
+  it('labels boxes by position, never by name, and calls the paid entry what it is', () => {
     assert.equal(entryLabel(0), 'Voice box');
     assert.equal(entryLabel(1), 'Second voice box');
     assert.equal(entryLabel(2), 'Voice box 3');
+    const paid = { name: 'openrouter.ai', failures: 0, open_until: null, last_error: '', granularity: 'chapter' as const };
+    assert.equal(entryLabel(2, paid), 'Fallback');
+  });
+
+  it('says a fallback is a fallback and what it costs', () => {
+    const paid = {
+      name: 'openrouter.ai',
+      failures: 0,
+      open_until: null,
+      last_error: '',
+      granularity: 'chapter' as const,
+      cost_per_audio_hour_usd: 0.054,
+    };
+    assert.equal(
+      entryNote(cat, paid, 2),
+      'Used when the voice boxes are asleep · about $0.05 per audio hour',
+    );
+    assert.equal(entryNote(cat, { ...paid, cost_per_audio_hour_usd: 0 }, 2), 'Used when the voice boxes are asleep');
+    const box = { name: 'h:1', failures: 0, open_until: null, last_error: '' };
+    assert.equal(entryNote(cat, box, 0), 'Free · word timings');
+    assert.equal(entryNote(cat, box, 1), 'Same voices · tried next');
   });
 
   it('says asleep for an open breaker and recovering for failures short of one', () => {
