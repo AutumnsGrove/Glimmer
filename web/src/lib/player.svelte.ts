@@ -65,6 +65,7 @@ export class Player {
   private poll: ReturnType<typeof setTimeout> | null = null;
   private saver: ReturnType<typeof setInterval> | null = null;
   private frame = 0;
+  private lock: WakeLockSentinel | null = null;
   private lastSaved = '';
   // Set when the route is left. A fetch cannot be cancelled once it is on its way, so every continuation
   // checks this before it touches the audio, the layout or the poll timer.
@@ -78,11 +79,13 @@ export class Player {
       this.playing = true;
       this.waiting = false;
       this.tick();
+      void this.holdAwake();
       this.saver ??= setInterval(() => this.save(), SAVE_MS);
     });
     this.audio.addEventListener('pause', () => {
       this.playing = false;
       cancelAnimationFrame(this.frame);
+      this.releaseAwake();
       if (this.saver) clearInterval(this.saver);
       this.saver = null;
       this.save();
@@ -101,6 +104,8 @@ export class Player {
         if (next !== null) void this.openChapter(next, true);
       }
     });
+    // The browser drops a screen wake lock whenever the page is hidden, so take it again on return.
+    document.addEventListener('visibilitychange', this.onVisible);
     this.audio.addEventListener('durationchange', () => {
       if (Number.isFinite(this.audio.duration)) this.durationMs = this.audio.duration * 1000;
     });
@@ -278,6 +283,8 @@ export class Player {
 
   destroy() {
     this.destroyed = true;
+    document.removeEventListener('visibilitychange', this.onVisible);
+    this.releaseAwake();
     this.save();
     cancelAnimationFrame(this.frame);
     if (this.poll) clearTimeout(this.poll);
@@ -409,6 +416,32 @@ export class Player {
     };
     this.poll = setTimeout(step, 0);
   }
+
+  /** Keeps the screen from dimming while audio plays. Best effort: not every browser has it. */
+  private async holdAwake() {
+    if (this.lock || this.destroyed || !('wakeLock' in navigator)) return;
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      // Paused or left while the request was in flight: give it straight back.
+      if (this.audio.paused || this.destroyed) return void lock.release().catch(() => {});
+      this.lock = lock;
+      lock.addEventListener('release', () => {
+        if (this.lock === lock) this.lock = null;
+      });
+    } catch {
+      // Refused (battery saver, no permission): the screen dims as usual.
+    }
+  }
+
+  private releaseAwake() {
+    const lock = this.lock;
+    this.lock = null;
+    void lock?.release().catch(() => {});
+  }
+
+  private onVisible = () => {
+    if (document.visibilityState === 'visible' && !this.audio.paused) void this.holdAwake();
+  };
 
   private tick = () => {
     const ms = this.audio.currentTime * 1000;
