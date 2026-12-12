@@ -129,6 +129,11 @@ export class Player {
         case 'take-up':
           // The chapter grew while this file played, so the rest of it is in a newer file: continue there at the
           // position the file stopped, rather than call a chapter with more audio in it finished.
+          //
+          // It has to say it means to play. Reaching the end fires `pause` before `ended`, so `playing` is already
+          // false by now and `playWhenReady` is what carries the intent into the load. Without this the newer
+          // file loads paused at the boundary and the audio stops at the end of every prefix.
+          this.playWhenReady = true;
           this.load(this.latest, true);
           return;
         case 'wait':
