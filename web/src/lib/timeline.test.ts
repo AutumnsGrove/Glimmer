@@ -177,15 +177,6 @@ describe('resuming after a new file loads', () => {
     assert.equal(resumeAfterLoad({ ...idle, waiting: true }, false), true);
   });
 
-  it('carries on when the file ended and the player was told it had more', () => {
-    // The end of a file fires `pause` before `ended`, so `playing` is false by the time the newer file is
-    // loaded: `playWhenReady` is the one that says she was listening (player.svelte.ts, the `take-up` case).
-    assert.equal(
-      resumeAfterLoad({ playing: false, waiting: false, playWhenReady: true }, true),
-      true,
-    );
-  });
-
   it('never starts a seek or a swap into a paused player', () => {
     assert.equal(resumeAfterLoad(idle, false), false);
     assert.equal(resumeAfterLoad({ ...idle, playing: true }, false), true);

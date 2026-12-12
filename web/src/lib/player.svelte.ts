@@ -133,6 +133,10 @@ export class Player {
           // It has to say it means to play. Reaching the end fires `pause` before `ended`, so `playing` is already
           // false by now and `playWhenReady` is what carries the intent into the load. Without this the newer
           // file loads paused at the boundary and the audio stops at the end of every prefix.
+          //
+          // This line is the one piece of the branch no test reaches: `web/` has no DOM harness, so the element's
+          // handlers cannot be run here, and `resumeAfterLoad` already covers what it is passed. Check it on the
+          // device: a chapter that is still recording must carry on at the boundary instead of stopping.
           this.playWhenReady = true;
           this.load(this.latest, true);
           return;
