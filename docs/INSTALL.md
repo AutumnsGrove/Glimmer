@@ -128,12 +128,18 @@ VESPER_TOKEN_<CONSUMER>=
 ```
 
 Each slice adds a variable to `docker-compose.yml` in the same commit that first reads it, so the
-container holds exactly what the binary uses. Today that is `VESPER_TTS_URL` and `VESPER_TTS_KEY`:
+container holds exactly what the binary uses. Today that is `VESPER_TTS_URL`, `VESPER_TTS_KEY` and
+`VESPER_OPENROUTER_KEY`:
 
 - `VESPER_TTS_URL` is the voice boxes in the order they are tried, one address or several separated by
   commas, for example `https://autumns-macbook-air-2.taild95077.ts.net:8880,https://mini.taild95077.ts.net:8880`.
   The first that is awake answers; a box that fails three times in a row is skipped for five minutes.
 - `VESPER_TTS_KEY` is optional, sent as a bearer token to every box if it is set.
+- `VESPER_OPENROUTER_KEY` puts the paid fallback in the chain, after the boxes (D35). It is only asked when no
+  box answers, it records a whole chapter in one request (about three thousand words at a time), and it costs
+  about $0.05 an audio-hour. Unset or empty, it is not in the chain and nothing is ever sent to it. A chapter
+  past that size is refused with a message rather than silently re-synthesised; narrate it in smaller
+  chapters, or wake a Mac.
 
 `doctor` reports each entry as `present`, `empty` or `missing`, and never a value. A missing
 `VESPER_TTS_URL` is a warning (the library opens and reads, but nothing can be narrated); a variable that

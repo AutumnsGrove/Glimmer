@@ -75,6 +75,10 @@ down in `docs/` rather than asserted in CI:
   input exactly (the X1 spike, `docs/spikes/`);
 - OpenRouter's catalogue still advertises `timestamp_granularities` and still returns words for the
   models that claim it (the shootout);
+- one real chapter through the paid fallback, operator-run once, with the key in `~/Vesper/.env` and both
+  Macs asleep: the job finishes, the chapter plays, the highlight keeps up, and the cost shown on the
+  account matches about $0.05 an audio-hour. The fake in `internal/narrate` proves the plumbing; only this
+  proves the provider still answers the way the driver reads it;
 - a real chapter, not a paragraph: timings start at zero, are monotonic, and cover the audio. Short
   inputs hid a chunk-offset bug once, which is why the chapter is the unit;
 - the player in a real browser against a running service (`pnpm dev` in `web/`, `make run` with

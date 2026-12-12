@@ -106,10 +106,12 @@ from the first, and `audio` is exactly those; `audio` is null when none are. Aud
 the highlight on the wrong word from there on, so the player starts on what exists and asks again as the job
 advances. `ready` is `narrated == chunks`.
 
-`/audio/assembly/{hash}` and `/audio/segment/{id}` serve the file with ranges (`206`, `Accept-Ranges: bytes`),
-so a seek is a byte offset. The name is a content hash, so the file behind a URL never changes and the
-response is `private, immutable`. The newest three files per chapter are kept, because a chapter that is
-still being narrated gets a new one each time it grows.
+`audio` is a chapter joined from segments (`/audio/assembly/{hash}`) or a chapter recorded whole by the paid
+fallback (`/audio/rendition/{id}`, D35). Both, and `/audio/segment/{id}`, serve the file with ranges (`206`,
+`Accept-Ranges: bytes`), so a seek is a byte offset. The name is a content hash, so the file behind a URL never
+changes and the response is `private, immutable`. The newest three assemblies per chapter are kept, because a
+chapter that is still being narrated gets a new one each time it grows; a rendition is not pruned, because it
+was paid for.
 
 A `503` from the timeline means a recording's file is missing from this box's disk. That is a cache miss, not
 corruption, and the answer is the vault (S5), never a second synthesis.
@@ -144,11 +146,14 @@ Deleting a document deletes its own look.
 ```json
 {"models": [{"id": "kokoro-82m", "timings": "word", "cost_per_audio_hour_usd": 0,
              "default_voice": "af_heart", "voices": ["af_heart", "am_adam"],
-             "entries": [{"name": "host:8880", "failures": 0, "open_until": null, "last_error": ""}]}]}
+             "entries": [{"name": "host:8880", "failures": 0, "open_until": null, "last_error": "",
+              "timings": "word", "cost_per_audio_hour_usd": 0, "granularity": "sentence"}]}]}
 ```
 
 `voices` is what the first reachable box has cached. If none can say, `voices` is empty and `voices_error`
 says why; the answer is still `200`, so a player can offer the default voice and explain the rest. `entries`
 is the chain in order with each breaker's state: `open_until` set means that box is being skipped until then.
+Each entry also carries its own catalogue row, because they are not all the same thing: a `granularity` of
+`chapter` is the paid fallback, which is asked only when the boxes cannot answer.
 
 `GET /api/v1/segments/{id}` is the recording's spec, size, duration and play count.

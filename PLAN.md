@@ -491,7 +491,7 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters and focus mode done; next is the wide reader for the iPad and the laptop, then the library on a laptop with delete, bookmarks, the mini player and the settings screen |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md and epub done; url lands as a hand-written `x/net/html` pass after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | not started |
-| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue editor, re-narrate a chapter and the failover drill are left |
+| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `VESPER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue editor, re-narrate a chapter, the failover drill and parts for chapters past the fallback's context are left |
 | S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started |
 | S6 | A consumer | Harbor gets audio through the same v1 API. Surface deliberately undecided | not started |
 | R | Release | `v1.0.0` on a green main, notes, digest | not started |
@@ -885,3 +885,33 @@ sentence but the current one and keeps the pill on the current word. It is a vie
 `sessionStorage`, so it lasts for the tab and is gone when the tab closes, and it is never a server setting. A
 saved preference would follow the reader to every device, and a phone would open dimmed because the laptop was
 left in focus. `F` toggles it, `Esc` and the visible "Leave focus" control leave it.
+
+**D35 — The paid fallback is a chapter-granularity entry, and its audio is a rendition.** Settled 2026-12-12, in
+the build of "a voice that is always there". D24 kept OpenRouter out of the S1 chain because D15 gives it a
+different shape; this is that shape arriving, in three parts.
+
+*One entry, chapter-shaped.* The driver serves the same model and voice spec the boxes do (`kokoro-82m`,
+`af_heart`), so a document's spec does not change with the machine that happened to answer. It joins the chain
+only when `VESPER_OPENROUTER_KEY` is set, because audio is never sent to a provider that is not in the config
+(AGENTS.md), and an entry that cannot authenticate is not a fallback. The chain asks its sentence entries for a
+sentence and its chapter entries for a chapter, and never mixes the two: a sentence sent to the paid entry
+would be paid per chunk and would return VBR frames that cannot be appended (D5, D15).
+
+*The pipeline only falls back.* A job renders sentences exactly as before. On the first `ErrNoVoice` for a
+sentence, with a chapter entry configured, it renders that chapter whole in one request and stores it; a
+chapter already recorded whole is skipped rather than asked for twice; and a chapter that can be joined from
+segments is still preferred, because that path is free and precise.
+
+*A rendition is a row, not segments.* Migration 0004 adds `renditions`, one row per chapter per voice, its id
+the hash of the audio so the URL is content-addressed like every other file, and its timing stored in the same
+`[start, end, start_ms, end_ms, chunk, index]` shape the timeline already sends. It is served from
+`/audio/rendition/{id}`. The narration counts treat a chapter with a rendition as complete and add its length
+once, not once per sentence. It is deliberately not an assembly: an assembly is a cache that may be deleted,
+and this file cost money.
+
+*What this does not do.* A chapter past the model's context, about three thousand words and capped locally at
+15,000 characters, is refused with a message that says what to do. D15's answer for the overflow is parts the
+player walks through, which is a player change and its own slice. The price of each chapter is not written
+down per row; the catalogue carries the rate and the ledger belongs with the vault (S5). Deleting a document
+cascades its rendition rows and leaves the files for the vault's sweep, the same way a segment's file is kept
+after a delete.

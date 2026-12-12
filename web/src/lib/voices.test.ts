@@ -57,7 +57,13 @@ describe('the chain', () => {
     assert.equal(entryLabel(0), 'Voice box');
     assert.equal(entryLabel(1), 'Second voice box');
     assert.equal(entryLabel(2), 'Voice box 3');
-    const paid = { name: 'openrouter.ai', failures: 0, open_until: null, last_error: '', granularity: 'chapter' as const };
+    const paid = {
+      name: 'openrouter.ai',
+      failures: 0,
+      open_until: null,
+      last_error: '',
+      granularity: 'chapter' as const,
+    };
     assert.equal(entryLabel(2, paid), 'Fallback');
   });
 
@@ -74,7 +80,10 @@ describe('the chain', () => {
       entryNote(cat, paid, 2),
       'Used when the voice boxes are asleep · about $0.05 per audio hour',
     );
-    assert.equal(entryNote(cat, { ...paid, cost_per_audio_hour_usd: 0 }, 2), 'Used when the voice boxes are asleep');
+    assert.equal(
+      entryNote(cat, { ...paid, cost_per_audio_hour_usd: 0 }, 2),
+      'Used when the voice boxes are asleep',
+    );
     const box = { name: 'h:1', failures: 0, open_until: null, last_error: '' };
     assert.equal(entryNote(cat, box, 0), 'Free · word timings');
     assert.equal(entryNote(cat, box, 1), 'Same voices · tried next');
