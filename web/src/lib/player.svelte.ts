@@ -422,8 +422,9 @@ export class Player {
     if (this.lock || this.destroyed || !('wakeLock' in navigator)) return;
     try {
       const lock = await navigator.wakeLock.request('screen');
-      // Paused or left while the request was in flight: give it straight back.
-      if (this.audio.paused || this.destroyed) return void lock.release().catch(() => {});
+      // Paused or left while the request was in flight, or another request won the race: give it straight
+      // back, or it would be held with nothing tracking it and the screen would stay on while paused.
+      if (this.audio.paused || this.destroyed || this.lock) return void lock.release().catch(() => {});
       this.lock = lock;
       lock.addEventListener('release', () => {
         if (this.lock === lock) this.lock = null;
