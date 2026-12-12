@@ -500,3 +500,81 @@ func TestProgressIsRecorded(t *testing.T) {
 		t.Errorf("job = %+v, listed %d", got, len(jobs))
 	}
 }
+
+func rendition() store.Rendition {
+	return store.Rendition{
+		ID: "r-1", ChapterID: "c-a-0", SpecJSON: `{"model":"kokoro-82m","voice":"af_heart"}`,
+		AudioPath: "audio/renditions/r-1.mp3", Bytes: 4096, DurationMS: 2000, SampleRate: 24000,
+		Channels: 1, TimingJSON: `[[0,3,0,100]]`, TimingKind: "word",
+		Engine: "kokoro", Model: "kokoro-82m", Voice: "af_heart",
+	}
+}
+
+func TestARenditionIsFoundByItsVoiceAndByItsAudio(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutRendition(ctx, rendition(), t0); err != nil {
+		t.Fatal(err)
+	}
+
+	byVoice, err := s.Rendition(ctx, "c-a-0", `{"model":"kokoro-82m","voice":"af_heart"}`)
+	if err != nil || byVoice.DurationMS != 2000 || byVoice.AudioPath != "audio/renditions/r-1.mp3" {
+		t.Fatalf("by voice = %+v, %v", byVoice, err)
+	}
+	byID, err := s.RenditionByID(ctx, "r-1")
+	if err != nil || byID.ChapterID != "c-a-0" {
+		t.Fatalf("by id = %+v, %v", byID, err)
+	}
+	if _, err := s.Rendition(ctx, "c-a-1", "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a chapter with no rendition gave %v, want ErrNotFound", err)
+	}
+}
+
+func TestARenditionIsReplacedNotAccumulated(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutRendition(ctx, rendition(), t0); err != nil {
+		t.Fatal(err)
+	}
+	again := rendition()
+	again.ID, again.Bytes, again.DurationMS = "r-2", 8192, 4000
+	if err := s.PutRendition(ctx, again, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.Rendition(ctx, "c-a-0", rendition().SpecJSON)
+	if err != nil || got.ID != "r-2" || got.DurationMS != 4000 {
+		t.Fatalf("rendition = %+v, %v; want the newer recording", got, err)
+	}
+}
+
+func TestRenditionDurationsNameTheChapterAndItsLength(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.AddDocument(ctx, doc("b"), t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutRendition(ctx, rendition(), t0); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.RenditionDurations(ctx, []string{"d-a", "d-b"}, rendition().SpecJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].DocID != "d-a" || got[0].ChapterIdx != 0 || got[0].DurationMS != 2000 {
+		t.Fatalf("durations = %+v", got)
+	}
+	if _, err := s.RenditionDurations(ctx, []string{"d-a"}, "another-voice"); err != nil {
+		t.Fatalf("a voice with no recordings failed: %v", err)
+	}
+}
