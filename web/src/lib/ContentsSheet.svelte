@@ -1,36 +1,15 @@
 <script lang="ts">
-  import { api, type ChapterNarration } from '#lib/api.ts';
-  import { STATE_LABEL, chapterState, chapterTitle, hasUnnarrated } from '#lib/chapters.ts';
-  import { voiceInfo } from '#lib/voices.ts';
-  import type { Player } from '#lib/player.svelte.ts';
+  import ContentsList from './ContentsList.svelte';
+  import type { Player } from './player.svelte.ts';
 
   let { player, dialog = $bindable() }: { player: Player; dialog?: HTMLDialogElement } = $props();
 
-  let narration = $state<ChapterNarration[]>([]);
-  let failed = $state(false);
+  let list = $state<ContentsList>();
 
-  /** The recorded state is read each time the sheet opens, not kept: it changes while a job runs. */
+  /** Opens the sheet and reads how far each chapter is recorded, which changes while a job runs. */
   export async function open() {
     dialog?.showModal();
-    failed = false;
-    try {
-      narration = (await api.getNarration(player.doc!.id)).chapters;
-    } catch {
-      failed = true;
-    }
-  }
-
-  const chapters = $derived(player.doc?.chapters ?? []);
-  const voiceName = $derived(voiceInfo(player.voice).name);
-
-  function go(idx: number) {
-    dialog?.close();
-    void player.openChapter(idx);
-  }
-
-  function rest() {
-    dialog?.close();
-    void player.narrateRest();
+    await list?.reload();
   }
 </script>
 
@@ -43,29 +22,7 @@
     </button>
   </header>
 
-  <ol>
-    {#each chapters as c (c.idx)}
-      {@const state = chapterState(c.idx, player.chapter, narration[c.idx])}
-      <li>
-        <button
-          onclick={() => go(c.idx)}
-          aria-current={c.idx === player.chapter ? 'true' : undefined}
-        >
-          <span class="num">{c.idx + 1}</span>
-          <span class="title">{chapterTitle(c)}</span>
-          <span class="state" data-state={state}>{STATE_LABEL[state]}</span>
-        </button>
-      </li>
-    {/each}
-  </ol>
-
-  {#if failed}
-    <p class="note" role="alert">
-      How far each chapter is recorded could not be read. The chapters still open.
-    </p>
-  {:else if hasUnnarrated(narration)}
-    <button class="rest" onclick={rest}>Narrate the rest in {voiceName}</button>
-  {/if}
+  <ContentsList bind:this={list} {player} onnavigate={() => dialog?.close()} />
 </dialog>
 
 <style>
@@ -140,67 +97,5 @@
     stroke: var(--text);
     stroke-width: 2;
     stroke-linecap: round;
-  }
-
-  ol {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  li + li {
-    border-top: 1px solid var(--line);
-  }
-
-  li button {
-    display: grid;
-    grid-template-columns: 1.75rem 1fr auto;
-    align-items: center;
-    gap: 0.75rem;
-    width: 100%;
-    min-height: 3.25rem;
-    padding: 0.5rem 0;
-    border: 0;
-    background: transparent;
-    text-align: left;
-  }
-
-  .num {
-    color: var(--text-2);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .title {
-    font-weight: 500;
-    overflow-wrap: anywhere;
-  }
-
-  li button[aria-current='true'] .title {
-    font-weight: 700;
-  }
-
-  .state {
-    font-size: 0.8125rem;
-    color: var(--text-2);
-  }
-
-  .state[data-state='reading'] {
-    color: var(--pill);
-    font-weight: 600;
-  }
-
-  .note {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--text-2);
-  }
-
-  .rest {
-    min-height: 3.25rem;
-    margin-top: 0.5rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: transparent;
-    font-weight: 600;
   }
 </style>

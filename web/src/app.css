@@ -33,7 +33,8 @@
   --accent-face: 'Asimovian', 'Lexend', sans-serif;
 
   --gutter: clamp(1.25rem, 5vw, 3rem);
-  --measure: 40rem;
+  /* The reading column's width comes from the viewport's layout (src/lib/viewport.ts), set on the reading
+     page's shell: it is 342 px, 640 or 660, not one number that happens to fit everywhere. */
   /* Every control is at least this tall and wide (AGENTS.md) */
   --target: 2.75rem;
 
