@@ -234,6 +234,9 @@ type documentJSON struct {
 	CreatedAt string        `json:"created_at"`
 	Chapters  []chapterJSON `json:"chapters"`
 	Progress  *progressJSON `json:"progress"`
+	// SpentMicroUSD is what the paid fallback has been billed for this document, in millionths of a dollar,
+	// across every chapter and every voice (D36). Zero is the answer for a book the boxes narrated.
+	SpentMicroUSD int `json:"spent_micro_usd"`
 	// Text is the canonical text every offset in the API points into, as UTF-8 bytes. A browser indexes
 	// strings in UTF-16 code units, so a client converts once per document, not once per word.
 	Text string `json:"text"`
@@ -256,10 +259,15 @@ func (a *API) document(ctx context.Context, id string) (documentJSON, error) {
 	if err != nil {
 		return documentJSON{}, err
 	}
+	spent, err := a.Store.SpentBy(ctx, []string{id})
+	if err != nil {
+		return documentJSON{}, err
+	}
 	out := documentJSON{
 		ID: d.ID, Title: d.Title, Source: d.SourceKind, WordCount: d.WordCount, Chunks: foot.Chunks,
 		Model: spec.Model, Voice: spec.Voice,
 		CreatedAt: stamp(d.CreatedAt), Text: d.Text, Chapters: make([]chapterJSON, 0, len(chapters)),
+		SpentMicroUSD: spent[id],
 	}
 	for _, c := range chapters {
 		out.Chapters = append(out.Chapters, chapterJSON{Idx: c.Idx, Title: c.Title, Level: c.Level, Start: c.Start, End: c.End})
@@ -387,16 +395,18 @@ func (a *API) listDocuments(w http.ResponseWriter, r *http.Request) {
 	// Narrated and duration describe the voice the document was last narrated in (D30), the same one
 	// GET /documents/{id} and an unnamed /timeline report.
 	type item struct {
-		ID         string        `json:"id"`
-		Title      string        `json:"title"`
-		Source     string        `json:"source"`
-		WordCount  int           `json:"word_count"`
-		Chapters   int           `json:"chapters"`
-		Chunks     int           `json:"chunks"`
-		Narrated   int           `json:"narrated"`
-		DurationMS any           `json:"duration_ms"`
-		Progress   *progressJSON `json:"progress"`
-		CreatedAt  string        `json:"created_at"`
+		ID         string `json:"id"`
+		Title      string `json:"title"`
+		Source     string `json:"source"`
+		WordCount  int    `json:"word_count"`
+		Chapters   int    `json:"chapters"`
+		Chunks     int    `json:"chunks"`
+		Narrated   int    `json:"narrated"`
+		DurationMS any    `json:"duration_ms"`
+		// SpentMicroUSD is what the paid fallback was billed for this document, in millionths of a dollar (D36).
+		SpentMicroUSD int           `json:"spent_micro_usd"`
+		Progress      *progressJSON `json:"progress"`
+		CreatedAt     string        `json:"created_at"`
 	}
 	// One pass over the page's chunks rather than a load of every chunk of every book once per row: the shelf is
 	// opened far more often than any one document is read, and the store has one SQLite connection to share.
@@ -426,11 +436,21 @@ func (a *API) listDocuments(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	items := make([]item, 0, len(rows))
+	// What each book cost the provider, in one query for the page, beside the one pass over its chunks.
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	spent, err := a.Store.SpentBy(r.Context(), ids)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
 	for _, row := range rows {
 		n := narrations[row.ID]
 		it := item{
 			ID: row.ID, Title: row.Title, Source: row.Source, WordCount: row.WordCount, Chapters: row.Chapters,
-			Chunks: row.Chunks, Narrated: n.Done, CreatedAt: stamp(row.CreatedAt),
+			Chunks: row.Chunks, Narrated: n.Done, CreatedAt: stamp(row.CreatedAt), SpentMicroUSD: spent[row.ID],
 		}
 		if n.DurationMS > 0 {
 			it.DurationMS = n.DurationMS
@@ -835,15 +855,22 @@ func (a *API) docNarration(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	// What each chapter cost the provider, which is a row question rather than a narration one (D36).
+	spent, err := a.Store.SpentByChapter(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
 	type chapter struct {
-		Idx        int `json:"idx"`
-		Chunks     int `json:"chunks"`
-		Narrated   int `json:"narrated"`
-		DurationMS int `json:"duration_ms"`
+		Idx           int `json:"idx"`
+		Chunks        int `json:"chunks"`
+		Narrated      int `json:"narrated"`
+		DurationMS    int `json:"duration_ms"`
+		SpentMicroUSD int `json:"spent_micro_usd"`
 	}
 	out := make([]chapter, len(per))
 	for i, n := range per {
-		out[i] = chapter{Idx: i, Chunks: n.Chunks, Narrated: n.Done, DurationMS: n.DurationMS}
+		out[i] = chapter{Idx: i, Chunks: n.Chunks, Narrated: n.Done, DurationMS: n.DurationMS, SpentMicroUSD: spent[i]}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"model": spec.Model, "voice": spec.Voice, "chapters": out})
 }

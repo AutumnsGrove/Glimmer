@@ -926,3 +926,25 @@ only honest answer for it.
 *What this does not do.* The price of each chapter is not written down per row; the catalogue carries the rate
 and the ledger belongs with the vault (S5). Deleting a document cascades its rendition rows and leaves the
 files for the vault's sweep, the same way a segment's file is kept after a delete.
+
+**D36 — What a recording cost is written on the recording.** Settled 2026-12-12, superseding the last paragraph
+of D35. D35 said the price of each chapter was not written down per row and that the ledger belonged with the
+vault; the vault (S5) is not started, the fallback spends silently, and "what did this book cost" cannot wait for
+it.
+
+*Stored, not derived.* Migration 0006 adds `cost_micros` to `renditions`, filled in when the row is written. The
+rate belongs to the entry that answered, so the chain prices every answer once from that entry's `Capability`
+and a driver does not have to know what it charges. A box we own is zero, which is a fact and not a null. A
+re-render replaces the part's row and therefore its price: the newer recording is the one that exists.
+
+*Millionths of a dollar.* A chapter is about eighty thousand micros, a book about a million, and these are added
+up per chapter, per book and later per month. Integer micros keep that arithmetic exact, and the client decides
+how to say it (`$0.08 paid`).
+
+*Where it shows.* `spent_micro_usd` on the document, on each row of the shelf, and on each chapter of the
+contents list. Not in the reading pane: the player is the product, and a running total beside the highlight is
+noise.
+
+*What this does not do.* It is not a ledger of the account. The provider's own answer (`GET /api/v1/key`) is the
+truth for the month, including anything spent outside Vesper, and a monthly view belongs with that rather than
+with a sum of rows. It also does not decide *whether* to spend: that is open in #50.

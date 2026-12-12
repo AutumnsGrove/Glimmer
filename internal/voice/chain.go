@@ -182,6 +182,11 @@ func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Res
 		switch {
 		case err == nil:
 			e.succeed(c.opts.Now().Add(trustedFor))
+			// Price the answer once, here, from the entry that gave it: a box is free and says so with a zero rate.
+			// A driver with its own bill to report may set the cost itself, and is left alone if it did (D36).
+			if res.CostMicros == 0 {
+				res.CostMicros = e.driver.Capability().CostMicros(res.DurationMS)
+			}
 			return res, nil
 		case ctx.Err() != nil:
 			return Result{}, ctx.Err()

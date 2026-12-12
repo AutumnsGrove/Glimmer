@@ -19,6 +19,10 @@ type fake struct {
 	speaks     int
 	// blockUntilDone makes Speak wait for its context, to prove the chain bounds a render.
 	blockUntilDone bool
+	// duration is the length the fake claims to have produced, which is what the chain prices.
+	duration int
+	// costMicros is set by a driver that knows its own bill.
+	costMicros int
 }
 
 func (f *fake) Name() string { return f.name }
@@ -50,7 +54,10 @@ func (f *fake) Speak(ctx context.Context, req Request) (Result, error) {
 	if f.speakErr != nil {
 		return Result{}, f.speakErr
 	}
-	return Result{Audio: []byte(f.name), Source: f.name, Voice: req.Voice}, nil
+	return Result{
+		Audio: []byte(f.name), Source: f.name, Voice: req.Voice,
+		DurationMS: f.duration, CostMicros: f.costMicros,
+	}, nil
 }
 
 // clock is a time the test moves by hand.
@@ -418,5 +425,45 @@ func TestABoxSaysWhichUnitItSpeaks(t *testing.T) {
 	}
 	if got := box.Capability().Granularity; got != GranularitySentence {
 		t.Errorf("box granularity = %q, want %q", got, GranularitySentence)
+	}
+}
+
+func TestACapabilityPricesAnAnswer(t *testing.T) {
+	box := Capability{Timings: "word", Granularity: GranularitySentence}
+	paid := Capability{Timings: "word", Granularity: GranularityChapter, CostPerAudioHourUSD: 0.054}
+
+	for _, tc := range []struct {
+		name     string
+		cap      Capability
+		duration int
+		want     int
+	}{
+		{"a box we own", box, 3_600_000, 0},
+		{"an hour at the measured rate", paid, 3_600_000, 54_000},
+		{"thirty-seven minutes of it", paid, 2_236_512, 33_548},
+		{"a sentence", paid, 5_200, 78},
+		{"a recording of nothing", paid, 0, 0},
+	} {
+		if got := tc.cap.CostMicros(tc.duration); got != tc.want {
+			t.Errorf("%s: %d micros, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestTheChainPricesAnAnswerFromTheEntryThatGaveIt(t *testing.T) {
+	paid := &fake{
+		name:       "provider",
+		capability: Capability{Timings: "word", Granularity: GranularityChapter, CostPerAudioHourUSD: 0.054},
+	}
+	c := NewChain([]Driver{paid}, Options{})
+	// The driver's own duration is what is billed, so the chain needs the result rather than the request.
+	paid.duration = 3_600_000
+
+	res, err := c.SpeakChapter(t.Context(), Request{Model: ModelKokoro, Voice: "af_heart"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.CostMicros != 54_000 {
+		t.Errorf("cost = %d micros, want 54000", res.CostMicros)
 	}
 }

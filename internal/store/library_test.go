@@ -635,3 +635,76 @@ func TestARenditionWithNoPlanIsOnePart(t *testing.T) {
 		t.Errorf("stored %+v, want one part of one", got)
 	}
 }
+
+func TestSpendIsSummedPerBookAndPerChapter(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	for _, name := range []string{"a", "b"} {
+		if _, _, err := s.AddDocument(ctx, doc(name), t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := rendition()
+	first.CostMicros = 33_000
+	second := rendition()
+	second.ID, second.ChapterID, second.CostMicros = "r-2", "c-a-1", 12_000
+	// Another voice costs money too, and the book's bill is about the money, not the entry that took it.
+	third := rendition()
+	third.ID, third.SpecJSON, third.CostMicros = "r-3", `{"model":"kokoro-82m","voice":"am_onyx"}`, 5_000
+	for _, r := range []store.Rendition{first, second, third} {
+		if err := s.PutRendition(ctx, r, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	byDoc, err := s.SpentBy(ctx, []string{"d-a", "d-b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byDoc["d-a"] != 50_000 {
+		t.Errorf("d-a spent %d micros, want 50000", byDoc["d-a"])
+	}
+	if micros, ok := byDoc["d-b"]; ok && micros != 0 {
+		t.Errorf("d-b spent %d micros, want nothing", micros)
+	}
+
+	byChapter, err := s.SpentByChapter(ctx, "d-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byChapter[0] != 38_000 || byChapter[1] != 12_000 || len(byChapter) != 2 {
+		t.Errorf("by chapter = %v, want {0:38000, 1:12000}", byChapter)
+	}
+}
+
+func TestReRecordingAChapterReplacesWhatItCost(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	first := rendition()
+	first.CostMicros = 40_000
+	if err := s.PutRendition(ctx, first, t0); err != nil {
+		t.Fatal(err)
+	}
+	// The price changed, and the part was recorded again: the row is the recording, so the newer bill is the
+	// one kept rather than added to the old one.
+	again := rendition()
+	again.ID, again.CostMicros = "r-2", 45_000
+	if err := s.PutRendition(ctx, again, t0.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	spent, err := s.SpentBy(ctx, []string{"d-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spent["d-a"] != 45_000 {
+		t.Errorf("d-a spent %d micros, want 45000", spent["d-a"])
+	}
+	parts, err := s.Renditions(ctx, "c-a-0", first.SpecJSON)
+	if err != nil || len(parts) != 1 || parts[0].CostMicros != 45_000 {
+		t.Fatalf("rendition = %+v, %v; want the newer bill on the row", parts, err)
+	}
+}
