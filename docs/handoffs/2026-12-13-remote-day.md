@@ -82,9 +82,10 @@ request, merge that, and only then carry on. Never leave `main` red to keep the 
 
 ## 3. The queue
 
-`main` at the start of the day is the merge of #52 (`5f994af`) plus this file's own pull request. Each
-slice below is one branch off the current `main`, one pull request, and **merges before the next one
-starts**. Branch names are given; do not improvise. Tick this table as you go, in the day report:
+`main` at the start of the day is whatever `git log --oneline -5` says, not a SHA written here. When this
+was written it was #52 (the wide reader) and #53 (a player fix, see U5) plus this file. Each slice below is
+one branch off the current `main`, one pull request, and **merges before the next one starts**. Branch names
+are given; do not improvise. Tick this table as you go, in the day report:
 
 | # | Slice | Branch | Decision | State |
 |---|---|---|---|---|
@@ -160,6 +161,11 @@ from before this day's naming; use the names in the table.
   word without a seek; opening a different document saves the first document's position before the swap;
   finishing a chapter still advances (D31); the resume prompt still works after a reload.
 - `Player.destroy()` on replace and on the final close, not on a route change.
+- **Do not regress #53.** A chapter that is still recording gets a new audio URL every time a sentence lands;
+  the player takes the newer file up when the loaded one is drained, or when a seek lands past its end, and
+  not before, or the audio restarts a word in (#47). The rule is pure and tested in `web/src/lib/audio.ts`
+  (`drained`, `takesUpNow`, `afterFileEnds`, `needsNewerFile`). Moving the player keeps those and their
+  tests as they are.
 - Record **D38**.
 - Tests: the swap logic (save before replace, no double destroy) as far as it separates from the `Audio`
   element; the rest is a browser check, written up in the pull request the way the pause fix was (#45).
@@ -384,6 +390,8 @@ and the night handoff if there is work in flight. Then confirm `main` is green a
 
 - **Refactoring a guard is how a guard is lost.** #45's pause regression came from widening a resume
   predicate while tidying it. Keep the exact predicate and give it a pure function with a test.
+- **A growing chapter is not a reason to reload the audio.** The poll that sees more sentences ready must go
+  through `web/src/lib/audio.ts`; a new URL loaded mid-sentence restarts it (#47, #53).
 - **A partial data set can look complete.** Chapters in parts made "recorded whole" a question with three
   answers in three places. One `recordedWhole` answers for all of them; any new consumer must use it.
 - **`adapter-static` empties `web/build`**, so `web/build/.gitkeep` must stay committed or `go:embed` will
