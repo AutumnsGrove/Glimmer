@@ -105,6 +105,16 @@ func recordedWhole(parts []store.Rendition) bool {
 	return true
 }
 
+// timingChunks is the first and last chunk a stored part's words point at, which is how a part proves it was
+// cut from the same sentences as the plan being asked for now.
+func timingChunks(raw string) (first, last int, ok bool) {
+	var words []Word
+	if err := json.Unmarshal([]byte(raw), &words); err != nil || len(words) == 0 {
+		return 0, 0, false
+	}
+	return words[0].Chunk, words[len(words)-1].Chunk, true
+}
+
 // packSentences groups sentences into requests that each fit the model's reach, in order. A sentence longer
 // than the whole budget is a request on its own: splitting inside a sentence would need its own offsets, and
 // the driver's message about a chapter that is too long is the honest answer for that one.
@@ -159,9 +169,15 @@ func (s *Service) renderChapter(ctx context.Context, chapter store.Chapter, chun
 	stored := map[int]bool{}
 	if existing, err := s.Store.Renditions(ctx, chapter.ID, segSpec); err == nil {
 		for _, r := range existing {
-			// Only a part from the same plan is the same part. A different total means the chapter was split
-			// differently last time and those files do not belong to this one.
-			if r.PartsTotal == len(groups) && r.Part < len(groups) {
+			if r.PartsTotal != len(groups) || r.Part < 0 || r.Part >= len(groups) {
+				continue
+			}
+			// Only a part from the same plan is the same part: the same total, and the same sentences at both
+			// ends. The second half is what keeps a changed budget from reusing a part cut at a different
+			// sentence, whose timings would then point into text it never read.
+			group := groups[r.Part]
+			first, last, ok := timingChunks(r.TimingJSON)
+			if ok && first == group[0].chunk.Idx && last == group[len(group)-1].chunk.Idx {
 				stored[r.Part] = true
 			}
 		}

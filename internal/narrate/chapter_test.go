@@ -448,3 +448,46 @@ func TestAPartialRenditionIsNotServedAsAChapter(t *testing.T) {
 		t.Errorf("narration = %+v, want incomplete while a part is missing", one)
 	}
 }
+
+func TestAPartCutFromDifferentSentencesIsNotReused(t *testing.T) {
+	v := &chapterVoice{fakeVoice: &fakeVoice{}}
+	r := newRigWith(t, v)
+
+	doc := r.add(t, longText)
+	chapters, _ := r.store.Chapters(t.Context(), doc.ID)
+	chunks, err := r.store.Chunks(t.Context(), doc.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Model: DefaultModel, Voice: DefaultVoice}
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := v.chapters()
+	if calls < 2 {
+		t.Fatalf("the chapter was recorded in %d request(s); the test needs more than one", calls)
+	}
+
+	// The same total, but the first part's words belong to a sentence it never read, as a changed budget would
+	// leave behind. It has to be recorded again rather than served.
+	segSpec := SegmentSpecJSON(spec.Model, spec.Voice)
+	stored, _ := r.store.Renditions(t.Context(), chapters[0].ID, segSpec)
+	bogus := stored[0]
+	bogus.TimingJSON = `[{"Start":0,"End":1,"StartMS":0,"EndMS":100,"Chunk":9999,"Index":0}]`
+	if err := r.store.PutRendition(t.Context(), bogus, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := v.chapters()
+	if after != calls+1 {
+		t.Errorf("the re-render made %d request(s), want exactly the one mismatched part", after-calls)
+	}
+	stored, _ = r.store.Renditions(t.Context(), chapters[0].ID, segSpec)
+	first, _, ok := timingChunks(stored[0].TimingJSON)
+	if !ok || first == 9999 {
+		t.Errorf("the mismatched part's timings were kept: %+v", stored[0].TimingJSON)
+	}
+}
