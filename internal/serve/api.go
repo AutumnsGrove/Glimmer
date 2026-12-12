@@ -631,6 +631,14 @@ func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
 	if tl.Audio != "" {
 		audio = "/audio/" + tl.AudioKind + "/" + tl.Audio
 	}
+	// A chapter recorded in parts is played as parts; a single file has none. The first part is also `audio`,
+	// so a client that predates parts still plays the chapter's beginning.
+	parts := make([]map[string]any, len(tl.Parts))
+	for i, p := range tl.Parts {
+		parts[i] = map[string]any{
+			"audio": "/audio/rendition/" + p.ID, "bytes": p.Bytes, "duration_ms": p.DurationMS,
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"chapter":     chapterJSON{Idx: tl.Chapter.Idx, Title: tl.Chapter.Title, Level: tl.Chapter.Level, Start: tl.Chapter.Start, End: tl.Chapter.End},
 		"model":       spec.Model,
@@ -641,6 +649,7 @@ func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
 		"duration_ms": tl.DurationMS,
 		"audio":       audio,
 		"audio_bytes": tl.AudioBytes,
+		"parts":       parts,
 		"words":       words,
 	})
 }
