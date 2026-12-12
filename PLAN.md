@@ -488,7 +488,7 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | 3 | Data layer | schema, migrations, `snapshot` subcommand, `doctor` | done |
 | 4 | Meridian | tile, control target, observed unit, two post-boot checks, `homelab/docs/vesper.md` | done |
 | 5 | Backups | nightly R2, prune, restore drill | done |
-| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters and focus mode done; next is the wide reader for the iPad and the laptop, then the library on a laptop with delete, bookmarks, the mini player and the settings screen |
+| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode and the wide reader for the iPad and the laptop done; next is the library on a laptop with delete, then bookmarks, the mini player and the settings screen |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md and epub done; url lands as a hand-written `x/net/html` pass after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | not started |
 | S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `VESPER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue editor, re-narrate a chapter, the failover drill and parts for chapters past the fallback's context are left |
@@ -858,7 +858,8 @@ is hours of synthesis nobody asked for; the contents sheet's "Narrate the rest i
 ask for it. When a chapter finishes and the next exists, the player opens it and narrates it first if it has
 nothing, so a long listen is not interrupted by a tap. A saved position names its chapter, so a book reopens
 where she was. How far each chapter is recorded is its own endpoint, not part of the document, because it hashes
-every sentence. The contents are a sheet for now; the laptop board's permanent rail waits for the wide layouts.
+every sentence. The contents are a sheet on a phone and an iPad and a permanent rail on a laptop, drawn from the
+one list.
 Pastes still have one chapter (D-ingest, S2), so the tests build a two-chapter document the way ingest will.
 
 **D32 — Deleting waits for S3, on purpose.** Settled 2026-12-10, on noticing the shelf has no way to remove a

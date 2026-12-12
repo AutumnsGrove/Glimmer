@@ -18,8 +18,11 @@ export function isNarrated(d: DocumentSummary): boolean {
   return d.chunks > 0 && d.narrated >= d.chunks;
 }
 
+/** What the reader needs to place a document: the counts and the saved position, no title or kind. */
+type Shelf = Pick<DocumentSummary, 'progress' | 'chunks'>;
+
 /** The saved position is in the last chunk. Not a claim about the last word: close enough for a shelf. */
-export function isFinished(d: DocumentSummary): boolean {
+export function isFinished(d: Shelf): boolean {
   return d.progress !== null && d.chunks > 0 && d.progress.chunk >= d.chunks - 1;
 }
 
@@ -29,7 +32,7 @@ export function isReading(d: DocumentSummary): boolean {
 }
 
 /** How far through the document the reader is, 0 to 1. */
-export function readFraction(d: DocumentSummary): number {
+export function readFraction(d: Shelf): number {
   if (!d.progress || d.chunks === 0) return 0;
   if (isFinished(d)) return 1;
   return Math.min(1, d.progress.chunk / d.chunks);

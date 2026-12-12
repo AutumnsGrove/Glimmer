@@ -1,6 +1,7 @@
 <script lang="ts">
   import { focus } from './focus.svelte.ts';
   import { currentChunk, isDimmed } from './focus.ts';
+  import { viewport } from './viewport.svelte.ts';
   import type { Player } from './player.svelte.ts';
 
   let { player }: { player: Player } = $props();
@@ -37,6 +38,15 @@
     window.scrollBy({ top: r.top + r.height / 2 - h * 0.5, behavior: 'smooth' });
   }
 
+  // A new width reflows the text under the same scroll offset, which moves the line being read. Put it back in
+  // the middle in one jump: rotating an iPad is not a reason to animate, and nothing should be lost.
+  $effect(() => {
+    void viewport.layout;
+    if (!marked) return;
+    const r = marked.getBoundingClientRect();
+    window.scrollTo({ top: window.scrollY + r.top + r.height / 2 - window.innerHeight * 0.5 });
+  });
+
   function tap(e: MouseEvent) {
     const word = (e.target as HTMLElement).closest<HTMLElement>('[data-w]');
     if (word) player.seekWord(Number(word.dataset.w));
@@ -72,7 +82,7 @@
 
 <style>
   .reader {
-    max-width: var(--measure);
+    max-width: calc(var(--measure) + 2 * var(--gutter));
     margin: 0 auto;
     padding: 0 var(--gutter);
     font-family: var(--read-face, var(--reading));

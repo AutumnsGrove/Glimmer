@@ -6,9 +6,12 @@
   import Transport from '#lib/Transport.svelte';
   import AppearanceSheet from '#lib/AppearanceSheet.svelte';
   import { appearance } from '#lib/appearance.svelte.ts';
+  import ContentsRail from '#lib/ContentsRail.svelte';
   import ContentsSheet from '#lib/ContentsSheet.svelte';
+  import ReaderPanel from '#lib/ReaderPanel.svelte';
   import { chapterTitle } from '#lib/chapters.ts';
   import { focus } from '#lib/focus.svelte.ts';
+  import { viewport } from '#lib/viewport.svelte.ts';
   import VoiceSheet from '#lib/VoiceSheet.svelte';
   import { Player, RATES } from '#lib/player.svelte.ts';
 
@@ -19,16 +22,24 @@
 
   onMount(() => {
     focus.load();
+    const stopWatching = viewport.watch();
     void player.open(page.params.id!).then(() => {
       // "Add and listen" lands here asking for narration; a document that is already narrated just plays.
       if (page.state.listen && !player.ready) void player.narrate();
     });
     void appearance.openDoc(page.params.id!);
     return () => {
+      stopWatching();
       player.destroy();
       appearance.closeDoc();
     };
   });
+
+  /**
+   * The three widths (PLAN.md): one reader, laid out by the width. Only the laptop adds rails, and only there
+   * does the transport move into the right panel; focus mode takes them away again and floats the bar.
+   */
+  const laptop = $derived(viewport.layout === 'laptop');
 
   /** The chapter on screen, named only when there are several: a pasted text's one chapter is just its title. */
   const chapter = $derived(
@@ -52,6 +63,8 @@
       player.setRate(next);
     } else if (e.key === 'f' || e.key === 'F') {
       focus.toggle();
+    } else if (e.key === 'v' || e.key === 'V') {
+      voiceSheet?.open();
     } else if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
       focus.leave();
     }
@@ -64,63 +77,119 @@
 
 <svelte:window onkeydown={keys} />
 
-<header>
-  <a class="back" href={resolve('/')} aria-label="Back to the library">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-  </a>
-  <div class="heading">
-    {#if !focus.active}
-      <h1>{player.doc?.title ?? ''}</h1>
-      {#if chapter}<p>{chapterTitle(chapter)}</p>{/if}
-    {/if}
+<div class="shell" class:focus={focus.active} style="--measure: {viewport.measure}px">
+  {#if laptop && player.doc && !focus.active}
+    <ContentsRail {player} />
+  {/if}
+
+  <div class="pane">
+    <header>
+      {#if laptop}
+        {#if !focus.active}
+          <p class="crumb">
+            {player.doc?.title ?? ''}{#if chapter}
+              · Chapter {player.chapter + 1} of {player.doc?.chapters.length}{/if}
+          </p>
+        {/if}
+      {:else}
+        <a class="back" href={resolve('/')} aria-label="Back to the library">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </a>
+        <div class="heading">
+          {#if !focus.active}
+            <h1>{player.doc?.title ?? ''}</h1>
+            {#if chapter}<p>{chapterTitle(chapter)}</p>{/if}
+          {/if}
+        </div>
+        {#if !focus.active && player.doc && player.doc.chapters.length > 1}
+          <button class="contents" aria-label="Chapters" onclick={() => contents?.open()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
+          </button>
+        {/if}
+      {/if}
+      <!-- One button in both states, so activating it keeps focus here. The label names the action, so this is
+           not also a toggle: with `aria-pressed` a screen reader would say "Leave focus, pressed" twice over. -->
+      <button
+        class="mode"
+        class:on={focus.active}
+        aria-label={focus.active ? 'Leave focus' : 'Focus mode'}
+        onclick={() => focus.toggle()}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="2.6" /><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" />
+        </svg>
+        {#if focus.active}<span>Leave focus</span>{/if}
+      </button>
+      {#if !focus.active}
+        <button class="aa" aria-label="Appearance" onclick={() => sheet?.showModal()}>Aa</button>
+      {/if}
+    </header>
+
+    <main>
+      {#if player.loading}
+        <p class="note" role="status">Opening your document.</p>
+      {:else if !player.doc}
+        <p class="note" role="alert">{player.error}</p>
+        <p class="note"><a href={resolve('/')}>Back to the library</a></p>
+      {:else}
+        <Reader {player} />
+      {/if}
+    </main>
   </div>
-  {#if !focus.active && player.doc && player.doc.chapters.length > 1}
-    <button class="contents" aria-label="Chapters" onclick={() => contents?.open()}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
-    </button>
-  {/if}
-  <!-- One button in both states, so activating it keeps focus here. The label names the action, so this is
-       not also a toggle: with `aria-pressed` a screen reader would say "Leave focus, pressed" twice over. -->
-  <button
-    class="mode"
-    class:on={focus.active}
-    aria-label={focus.active ? 'Leave focus' : 'Focus mode'}
-    onclick={() => focus.toggle()}
-  >
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="2.6" /><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" />
-    </svg>
-    {#if focus.active}<span>Leave focus</span>{/if}
-  </button>
-  {#if !focus.active}
-    <button class="aa" aria-label="Appearance" onclick={() => sheet?.showModal()}>Aa</button>
-  {/if}
-</header>
 
-<main>
-  {#if player.loading}
-    <p class="note" role="status">Opening your document.</p>
-  {:else if !player.doc}
-    <p class="note" role="alert">{player.error}</p>
-    <p class="note"><a href={resolve('/')}>Back to the library</a></p>
-  {:else}
-    <Reader {player} />
+  {#if laptop && player.doc && !focus.active}
+    <ReaderPanel {player} onvoice={() => voiceSheet?.open()} />
   {/if}
-</main>
 
-{#if player.doc}
-  {#if focus.active}
-    <!-- The board fades the text into the ground above the transport (Focus.dc.html). The header's own
-         gradient is the top edge, so only the bottom one is drawn here. -->
-    <div class="fade bottom" aria-hidden="true"></div>
+  {#if player.doc}
+    {#if focus.active}
+      <!-- The board fades the text into the ground above the transport (Focus.dc.html). The header's own
+           gradient is the top edge, so only the bottom one is drawn here. -->
+      <div class="fade bottom" aria-hidden="true"></div>
+    {/if}
+    <!-- The panel is the transport at the laptop width; the floating bar is for the phone, the iPad and
+         focus. Inside the shell so the bar can line up with the measure it is over. -->
+    {#if !laptop || focus.active}
+      <Transport {player} onvoice={() => voiceSheet?.open()} />
+    {/if}
+    <AppearanceSheet bind:dialog={sheet} />
+    <VoiceSheet bind:this={voiceSheet} {player} />
+    <ContentsSheet bind:this={contents} {player} />
   {/if}
-  <Transport {player} onvoice={() => voiceSheet?.open()} />
-  <AppearanceSheet bind:dialog={sheet} />
-  <VoiceSheet bind:this={voiceSheet} {player} />
-  <ContentsSheet bind:this={contents} {player} />
-{/if}
+</div>
 
 <style>
+  .shell {
+    min-height: 100dvh;
+  }
+
+  .pane {
+    min-width: 0;
+  }
+
+  @media (min-width: 1280px) {
+    .shell {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr) 340px;
+    }
+
+    /* The pane names its own column: the rails are drawn only once there is a document, and auto-placement
+       would otherwise put the loading note, or the error, in the 280 px first column. */
+    .pane {
+      grid-column: 2;
+    }
+
+    /* Focus mode keeps the text and the floating bar, so the rails go and the column is the whole width */
+    .shell.focus {
+      display: block;
+    }
+
+    /* With no fixed transport under the pane, the last line needs no room kept for one */
+    .shell:not(.focus) main {
+      padding-bottom: 4rem;
+    }
+  }
+
   header {
     position: sticky;
     top: 0;
@@ -172,6 +241,18 @@
   .heading {
     flex: 1;
     min-width: 0;
+  }
+
+  /* The laptop's header names the book and where in it she is, and nothing else: the rail names the chapter */
+  .crumb {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .aa {
@@ -242,7 +323,7 @@
   }
 
   .note {
-    max-width: var(--measure);
+    max-width: calc(var(--measure) + 2 * var(--gutter));
     margin: 0 auto;
     padding: 0 var(--gutter);
     color: var(--text-2);
