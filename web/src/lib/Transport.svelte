@@ -26,20 +26,21 @@
 <section class="transport" aria-label="Playback">
   {#if player.hasAudio}
     <div class="seek"><Seek {player} /></div>
+    <div class="row">
+      <button
+        class="chip rate"
+        onclick={nextRate}
+        aria-label={`Speed, ${rateLabel}. Press to change.`}
+      >
+        {rateLabel}
+      </button>
 
-    <button
-      class="chip rate"
-      onclick={nextRate}
-      aria-label={`Speed, ${rateLabel}. Press to change.`}
-    >
-      {rateLabel}
-    </button>
+      <div class="controls"><Controls {player} /></div>
 
-    <div class="controls"><Controls {player} /></div>
-
-    <div class="voice">{@render voiceChip()}</div>
+      <div class="voice">{@render voiceChip()}</div>
+    </div>
   {:else}
-    <div class="voice">{@render voiceChip()}</div>
+    <div class="row"><div class="voice">{@render voiceChip()}</div></div>
   {/if}
 
   <div class="state"><PlayState {player} /></div>
@@ -52,23 +53,31 @@
   .transport {
     position: fixed;
     inset: auto 0 0 0;
-    padding: 1rem var(--gutter) calc(1rem + env(safe-area-inset-bottom));
+    /* The horizontal padding is px, not the rem gutter, so a 200% text size does not eat the width the
+       controls need. */
+    padding: 1rem 16px calc(1rem + env(safe-area-inset-bottom));
     background: var(--panel);
     border-radius: 1.5rem 1.5rem 0 0;
     border-top: 1px solid var(--line);
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    grid-template-areas:
-      'seek seek seek'
-      'rate controls voice';
-    align-items: center;
-    gap: 0.5rem 0.75rem;
+    /* A column on the phone, so a 200% text size makes the row of controls wrap instead of overflow. */
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
     max-width: 44rem;
     margin: 0 auto;
   }
 
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+  }
+
   .seek {
     grid-area: seek;
+    min-width: 0;
   }
 
   .rate {
@@ -110,6 +119,12 @@
   /* 768 px, the iPad's first width (src/lib/viewport.ts): from here the bar floats in one line. */
   @media (min-width: 768px) {
     .transport {
+      /* The row's children become the grid items, and the board's one-line shape returns. */
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      grid-template-areas: 'controls seek rate voice';
+      align-items: center;
+      gap: 0.75rem;
       /* Floating, so the text scrolls under it and the last line can clear it (mockups/iPad.dc.html) */
       inset: auto auto calc(1.5rem + env(safe-area-inset-bottom)) 50%;
       transform: translateX(-50%);
@@ -119,9 +134,10 @@
       border: 1px solid var(--line);
       border-radius: 2.25rem;
       box-shadow: 0 12px 32px oklch(0.1 0.03 295 / 0.45);
-      grid-template-columns: auto minmax(0, 1fr) auto auto;
-      grid-template-areas: 'controls seek rate voice';
-      gap: 0.75rem;
+    }
+
+    .row {
+      display: contents;
     }
   }
 </style>
