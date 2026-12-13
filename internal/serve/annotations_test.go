@@ -149,8 +149,10 @@ func TestAnnotationsExportGolden(t *testing.T) {
 	w := newWorld(t)
 	body := "One. Two.\n\n- a hyphen line.\n\nThree. Four."
 	id := "0123456789abcdef"
+	// Chapter spans are the real ones: adjacent, with the paragraph break between them belonging to neither,
+	// which is what text.Assemble writes.
 	w.saveDoc(t, id, "Export", body, []store.Chapter{
-		{ID: "c0", Idx: 0, Title: "First", Level: 1, Start: 0, End: 11},
+		{ID: "c0", Idx: 0, Title: "First", Level: 1, Start: 0, End: 9},
 		{ID: "c1", Idx: 1, Title: "Second", Level: 1, Start: 11, End: len(body)},
 	})
 
@@ -175,5 +177,34 @@ func TestAnnotationsExportGolden(t *testing.T) {
 	}
 	if got := rec.Body.String(); got != string(want) {
 		t.Errorf("export differs from the golden.\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+}
+
+// The paragraph break between two chapters is inside neither span, and a moved offset can land past the last
+// chapter. Both must still be exported: an annotation is never silently dropped (D38).
+func TestAnnotationsOutsideAChapterSpanAreStillExported(t *testing.T) {
+	w := newWorld(t)
+	body := "One. Two.\n\nThree."
+	id := "1111111111111111"
+	w.saveDoc(t, id, "Break", body, []store.Chapter{
+		{ID: "bc0", Idx: 0, Title: "First", Level: 1, Start: 0, End: 9},
+		{ID: "bc1", Idx: 1, Title: "Second", Level: 1, Start: 11, End: len(body)},
+	})
+	for _, a := range []store.Annotation{
+		{ID: "break0000000000", DocID: id, Start: 9, End: 11, Quote: "\n\n", Color: "sky"},
+		{ID: "past00000000000", DocID: id, Start: len(body), End: len(body) + 4, Quote: "gone", Color: "rose"},
+	} {
+		if _, err := w.store.AddAnnotation(t.Context(), a, time.Now(), 5000); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rec := w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/annotations.md", "")
+	wantStatus(t, rec, http.StatusOK)
+	got := rec.Body.String()
+	for _, id := range []string{"vesper: break0000000000", "vesper: past00000000000"} {
+		if !strings.Contains(got, id) {
+			t.Errorf("export dropped %q:\n%s", id, got)
+		}
 	}
 }

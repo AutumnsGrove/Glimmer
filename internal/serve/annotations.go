@@ -228,36 +228,67 @@ func (a *API) exportAnnotations(w http.ResponseWriter, r *http.Request) {
 }
 
 // renderAnnotationsMarkdown is the export's shape (docs/API.md 5c). It is pure so the golden test can pin it.
+// Every annotation is placed in a chapter, because the text is never allowed to vanish: an offset in the
+// paragraph break between two chapters belongs to the chapter it follows, and only an offset before the first
+// chapter (or a document with none) has no chapter at all.
 func renderAnnotationsMarkdown(doc store.Document, chapters []store.Chapter, list []store.Annotation) string {
+	groups := make([][]store.Annotation, len(chapters))
+	var unplaced []store.Annotation
+	for _, an := range list {
+		i := chapterFor(an.Start, chapters)
+		if i < 0 {
+			unplaced = append(unplaced, an)
+			continue
+		}
+		groups[i] = append(groups[i], an)
+	}
+
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", doc.Title)
-	for _, c := range chapters {
-		var rows []store.Annotation
-		for _, an := range list {
-			if an.Start >= c.Start && an.Start < c.End {
-				rows = append(rows, an)
-			}
-		}
-		if len(rows) == 0 {
+	writeMarkBlocks(&b, doc.Text, unplaced)
+	for i, c := range chapters {
+		if len(groups[i]) == 0 {
 			continue
 		}
 		fmt.Fprintf(&b, "## %s\n\n", chapterName(c))
-		for _, an := range rows {
-			for _, line := range strings.Split(an.Quote, "\n") {
-				fmt.Fprintf(&b, "> %s\n", escapeMarkdownLine(line))
-			}
-			b.WriteString("\n")
-			if quoteAt(doc.Text, an.Start, an.End) != an.Quote {
-				b.WriteString("(the text has changed)\n\n")
-			}
-			if an.Note != "" {
-				b.WriteString(an.Note)
-				b.WriteString("\n\n")
-			}
-			fmt.Fprintf(&b, "<!-- vesper: %s -->\n\n", an.ID)
-		}
+		writeMarkBlocks(&b, doc.Text, groups[i])
 	}
 	return strings.TrimRight(b.String(), "\n") + "\n"
+}
+
+// chapterFor is the chapter an offset belongs to: the one whose span holds it, else the last one that begins at
+// or before it. The chapter spans are adjacent but leave the paragraph break between them out (text.Assemble),
+// so an offset in that break would otherwise belong to no chapter and its annotation would be dropped.
+func chapterFor(offset int, chapters []store.Chapter) int {
+	found := -1
+	for i, c := range chapters {
+		if offset >= c.Start && offset < c.End {
+			return i
+		}
+		if c.Start <= offset {
+			found = i
+		}
+	}
+	return found
+}
+
+// writeMarkBlocks writes one annotation after another: its quote as a blockquote, whether the text has moved,
+// its note, and the id a reparse can hold on to. An empty slice writes nothing.
+func writeMarkBlocks(b *strings.Builder, text string, list []store.Annotation) {
+	for _, an := range list {
+		for _, line := range strings.Split(an.Quote, "\n") {
+			fmt.Fprintf(b, "> %s\n", escapeMarkdownLine(line))
+		}
+		b.WriteString("\n")
+		if quoteAt(text, an.Start, an.End) != an.Quote {
+			b.WriteString("(the text has changed)\n\n")
+		}
+		if an.Note != "" {
+			b.WriteString(an.Note)
+			b.WriteString("\n\n")
+		}
+		fmt.Fprintf(b, "<!-- vesper: %s -->\n\n", an.ID)
+	}
 }
 
 func chapterName(c store.Chapter) string {
