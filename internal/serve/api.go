@@ -266,7 +266,10 @@ type documentJSON struct {
 	SpentMicroUSD int `json:"spent_micro_usd"`
 	// Text is the canonical text every offset in the API points into, as UTF-8 bytes. A browser indexes
 	// strings in UTF-16 code units, so a client converts once per document, not once per word.
-	Text string `json:"text"`
+	//
+	// It is left out when the request says `?text=none`: a reader that opens one chapter at a time takes that
+	// chapter's text from its timeline (`?text=1`) instead of the whole book (#49).
+	Text string `json:"text,omitempty"`
 }
 
 func (a *API) document(ctx context.Context, id string) (documentJSON, error) {
@@ -507,6 +510,9 @@ func (a *API) getDocument(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	if r.URL.Query().Get("text") == "none" {
+		doc.Text = ""
+	}
 	writeJSON(w, http.StatusOK, doc)
 }
 
@@ -686,7 +692,7 @@ func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
 			"audio": "/audio/rendition/" + p.ID, "bytes": p.Bytes, "duration_ms": p.DurationMS,
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"chapter":     chapterJSON{Idx: tl.Chapter.Idx, Title: tl.Chapter.Title, Level: tl.Chapter.Level, Start: tl.Chapter.Start, End: tl.Chapter.End},
 		"model":       spec.Model,
 		"voice":       spec.Voice,
@@ -698,7 +704,24 @@ func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
 		"audio_bytes": tl.AudioBytes,
 		"parts":       parts,
 		"words":       words,
-	})
+	}
+	if q.Get("text") == "1" {
+		// The chapter's own bytes of the document text. Offsets stay offsets into the whole text: `text_start`
+		// is where this slice begins in it, so there is still one coordinate space (#49).
+		doc, err := a.Store.Document(r.Context(), r.PathValue("id"))
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		start, end := tl.Chapter.Start, tl.Chapter.End
+		if start < 0 || end > len(doc.Text) || start > end {
+			a.fail(w, r, fmt.Errorf("chapter %d range %d-%d is outside the text", tl.Chapter.Idx, start, end))
+			return
+		}
+		out["text"] = doc.Text[start:end]
+		out["text_start"] = start
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (a *API) putProgress(w http.ResponseWriter, r *http.Request) {
