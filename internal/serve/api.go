@@ -60,6 +60,9 @@ type API struct {
 	Fetch fetch.Fetcher
 	// Now is a seam for tests. Nil is the clock.
 	Now func() time.Time
+	// MaxAnnotations is the per-document cap on annotations. Zero is the shipped cap; a test sets it low
+	// rather than writing five thousand rows to reach the bound.
+	MaxAnnotations int
 }
 
 func (a *API) now() time.Time {
@@ -90,6 +93,11 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/documents/{id}/bookmarks", a.listBookmarks)
 	mux.HandleFunc("POST /api/v1/documents/{id}/bookmarks", a.addBookmark)
 	mux.HandleFunc("DELETE /api/v1/bookmarks/{id}", a.deleteBookmark)
+	mux.HandleFunc("GET /api/v1/documents/{id}/annotations", a.listAnnotations)
+	mux.HandleFunc("POST /api/v1/documents/{id}/annotations", a.addAnnotation)
+	mux.HandleFunc("GET /api/v1/documents/{id}/annotations.md", a.exportAnnotations)
+	mux.HandleFunc("PATCH /api/v1/annotations/{id}", a.patchAnnotation)
+	mux.HandleFunc("DELETE /api/v1/annotations/{id}", a.deleteAnnotation)
 	mux.HandleFunc("GET /api/v1/appearance", a.getAppearance)
 	mux.HandleFunc("PUT /api/v1/appearance", a.putAppearance)
 	mux.HandleFunc("GET /api/v1/documents/{id}/appearance", a.getDocAppearance)
@@ -106,7 +114,7 @@ func (a *API) register(mux *http.ServeMux) {
 	// every wrong method into a "no such endpoint", and the player's own fallback would answer in HTML.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		var allowed []string
-		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete} {
+		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 			probe := r.Clone(r.Context())
 			probe.Method = method
 			if _, pattern := mux.Handler(probe); pattern != "/api/" && pattern != "/" && pattern != "" {
