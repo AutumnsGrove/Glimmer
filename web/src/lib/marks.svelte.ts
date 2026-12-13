@@ -34,6 +34,8 @@ class Marks {
       const { bookmarks } = await api.getBookmarks(id);
       if (this.docId !== id) return;
       this.list = bookmarks;
+      // A read that succeeded is the newest word on the marks: an older failure is no longer worth showing.
+      this.error = '';
     } catch (e) {
       if (this.docId === id) this.error = messageOf(e);
     } finally {
