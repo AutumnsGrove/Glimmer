@@ -526,9 +526,11 @@ of a chapter that has not been narrated, so silent reading starts from a working
 
 - *S7* is the smallest. The `bookmarks` table has existed since migration 0001 and nothing reads or writes
   it. Highlights need start and end offsets, which `bookmarks` does not have, so it is a new migration, and
-  the reader needs a way from a text selection back to an offset for words that have no timeline yet. The
-  document id is the hash of the text, so a regenerated document (#42) is a new id: an annotation stores
-  its quoted text beside its offsets so it can be re-anchored, never silently dropped. Export is an
+  the reader needs a way from a text selection back to an offset for words that have no timeline yet. A
+  reparse (#42) keeps the document's id while the text, and so every offset, can move, so an annotation
+  keyed on the id alone would silently point at the wrong words. It stores its quoted text beside its
+  offsets, and the reparse remaps annotations by that quote the way #42 remaps progress, or marks them
+  stale: never silently misplaced, never silently dropped. Export is an
   endpoint that returns Markdown, which is also the first thing S6's bearer-token door can carry.
 - *S8* is small if it stays in the one pane, and large if it becomes a second view. Position stays one
   offset. Pagination is the new part, and it has to survive the three widths (D31's layouts) and a change of

@@ -191,10 +191,11 @@ from before this day's naming; use the names in the table.
   document text like every other position (D25). `color` is one of `sky`, `rose`, `green`, `violet`; the
   server refuses any other. `note` is empty or text. `DeleteDocument` removes a document's annotations the
   way it removes its bookmarks (a cascade, tested).
-- **Never edit the text.** An annotation is a row beside the text. The document id is the hash of the text, so
-  a regenerated document is a different document and its annotations do not follow it; `quote` is stored so a
-  later slice can re-anchor. On read, return `stale: true` for a row whose `text[start:end]` no longer equals
-  its `quote`, and never drop or hide one.
+- **Never edit the text.** An annotation is a row beside the text. #42 plans to reparse a document in
+  place, keeping its id while the text and every offset can change, so an annotation keyed on `doc_id` alone
+  would point at moved text. `quote` is stored so the reparse can remap by it, as #42 defines for progress and
+  bookmarks (that remap is #42's work, not this slice's). On read, return `stale: true` for a row whose
+  `text[start:end]` no longer equals its `quote`, and never drop or hide one.
 - **Endpoints** (write them as `docs/API.md` §5c, in the file's style, in this pull request):
   `GET /api/v1/documents/{id}/annotations` (ordered by `start`), `POST` (`{start, end, color, note?}` with
   `quote` filled in by the server from the text, so a client cannot store a quote that is not in the
