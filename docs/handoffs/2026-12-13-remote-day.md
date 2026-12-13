@@ -391,8 +391,12 @@ with `cf`, scoped to the `vesper-backups` bucket and read-only, and use it for t
 laptop only. Writing it into the potato's `~/Vesper/.env` and restarting the container is the one change to the
 box that this runbook still does not make: leave it as step one of the report's next three things, with the
 exact variable name and where the value is stored on this laptop (never the value). Check `cf`'s help for its
-current flags before using it, since it is brand new, and say in the pull request what you ran. Do not start it unless every slice in the table is merged,
-and say in its pull request that it is outside the day's queue.
+current flags before using it, since it is brand new, and say in the pull request what you ran. Do not start it unless every slice in the table is merged, and say in its pull request that it is outside the
+day's queue.
+
+**Never start S8 (silent reading) or S9 (a cast of voices).** Neither is in today's queue. Autumn has said the
+cast is far further out and not to spend today on it, so if the whole queue and the extra slice are done, stop
+and write the report rather than reaching for them.
 
 ---
 
@@ -459,11 +463,32 @@ while `main` is red.
 
 ## 5. Verifying a UI slice in this environment
 
-The laptop can reach the tailnet, so a real voice box may be answering, but the browser work still uses
-fixtures: a real narration needs a running Vesper with a database, and nothing in the day's queue needs one.
-The "narrated with the real voice box" gate in `docs/handoffs/2026-12-11-night-session.md` §4.2 item 6 is
-therefore still Autumn's check: use fixtures for the browser work and list "real voice box, real device
-look" in the pull request and the report. Never route a test through the paid fallback.
+The laptop can reach the tailnet and **one voice box will be on and working all day**, so the gate in
+`docs/handoffs/2026-12-11-night-session.md` §4.2 item 6 ("tried with the real voice box") can be met today, for
+free. Do it from the laptop, not the potato, and never touch the potato's data:
+
+```bash
+# which box is up: the addresses are in PLAN.md (Voices) and docs/INSTALL.md; ask each for /health
+# run Vesper from source against a throwaway data directory, with the paid fallback OUT of the chain
+env -u VESPER_OPENROUTER_KEY VESPER_DATA_DIR="$(mktemp -d)" VESPER_TTS_URL="https://<the box that answered>" make run
+```
+
+- `VESPER_OPENROUTER_KEY` must be unset for that process (the `env -u` above), so a sleeping box can never
+  fall through to a paid chapter. If the box stops answering, the narration fails and the check is reported as
+  not done; it is never retried through OpenRouter.
+- The data directory is a fresh temporary one, so recordings land there and not in the potato's vault. A real
+  narration costs the Mac a few seconds of work and nothing else: narrate a few paragraphs (use accents, curly
+  quotes and a hyphenated word, as §4.2 says), not a book.
+- Every route except `/healthz` needs `Tailscale-User-Login`, which `tailscale serve` supplies on the box and
+  nothing supplies locally. In Playwright set it with `extraHTTPHeaders` for the throwaway run (any value that
+  is clearly a test, such as `autumn@grove.place`), and never commit it into a fixture.
+- Use this for the slices where it matters (the reader, bookmarks, annotations, the player that outlives the
+  screen), once per slice, and write in the pull request which box answered and what was narrated. If no box
+  answers, say that, fall back to fixtures, and list "real voice box" as Autumn's check as before. Never route
+  a test through the paid fallback.
+- Everything that does not need audio, which is most of the queue, still uses fixtures, because they are
+  faster and do not depend on a Mac being awake.
+
 Everything else in §4.2 applies.
 
 An item is done when: `make check` is green; it matches its mockup at the widths that frame covers, looked
