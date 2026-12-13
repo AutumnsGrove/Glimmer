@@ -512,7 +512,7 @@ no D-number is spent. Each has an issue with the feasibility notes (#58, #59, #6
 
 | # | Stage | What it is | Status |
 |---|---|---|---|
-| S7 | Annotations | Select text, get a custom chip menu (highlight, note, copy), keep the result as offset ranges in the one text string, export a book's annotations as Markdown for her Obsidian vault | mockups drawn (`mockups/Annotate`, `Note`, `Marks`, `AnnotateLaptop`); queued in `docs/handoffs/2026-12-13-remote-day.md` as U4b and U4c (#58) |
+| S7 | Annotations | Select text, get a custom chip menu (highlight, note, copy), keep the result as offset ranges in the one text string, export a book's annotations as Markdown for her Obsidian vault | the API, the store, the Markdown export and D38 are done (U4b); the reader's selection, chip menu, edit menu and note sheet are U4c, next; mockups in `mockups/Annotate`, `Note`, `Marks`, `AnnotateLaptop` |
 | S8 | Silent reading | A "read silently" mode in the same pane: audio and highlight off, an optional paged layout with an animated page turn that respects reduced motion | idea (#59) |
 | S9 | Cast | Several voices in one book. A cast of characters, each with a voice, and a map of which lines each one speaks. A spike measures Jev first | spike done (`docs/spikes/2026-12-13-cast.md`): Jev read 88 to 100% of speakers on two chapters (97% on both with the whole chapter as the state) and flagged its misses; design next (#60) |
 
@@ -1037,3 +1037,17 @@ so it is read when the list is first shown: the chapter on screen reuses the pla
 are read once each, and a chapter whose timings cannot be read keeps its sentence and loses only the clock.
 Deleting a bookmark is confirmed; undoing it is adding it again. Deleting a document deletes its bookmarks by
 cascade, the way it deletes its position, and never its recordings.
+
+**D38 — Annotations are rows over offsets, and the export is the only door out.** Settled 2026-12-13, in the
+build of S7's API (U4b). A highlight is two UTF-8 byte offsets into the one canonical text and an optional note,
+the same coordinate space D25 gives every position and D18's rule applied to marks: the text is never edited to
+carry one. The server fills `quote` from the text so a client cannot store words the document does not hold;
+a reparse keeps the id while the text moves (#42), so a row whose quote no longer matches is returned stale and
+exported with a note, never silently misplaced and never dropped. The four mark colors are separate from the
+pill color, overlap is allowed, and a document holds at most five thousand.
+
+The Markdown export is the only way out: one document per book, chapters in book order, annotations in text
+order, a `vesper` comment carrying each id, and a quote line escaped so the document's own words cannot become
+a heading or a list. There is no sync into the vault and no second store; an Obsidian vault is a file she
+imports, not a thing the app writes to. That is deliberate, and it is what S6's bearer-token door can carry
+later.
