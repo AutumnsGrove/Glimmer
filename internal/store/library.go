@@ -12,6 +12,9 @@ import (
 // ErrNotFound is a lookup that matched nothing. The API turns it into a 404; nothing here prints it.
 var ErrNotFound = errors.New("not found")
 
+// ErrTooMany is a document at its cap for a kind of row. The API turns it into a 409 that says which cap.
+var ErrTooMany = errors.New("too many")
+
 // timeLayout is how every timestamp is stored: sortable text, always UTC. The columns are TEXT, and
 // lexical order is chronological order only when the layout is fixed-width.
 const timeLayout = "2006-01-02T15:04:05.000Z"

@@ -162,6 +162,26 @@ annotations (§5c), and the field is accepted only so the shape does not change 
 Deleting a bookmark is destructive to the bookmark only; a reading position is separate. Deleting a document
 deletes its bookmarks by cascade, and never its recordings.
 
+## 5c. Annotations
+
+A highlight is a range of the document's text and an optional note. Offsets are UTF-8 byte offsets into the
+canonical text, like every other position (D25). The client never sends a quote: the server fills it from the
+text, so a stored quote is always something the document held. A row whose `text[start:end]` no longer equals
+its `quote` (a reparse moved the text, #42) is returned with `stale: true` and is never dropped or hidden.
+Highlights may overlap; the list is ordered by `start` then `id`. The colors are `sky`, `rose`, `green` and
+`violet`, separate from the pill color.
+
+Annotations are rows beside the text, never edits to it (D18 applied to marks). Deleting a document deletes its
+annotations with it, and never its recordings.
+
+| | |
+|---|---|
+| `GET /api/v1/documents/{id}/annotations` | `{"annotations": [{"id": "...", "start": 0, "end": 10, "quote": "Call me...", "note": "", "color": "sky", "stale": false, "created_at": "...", "updated_at": "..."}]}` in text order. `404` for a document that is not there. |
+| `POST /api/v1/documents/{id}/annotations` | `{"start": 0, "end": 10, "color": "sky", "note": ""}`. `201` with the annotation and a `Location`. `400` for an empty or backwards range, an end past the text, an offset inside a character, a range or note over 4,000 bytes, or a color that is not one of the four; `404` for a document that is not there; `409` when the document already holds 5,000 annotations. |
+| `PATCH /api/v1/annotations/{id}` | `{"color": "rose", "note": "..."}`, either or both. The offsets never move. `200` with the annotation; `400` for a bad color or an over-long note; `404` for a row that is not there. |
+| `DELETE /api/v1/annotations/{id}` | `204`, or `404` for one that is not there or is already gone. |
+| `GET /api/v1/documents/{id}/annotations.md` | One Markdown document, `text/markdown; charset=utf-8`. Chapters in book order, annotations in text order inside a chapter, chapters with none left out, bookmarks left out, and a stale annotation kept with `(the text has changed)` after its quote. |
+
 ## 6. The catalogue
 
 `GET /api/v1/voices`:
