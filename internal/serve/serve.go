@@ -7,6 +7,8 @@ package serve
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -99,6 +101,10 @@ func Run(ctx context.Context, addr string, opts Options) error {
 	}
 }
 
+// immutablePrefix is the only part of the build that may be cached forever: SvelteKit names those files by
+// a hash of their content, so a name can never mean two different bytes.
+const immutablePrefix = "/_app/immutable/"
+
 // spa serves the embedded build, with the client-side fallback. The path is cleaned against "/" before
 // it reaches the filesystem, so a request for "/../etc/passwd" is a miss that gets the fallback document
 // rather than a file outside the build.
@@ -110,6 +116,11 @@ func spa(build fs.FS) http.Handler {
 			http.Error(w, "the frontend has not been built yet (run make web)", http.StatusNotFound)
 		})
 	}
+
+	// The shell's ETag is its content, computed once. Without one, and without a Cache-Control, a browser
+	// has nothing to revalidate against and may paint a build from days ago; an installed web app most of
+	// all, since nothing on the page ever asks it to look again.
+	etag := shellETag(build)
 
 	files := http.FileServerFS(build)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -127,6 +138,18 @@ func spa(build fs.FS) http.Handler {
 			name = indexDocument
 		}
 
+		// Hashed assets may be kept forever; everything else, the shell included, must be revalidated. The
+		// ETag is only the shell's, so a conditional request for the favicon cannot be answered 304 with the
+		// shell's identity.
+		if strings.HasPrefix(r.URL.Path, immutablePrefix) {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+			if name == indexDocument && etag != "" {
+				w.Header().Set("ETag", etag)
+			}
+		}
+
 		// FileServerFS redirects "/index.html" to "./", so the fallback is requested as the root
 		// directory and the file server serves the index document itself. Asking for the file by name
 		// would be a redirect loop.
@@ -138,4 +161,15 @@ func spa(build fs.FS) http.Handler {
 		clone.URL.Path = target
 		files.ServeHTTP(w, clone)
 	})
+}
+
+// shellETag is the ambiguous-quoted hash of the shell document, which is what an If-None-Match compares
+// against. Empty when the document cannot be read, since a wrong ETag is worse than no validator.
+func shellETag(build fs.FS) string {
+	body, err := fs.ReadFile(build, indexDocument)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(body)
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
 }
