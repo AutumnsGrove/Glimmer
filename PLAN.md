@@ -488,9 +488,9 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | 3 | Data layer | schema, migrations, `snapshot` subcommand, `doctor` | done |
 | 4 | Meridian | tile, control target, observed unit, two post-boot checks, `homelab/docs/vesper.md` | done |
 | 5 | Backups | nightly R2, prune, restore drill | done |
-| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode and the wide reader for the iPad and the laptop done; next, per the 2026-12-13 remote-day queue, is bookmarks and then annotations (S7), then the library on a laptop with delete, the mini player and the settings screen |
+| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader for the iPad and the laptop, and bookmarks (D37) done; next, per the 2026-12-13 remote-day queue, is annotations (S7), then the library on a laptop with delete, the mini player and the settings screen |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md and epub done; url lands as a hand-written `x/net/html` pass after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
-| S3 | Library | add, list, resume across devices, bookmarks, delete | not started |
+| S3 | Library | add, list, resume across devices, bookmarks, delete | add, list and resume across devices were there; bookmarks are done (D37); the laptop's detail panel and deleting are next (U3) |
 | S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `VESPER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue editor, re-narrate a chapter, the failover drill and parts for chapters past the fallback's context are left |
 | S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started |
 | S6 | A consumer | Harbor gets audio through the same v1 API. Surface deliberately undecided | not started |
@@ -1015,3 +1015,25 @@ noise.
 *What this does not do.* It is not a ledger of the account. The provider's own answer (`GET /api/v1/key`) is the
 truth for the month, including anything spent outside Vesper, and a monthly view belongs with that rather than
 with a sum of rows. It also does not decide *whether* to spend: that is open in #50.
+
+**D37 — A bookmark is a sentence and a word, and the list learns kinds before it learns notes.** Settled
+2026-12-13, in the build of U4. The `bookmarks` table has existed since migration 0001 and nothing read it;
+this is what fills it.
+
+*One coordinate space.* A bookmark is `(chunk, word)`, exactly what a reading position stores, by the same
+argument D25 makes for every other offset: the canonical text is one string and positions in it are byte
+offsets, so a bookmark never gets a second space of its own. The sentence and the word are enough to seek to
+it, and the chapter is derived from the sentence rather than stored. The server picks the id, so two taps
+cannot collide and a retried request is a new row, not a stolen one.
+
+*A row is a kind, not a table.* The marks list is one component that takes rows each carrying a kind, so the
+highlights and notes of S7 add kinds instead of a second list with its own sorting. This slice carries the
+bookmark kind alone. `note` is accepted and stored but stays empty: notes belong to annotations, and a
+half-built notes editor here would be worse than none.
+
+*What a row can say without inventing.* The sentence comes from the server with the bookmark, so the list shows
+what the mark is on without loading a chapter's timeline. The audio clock lives only in a chapter's timeline,
+so it is read when the list is first shown: the chapter on screen reuses the player's loaded words, the rest
+are read once each, and a chapter whose timings cannot be read keeps its sentence and loses only the clock.
+Deleting a bookmark is confirmed; undoing it is adding it again. Deleting a document deletes its bookmarks by
+cascade, the way it deletes its position, and never its recordings.

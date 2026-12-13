@@ -708,3 +708,59 @@ func TestReRecordingAChapterReplacesWhatItCost(t *testing.T) {
 		t.Fatalf("rendition = %+v, %v; want the newer bill on the row", parts, err)
 	}
 }
+
+func TestBookmarksRoundTripInDocumentOrderAndDeleteWithTheirDocument(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+
+	// Made out of order, on two chapters and the same sentence twice.
+	made := []struct {
+		id          string
+		chunk, word int
+		at          time.Time
+	}{
+		{"b2", 2, 0, t0.Add(2 * time.Minute)},
+		{"b1", 1, 3, t0.Add(time.Minute)},
+		{"b0", 0, 1, t0},
+	}
+	for _, m := range made {
+		if _, err := s.AddBookmark(ctx, m.id, "d-a", m.chunk, m.word, "", m.at); err != nil {
+			t.Fatalf("add %s: %v", m.id, err)
+		}
+	}
+
+	list, err := s.Bookmarks(ctx, "d-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	var chapters []int
+	for _, b := range list {
+		ids = append(ids, b.ID)
+		chapters = append(chapters, b.ChapterIdx)
+	}
+	if !slices.Equal(ids, []string{"b0", "b1", "b2"}) {
+		t.Errorf("bookmark order = %v, want sentence order b0, b1, b2", ids)
+	}
+	if !slices.Equal(chapters, []int{0, 0, 1}) {
+		t.Errorf("chapters = %v, want each sentence's chapter", chapters)
+	}
+
+	// A sentence the document does not have is refused the way a position is.
+	if _, err := s.AddBookmark(ctx, "bx", "d-a", 9, 0, "", t0); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a missing sentence gave %v, want ErrNotFound", err)
+	}
+
+	if err := s.DeleteDocument(ctx, "d-a"); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s.Bookmarks(ctx, "d-a"); err != nil || len(list) != 0 {
+		t.Errorf("bookmarks after deleting the document = %v, %v; want none", list, err)
+	}
+	if err := s.DeleteBookmark(ctx, "b0"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("deleting a bookmark twice gave %v, want ErrNotFound", err)
+	}
+}
