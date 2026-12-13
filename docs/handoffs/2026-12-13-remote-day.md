@@ -1,7 +1,11 @@
-# 2026-12-13: the remote day
+# 2026-12-13: the unattended day
 
-A runbook for one long, unattended session in a remote runner. Autumn is driving and cannot answer
-anything, so every question this file can anticipate is answered here, and every one it cannot is a judge
+(The file keeps its old name, `2026-12-13-remote-day.md`, because links point at it. It was first written for a
+cloud session; on 2026-12-13 Autumn changed where it runs, and §0 says how.)
+
+A runbook for one long, unattended session. It runs under Pi on Autumn's own laptop, which sits next to her in
+the car on her phone's hotspot while she drives and listens to an audiobook from the library. She is not
+interacting with it at any point, and that is the design, not a fault: she cannot answer anything, so every question this file can anticipate is answered here, and every one it cannot is a judge
 call you make, do, and write down.
 
 You may open several branches and several pull requests. You may merge your own pull requests under §4.
@@ -9,29 +13,73 @@ You are expected to finish the queue in §3 in the order the table gives and lea
 
 **Read in this order:** this file, then `AGENTS.md`, then `PLAN.md` (which wins over every other document),
 then `docs/handoffs/2026-12-11-night-session.md` §4 and §U3–U7, which is the full brief for today's queue.
-`~/Documents/CLAUDE.md` does not apply here; that is Autumn's laptop.
+`~/Documents/CLAUDE.md` applies today, because this runs on Autumn's laptop. Where it and this file disagree
+about the day's rules, this file wins; `AGENTS.md` and `PLAN.md` win over both.
+
+---
+
+## 0. The machine, and keeping it awake
+
+Today's runner is Pi on Autumn's laptop, so the machine already has her git identity, her `gh` login, her
+toolchain, her SSH keys and her Tailscale. It is on her phone's hotspot with good reception and she will not
+touch it. Three consequences:
+
+**Keep the laptop awake, first thing, before anything else.** The screen must not dim, lock or sleep, because
+nobody will lean over to press a key. On macOS, `caffeinate` does it for as long as it runs: `-d` keeps the
+display awake, `-i` the system from idle sleep, `-m` the disk, `-s` the system on power, `-u` declares the user
+active. Start one that does not stop on its own and remember its process id:
+
+```bash
+nohup caffeinate -dimsu >/dev/null 2>&1 &
+echo $! > /tmp/vesper-day.caffeinate
+disown
+sleep 1
+kill -0 "$(cat /tmp/vesper-day.caffeinate)" && echo "caffeinate running"
+pmset -g assertions | grep -i "PreventUserIdleDisplaySleep\|PreventUserIdleSystemSleep"
+```
+
+Both assertions must show `1`. If `caffeinate` is missing or the assertions do not show, say so at the top of
+the day report and carry on: this is a convenience, not a gate. Do not run `pmset` to change a setting and do
+not use `sudo` for any of it. A closed lid still sleeps the machine and a manual lock still locks it, so the
+lid stays open and the charger stays in; say in the report if the battery was under 30% at any check.
+
+**Turn it back off as the very last step of the day**, after the day report is merged and `main` is confirmed
+green, even if the day ended early or in failure:
+
+```bash
+kill "$(cat /tmp/vesper-day.caffeinate)" 2>/dev/null; rm -f /tmp/vesper-day.caffeinate
+pmset -g assertions | grep -i "PreventUserIdle"   # both should now read 0 unless something else holds them
+```
+
+"Back to regular" means the process is gone, nothing else: there is no setting to restore. If the session dies
+before it gets there, the process keeps running until Autumn runs `pkill caffeinate` or the laptop reboots, and
+the report says so.
+
+**Treat the network as a hotspot, not a datacentre.** It will drop and come back. A fetch, `git push`, `gh`
+call or `pnpm install` that fails on a reset connection is retried with a growing wait, up to four times,
+before it counts as a failure, and a CI wait is `gh pr checks <n> --watch`, never a tight loop. A hotspot has
+a data cap: do not download anything large that is not needed (no full image pulls on this machine; CI builds
+the image).
 
 ---
 
 ## 1. Setup, before the first line of code
 
-1. **Identity.** Commit as her, so the work is hers on GitHub:
+1. **Identity.** This laptop already commits as her. Check, do not set globally:
 
    ```bash
-   git config user.name "Autumn Brown"
-   git config user.email "autumn@grove.place"
-   git config --global user.name "Autumn Brown"
-   git config --global user.email "autumn@grove.place"
-   git config --global init.defaultBranch main
+   git config user.email    # must print autumn@grove.place
+   git config user.name     # must print Autumn Brown
    ```
 
-   Every commit must carry that author and committer. Never commit as the runner, never set a second
-   identity for a single commit.
+   If either is wrong, set it for this repository only (`git config user.name ...` without `--global`) and say
+   so in the report. Never change global git config on her machine. Every commit carries that author and
+   committer; never set a second identity for a single commit.
 
 2. **GitHub auth.** `gh auth status` must show her account (`AutumnsGrove`). If it shows anything else,
    stop and say so in the day report: do not push or merge with another identity.
 
-3. **Toolchain.** `make check` needs Go 1.27.4 (from `go.mod`), Node 26, pnpm 10.32.1, `gofumpt` (0.12.0, or
+3. **Toolchain.** This is her machine, so most of this is probably there already: check each with its version flag and install only what is missing. `make check` needs Go 1.27.4 (from `go.mod`), Node 26, pnpm 10.32.1, `gofumpt` (0.12.0, or
    it falls back to `go run`), `staticcheck` 0.8.2 and `golangci-lint` 2.15.0 on `PATH`, plus a C compiler
    for `-race`. Node 25 and later ship no corepack, so install pnpm by its pinned version:
 
@@ -84,12 +132,21 @@ yours, adapt to it and say so, rather than duplicating or undoing it.
 
 **Never, at all:**
 
-- **The potato.** It is mid-job on `r217.8014822`: do not ssh to it, do not run the update watcher, do not
-  recreate containers, do not `git pull` its checkout. U6 changes `docker-compose.yml` in this repo only.
-- **Secrets.** No key, token or password in the repo, a log, a fixture, a test, a commit message or the
-  report. No `.env` ever.
-- **Money.** Do not run a paid model. There is no OpenRouter key in this environment and do not look for
-  one; the paid fallback is a live check for Autumn.
+- **The potato, beyond what this paragraph allows.** The laptop is on the tailnet, so `ssh` to the potato
+  works, and it may be used for **looking**: `docker ps`, `docker logs`, `~/Vesper`'s `vesper doctor`, `df`, the
+  update-signal files and the backup timer's last run. Before anything else, run `docker ps` and read the
+  job state; if a narration job is running (the potato was mid-job on `r217.8014822` on 2026-12-12), change
+  nothing on the box at all. The day's work never needs the box to change, so do **not** run the update
+  watcher, recreate or restart a container, `git pull` its checkout, edit its `.env`, or touch its data.
+  Deploying what the day merges is Autumn's step afterwards, and the U6 pull request says so.
+  The one exception is the extra slice in §3, with the limits written there.
+- **Secrets.** No key, token or password in the repo, a log, a fixture, a test, a commit message, a pull
+  request or the report. The `cf` CLI on this laptop may mint a scoped token when a slice needs one (the extra
+  slice only); the value goes straight to where it is used and is never printed, echoed, written to `/tmp` or
+  pasted into a command line that lands in shell history. No `.env` is ever committed.
+- **Money.** Do not run a paid model, and do not spend anything on Cloudflare beyond the free operations a
+  slice names. The laptop may hold an OpenRouter key; do not look for it and do not use it, and do not point
+  anything at the paid fallback. The paid path is a live check for Autumn.
 - **Tests that lie.** Do not skip, disable or quarantine a test to get green, and never `--no-verify`.
 
 **A red `main` blocks the queue.** If a merge turns `main` red, drop everything, fix it in its own pull
@@ -306,7 +363,7 @@ from before this day's naming; use the names in the table.
   the `./update-signal:/update-signal` mount and the variable in `docker-compose.yml` in the same commit
   that first reads them, `docs/INSTALL.md` and `docs/UPDATE.md` §8 updated, container still `read_only`.
 - **The pull request must say that the potato needs a `git pull` in `~/Vesper` before its next update**,
-  because the watcher changes the image and not the compose file. Do not do it yourself.
+  because the watcher changes the image and not the compose file. Do not do it yourself, even though the laptop can reach the box: deploying is Autumn's step.
 - Record the next free decision number.
 - Tests: Go handler tests with a temp directory for every path (check, apply, 409, missing directory, a
   control character in `available.json`, a stale heartbeat), plus the TypeScript for the "update
@@ -327,7 +384,14 @@ from before this day's naming; use the names in the table.
 
 There is one independent item worth doing, off `main` and unrelated to the UI stack: **S5, the vault cold
 fetch**. A missing segment file is still a 503 that says the fetch is not built; R2 has the copies (D22).
-Read `PLAN.md` §S5 and the night brief's §5 before starting. Do not start it unless every slice in the table is merged,
+Read `PLAN.md` §S5 and the night brief's §5 before starting. The laptop has the `cf` CLI (Cloudflare's, new,
+not on the cloud machine), so this slice can finally be done against the real bucket. D22 says the app's cold
+fetch needs **its own read-only credential**, a second token with its own line, never the backup's: mint one
+with `cf`, scoped to the `vesper-backups` bucket and read-only, and use it for the integration test from the
+laptop only. Writing it into the potato's `~/Vesper/.env` and restarting the container is the one change to the
+box that this runbook still does not make: leave it as step one of the report's next three things, with the
+exact variable name and where the value is stored on this laptop (never the value). Check `cf`'s help for its
+current flags before using it, since it is brand new, and say in the pull request what you ran. Do not start it unless every slice in the table is merged,
 and say in its pull request that it is outside the day's queue.
 
 ---
@@ -395,9 +459,11 @@ while `main` is red.
 
 ## 5. Verifying a UI slice in this environment
 
-There is **no voice box and no tailnet here**, so the "narrated with the real voice box" gate in
-`docs/handoffs/2026-12-11-night-session.md` §4.2 item 6 cannot be met today. Use fixtures for the browser
-work and list "real voice box, real device look" as Autumn's check in the pull request and the report.
+The laptop can reach the tailnet, so a real voice box may be answering, but the browser work still uses
+fixtures: a real narration needs a running Vesper with a database, and nothing in the day's queue needs one.
+The "narrated with the real voice box" gate in `docs/handoffs/2026-12-11-night-session.md` §4.2 item 6 is
+therefore still Autumn's check: use fixtures for the browser work and list "real voice box, real device
+look" in the pull request and the report. Never route a test through the paid fallback.
 Everything else in §4.2 applies.
 
 An item is done when: `make check` is green; it matches its mockup at the widths that frame covers, looked
@@ -481,6 +547,7 @@ The session is long but finite, and this runner cannot ask what to do at the end
   is a bad one.
 - **Do not start U6 if you do not believe you can finish it and get it merged**, because a settings screen
   with no handshake behind it is worse than none.
+- **Every way of stopping ends the same way:** the report, `main` confirmed green, then §0's `caffeinate` off.
 - **Never leave the tree dirty.** Everything is committed, `git status` is empty, and no temporary file or
   screenshot is in the repo, even if you have to push a branch and stop.
 - **If a slice must stop mid-way**: commit what is coherent, push the branch, and open a **draft** pull
@@ -498,11 +565,12 @@ anything you had to decide alone. The report at the end is written from it, not 
 
 One pull request at the end, `docs/handoffs/2026-12-13-day-report.md`, merged: the pull requests in merge
 order, the judge calls you made alone and why, what you could not check here (the real voice box, a real
-iPad look, the potato), the state of `PLAN.md`'s status rows, what is left of the queue, and the next three
+iPad look, the potato, which was looked at and not changed), the state of `PLAN.md`'s status rows, what is left of the queue, and the next three
 things to do. That is the thing Autumn reads first when she is back at a keyboard.
 
 Also in that pull request: any `PLAN.md` status row that is now true but was not updated by its own slice,
-and the night handoff if there is work in flight. Then confirm `main` is green and stop.
+and the night handoff if there is work in flight. Then confirm `main` is green, then **turn `caffeinate` off
+(§0)**, and stop. That is the last command of the day on every path: a finished queue, a stopped one, or a failure.
 
 ---
 
