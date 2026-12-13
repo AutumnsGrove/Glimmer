@@ -488,9 +488,9 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | 3 | Data layer | schema, migrations, `snapshot` subcommand, `doctor` | done |
 | 4 | Meridian | tile, control target, observed unit, two post-boot checks, `homelab/docs/vesper.md` | done |
 | 5 | Backups | nightly R2, prune, restore drill | done |
-| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader for the iPad and the laptop, and bookmarks (D37) done; next, per the 2026-12-13 remote-day queue, is the library on a laptop with delete, the mini player, the settings screen and the audit; bookmarks (D37) and annotations (S7, D38, D39) are done |
+| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader, bookmarks (D37), annotations (S7, D38, D39) and the laptop shelf with delete (D40) done; next, per the 2026-12-13 remote-day queue, is the mini player, the settings screen and the audit |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md and epub done; url lands as a hand-written `x/net/html` pass after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
-| S3 | Library | add, list, resume across devices, bookmarks, delete | add, list and resume across devices were there; bookmarks are done (D37); the laptop's detail panel and deleting are next (U3) |
+| S3 | Library | add, list, resume across devices, bookmarks, delete | done: add, list and resume across devices; bookmarks (D37); the laptop's cover shelf, detail panel and measured delete dialog (U3, D40) |
 | S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `VESPER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue editor, re-narrate a chapter, the failover drill and parts for chapters past the fallback's context are left |
 | S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started |
 | S6 | A consumer | Harbor gets audio through the same v1 API. Surface deliberately undecided | not started |
@@ -1076,3 +1076,23 @@ is allowed: the later-starting highlight draws over an earlier one, and the list
 id. Remove and Delete are confirmed. The marks list is one list with a kind on each row, filtered by All,
 Bookmarks, Highlights and Notes, where Notes is the highlights that have one, and the Markdown export is the
 only way out.
+
+**D40 — The shelf on a laptop is a grid and a panel, and deleting says what it removes.** Settled 2026-12-13,
+in the build of U3, closing D32's gap.
+
+*The grid and the panel.* At 1280 and up the shelf is the board's grid of covers, not the phone's list: the
+document being looked at is the selected card, ringed rather than recolored, and the panel beside it is the
+detail. The panel reads the selected document's chapters and narration, never every row's, because a chapter
+list is a hash of every sentence. The phone and iPad keep the list and the Continue card.
+
+*What the panel can honestly say.* A chapter count and the per-chapter state come from the service. "Audio when
+finished" cannot: a duration before the audio exists is a guess, so the line is the recorded length when there
+is one ("2 h 12 m of audio so far") and is left out when nothing is recorded. The board's copy is corrected to
+match. Re-narrate posts the document's own voice for the chapter on screen; audio is content-addressed, so the
+parts already recorded are reused and only what is missing is asked for, which the panel says in one line.
+
+*Deleting.* The first request measures and changes nothing: a `409` carries `would_remove` (sentences, words,
+bytes), and the dialog spells those numbers out with thousands separators and the singular and zero cases. Only
+the confirm button sends `?confirm=1`; Cancel has the initial focus; the recordings stay in the vault and the
+dialog says so. The phone and iPad reach the same dialog from a per-row action, which the phone board now draws.
+This is the screen D32 said was missing, and the confirmation D32 asked to design once, with the mockup.
