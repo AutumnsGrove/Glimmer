@@ -146,6 +146,22 @@ fields: `{"pill": "amber", "typeface": "atkinson", "text_size": 20, "line_height
 
 Deleting a document deletes its own look.
 
+## 5b. Bookmarks
+
+A bookmark is a sentence and a word within it, the same coordinate space a reading position uses (D37). It
+lists in document order with the chapter its sentence is in. The sentence comes back as `text`, so a list can
+show what a bookmark is on without loading a timeline. A bookmark's `note` is empty today: notes belong to
+annotations (§5c), and the field is accepted only so the shape does not change under a client that fills it.
+
+| | |
+|---|---|
+| `GET /api/v1/documents/{id}/bookmarks` | `{"bookmarks": [{"id": "...", "chunk": 2, "chapter": 0, "word": 5, "note": "", "text": "Call me Ishmael.", "created_at": "..."}]}`, in document order. `404` for a document that is not there. |
+| `POST /api/v1/documents/{id}/bookmarks` | `{"chunk": 2, "word": 5, "note": ""}`. `201` with the bookmark and a `Location`. `400` for a negative or missing place, or a note over 2,000 bytes; `404` for a sentence the document does not have. |
+| `DELETE /api/v1/bookmarks/{id}` | `204`, or `404` for one that is not there or is already gone. |
+
+Deleting a bookmark is destructive to the bookmark only; a reading position is separate. Deleting a document
+deletes its bookmarks by cascade, and never its recordings.
+
 ## 6. The catalogue
 
 `GET /api/v1/voices`:

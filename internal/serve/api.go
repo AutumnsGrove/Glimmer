@@ -2,7 +2,9 @@ package serve
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +31,9 @@ const (
 	maxDocumentBody = 2 * narrate.MaxText
 	defaultPage     = 50
 	maxPage         = 100
+	// maxBookmarkNote bounds a bookmark's note. Notes live on annotations (U4b); a bookmark keeps the field
+	// only so the shape does not change under a client that fills it in.
+	maxBookmarkNote = 2000
 )
 
 var (
@@ -82,6 +87,9 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/documents/{id}/timeline", a.timeline)
 	mux.HandleFunc("GET /api/v1/documents/{id}/narration", a.docNarration)
 	mux.HandleFunc("PUT /api/v1/documents/{id}/progress", a.putProgress)
+	mux.HandleFunc("GET /api/v1/documents/{id}/bookmarks", a.listBookmarks)
+	mux.HandleFunc("POST /api/v1/documents/{id}/bookmarks", a.addBookmark)
+	mux.HandleFunc("DELETE /api/v1/bookmarks/{id}", a.deleteBookmark)
 	mux.HandleFunc("GET /api/v1/appearance", a.getAppearance)
 	mux.HandleFunc("PUT /api/v1/appearance", a.putAppearance)
 	mux.HandleFunc("GET /api/v1/documents/{id}/appearance", a.getDocAppearance)
@@ -701,6 +709,103 @@ func (a *API) putProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, progressJSON{Chunk: pos.ChunkIdx, Chapter: pos.ChapterIdx, Word: pos.WordIdx, UpdatedAt: stamp(pos.UpdatedAt)})
+}
+
+// ---- bookmarks ------------------------------------------------------------------------------------------
+
+type bookmarkJSON struct {
+	ID    string `json:"id"`
+	Chunk int    `json:"chunk"`
+	// Chapter is the chapter the sentence is in, so a list can group without knowing where chapters begin.
+	Chapter int    `json:"chapter"`
+	Word    int    `json:"word"`
+	Note    string `json:"note"`
+	// Text is the sentence itself, so the list can show what the bookmark is on without loading a timeline.
+	Text      string `json:"text"`
+	CreatedAt string `json:"created_at"`
+}
+
+func bookmarkView(b store.Bookmark) bookmarkJSON {
+	return bookmarkJSON{
+		ID: b.ID, Chunk: b.ChunkIdx, Chapter: b.ChapterIdx, Word: b.WordIdx, Note: b.Note, Text: b.Text,
+		CreatedAt: stamp(b.CreatedAt),
+	}
+}
+
+// newID is the id a bookmark is stored under: 16 lowercase hex characters, the shape hexID accepts. The
+// client never picks it, so two taps cannot collide and a retried request is a new row, not a stolen one.
+func newID() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+func (a *API) listBookmarks(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := a.Store.DocumentExists(r.Context(), id); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	list, err := a.Store.Bookmarks(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	out := make([]bookmarkJSON, 0, len(list))
+	for _, b := range list {
+		out = append(out, bookmarkView(b))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"bookmarks": out})
+}
+
+// addBookmark stores a place by sentence and word, which is the same coordinate space as a reading position
+// (D37). The note stays empty in the UI; the field is accepted so a client can carry one without a second
+// request when annotations arrive.
+func (a *API) addBookmark(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Chunk *int   `json:"chunk"`
+		Word  *int   `json:"word"`
+		Note  string `json:"note"`
+	}
+	if !decode(w, r, maxSmallBody, &in) {
+		return
+	}
+	if in.Chunk == nil || in.Word == nil || *in.Chunk < 0 || *in.Word < 0 {
+		writeError(w, http.StatusBadRequest, `send {"chunk": N, "word": N}, both from 0`)
+		return
+	}
+	if len(in.Note) > maxBookmarkNote {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("a bookmark's note is at most %d bytes", maxBookmarkNote))
+		return
+	}
+	b, err := a.Store.AddBookmark(r.Context(), newID(), r.PathValue("id"), *in.Chunk, *in.Word, in.Note, a.now())
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "that document, or that sentence of it, does not exist")
+			return
+		}
+		a.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Location", "/api/v1/bookmarks/"+b.ID)
+	writeJSON(w, http.StatusCreated, bookmarkView(b))
+}
+
+func (a *API) deleteBookmark(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !hexID.MatchString(id) {
+		writeError(w, http.StatusNotFound, "that bookmark does not exist, or has been deleted")
+		return
+	}
+	if err := a.Store.DeleteBookmark(r.Context(), id); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "that bookmark does not exist, or has been deleted")
+			return
+		}
+		a.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ---- the catalogue --------------------------------------------------------------------------------------

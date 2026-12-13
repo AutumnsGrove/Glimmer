@@ -891,3 +891,82 @@ func TestWhatTheProviderChargedIsOnTheBookAndItsChapter(t *testing.T) {
 		t.Errorf("an untouched chapter spent %v, want 0", second["spent_micro_usd"])
 	}
 }
+
+// A bookmark is a sentence and a word, the same coordinate space a reading position uses (D37). It comes
+// back in document order with the chapter its sentence is in, and a sentence the document does not have is
+// refused the way a position is.
+func TestABookmarkRoundTripsAndListsInDocumentOrder(t *testing.T) {
+	w := newWorld(t)
+	id := w.twoChapters(t)
+
+	rec := w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/bookmarks", `{"chunk": 3, "word": 1}`)
+	wantStatus(t, rec, http.StatusCreated)
+	first := decodeBody[bookmarkJSON](t, rec)
+	if first.Chunk != 3 || first.Chapter != 1 || first.Word != 1 || first.Note != "" || first.ID == "" {
+		t.Fatalf("bookmark = %+v, want sentence 3 of chapter 1, no note, an id", first)
+	}
+	if loc := rec.Header().Get("Location"); loc != "/api/v1/bookmarks/"+first.ID {
+		t.Errorf("Location = %q", loc)
+	}
+
+	// Made out of document order, listed in it.
+	rec = w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/bookmarks", `{"chunk": 0, "word": 0}`)
+	wantStatus(t, rec, http.StatusCreated)
+
+	list := decodeBody[struct {
+		Bookmarks []bookmarkJSON `json:"bookmarks"`
+	}](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/bookmarks", ""))
+	if len(list.Bookmarks) != 2 || list.Bookmarks[0].Chunk != 0 || list.Bookmarks[1].Chunk != 3 {
+		t.Fatalf("bookmarks = %+v, want sentence 0 then sentence 3", list.Bookmarks)
+	}
+
+	wantStatus(t, w.do(t, http.MethodDelete, "/api/v1/bookmarks/"+first.ID, ""), http.StatusNoContent)
+	wantStatus(t, w.do(t, http.MethodDelete, "/api/v1/bookmarks/"+first.ID, ""), http.StatusNotFound)
+
+	list = decodeBody[struct {
+		Bookmarks []bookmarkJSON `json:"bookmarks"`
+	}](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/bookmarks", ""))
+	if len(list.Bookmarks) != 1 || list.Bookmarks[0].Chunk != 0 {
+		t.Errorf("after delete = %+v, want the sentence-0 bookmark alone", list.Bookmarks)
+	}
+}
+
+func TestABookmarkRefusesABadSentenceNoteOrBody(t *testing.T) {
+	w := newWorld(t)
+	id := w.twoChapters(t)
+	path := "/api/v1/documents/" + id + "/bookmarks"
+
+	for _, body := range []string{
+		`{}`,
+		`{"chunk": -1, "word": 0}`,
+		`{"chunk": 0, "word": -2}`,
+		`{"chunk": "one", "word": 0}`,
+	} {
+		wantStatus(t, w.do(t, http.MethodPost, path, body), http.StatusBadRequest)
+	}
+	// A sentence the document does not have is a 404, not a bookmark nobody can reach.
+	wantStatus(t, w.do(t, http.MethodPost, path, `{"chunk": 99, "word": 0}`), http.StatusNotFound)
+	// A note past the bound is refused rather than stored truncated.
+	wantStatus(t, w.do(t, http.MethodPost, path,
+		`{"chunk": 0, "word": 0, "note": "`+strings.Repeat("x", maxBookmarkNote+1)+`"}`), http.StatusBadRequest)
+	// A document that is not there, and an id that could never be one.
+	wantStatus(t, w.do(t, http.MethodGet, "/api/v1/documents/nope/bookmarks", ""), http.StatusNotFound)
+	wantStatus(t, w.do(t, http.MethodDelete, "/api/v1/bookmarks/xyzzy", ""), http.StatusNotFound)
+}
+
+// Deleting a document takes its bookmarks with it, as it does its position.
+func TestDeletingADocumentDeletesItsBookmarks(t *testing.T) {
+	w := newWorld(t)
+	id := w.twoChapters(t)
+	rec := w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/bookmarks", `{"chunk": 0, "word": 0}`)
+	wantStatus(t, rec, http.StatusCreated)
+	b := decodeBody[bookmarkJSON](t, rec)
+
+	wantStatus(t, w.do(t, http.MethodDelete, "/api/v1/documents/"+id+"?confirm=1", ""), http.StatusNoContent)
+	if _, err := w.store.Bookmarks(t.Context(), id); err != nil {
+		t.Fatalf("list after delete: %v", err)
+	}
+	if err := w.store.DeleteBookmark(t.Context(), b.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("bookmark survived its document: %v", err)
+	}
+}
