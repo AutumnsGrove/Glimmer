@@ -29,6 +29,19 @@ export interface Annotation {
   updated_at: string;
 }
 
+/** What a delete would remove, measured by the service without changing anything (D32). */
+export interface WouldRemove {
+  chunks: number;
+  words: number;
+  text_bytes: number;
+}
+
+export interface DeleteResult {
+  removed: boolean;
+  would_remove?: WouldRemove;
+  error?: string;
+}
+
 export interface Bookmark {
   id: string;
   chunk: number;
@@ -165,6 +178,22 @@ async function text(path: string): Promise<string> {
   return res.text();
 }
 
+async function deleteDocument(id: string, confirm = false): Promise<DeleteResult> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1/documents/${id}${confirm ? '?confirm=1' : ''}`, {
+      method: 'DELETE',
+    });
+  } catch {
+    throw new ApiError(0, 'Vesper cannot be reached. Check your connection and try again.');
+  }
+  if (res.status === 204) return { removed: true };
+  const data = await res.json().catch(() => null);
+  if (res.status === 409)
+    return { removed: false, would_remove: data?.would_remove, error: data?.error };
+  throw new ApiError(res.status, data?.error ?? `The service answered ${res.status}.`);
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -270,4 +299,5 @@ export const api = {
     call<Annotation>('PATCH', `/annotations/${annotationId}`, patch),
   deleteAnnotation: (annotationId: string) => call<void>('DELETE', `/annotations/${annotationId}`),
   annotationsMarkdown: (id: string) => text(`/documents/${id}/annotations.md`),
+  deleteDocument,
 };

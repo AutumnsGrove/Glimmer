@@ -8,12 +8,14 @@
     body,
     confirmLabel = 'Remove',
     onconfirm,
+    onclose,
   }: {
     dialog?: HTMLDialogElement;
     title: string;
     body: string;
     confirmLabel?: string;
     onconfirm: () => void;
+    onclose?: () => void;
   } = $props();
 
   function go() {
@@ -26,7 +28,12 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="confirm-title" aria-describedby="confirm-body">
+<dialog
+  bind:this={dialog}
+  aria-labelledby="confirm-title"
+  aria-describedby="confirm-body"
+  {onclose}
+>
   <h2 id="confirm-title">{title}</h2>
   <p id="confirm-body">{body}</p>
   <div class="acts">

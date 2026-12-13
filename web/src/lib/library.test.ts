@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import type { DocumentSummary } from './api.ts';
 import {
   continueWith,
+  countWords,
+  deleteMessage,
   coverHue,
   everyPage,
   coverLetter,
@@ -155,5 +157,25 @@ describe('everyPage', () => {
     });
     assert.deepEqual(got, [1, 2]);
     assert.equal(calls, 2);
+  });
+});
+
+describe('the delete dialog wording', () => {
+  it('spells out thousands, singular and plural', () => {
+    assert.equal(countWords(0, 'sentence', 'sentences'), 'no sentences');
+    assert.equal(countWords(1, 'sentence', 'sentences'), '1 sentence');
+    assert.equal(countWords(1204, 'sentence', 'sentences'), '1,204 sentences');
+    assert.equal(countWords(1, 'word', 'words'), '1 word');
+  });
+
+  it('says what goes and what stays', () => {
+    assert.equal(
+      deleteMessage({ chunks: 1204, words: 211000, text_bytes: 1234567 }),
+      'This removes the text and your place: 1,204 sentences and 211,000 words. Recordings stay in the vault.',
+    );
+    assert.equal(
+      deleteMessage({ chunks: 0, words: 0, text_bytes: 0 }),
+      'This removes the text and your place: no sentences and no words. Recordings stay in the vault.',
+    );
   });
 });

@@ -3,10 +3,15 @@
 
   // The cover is a letter on a tint of the document's own hue: no art to fetch, and always the same color on
   // every device (mockups/Library.dc.html).
-  let { id, title, small = false }: { id: string; title: string; small?: boolean } = $props();
+  let {
+    id,
+    title,
+    small = false,
+    fill = false,
+  }: { id: string; title: string; small?: boolean; fill?: boolean } = $props();
 </script>
 
-<span class="cover" class:small style="--hue: {coverHue(id)}" aria-hidden="true">
+<span class="cover" class:small class:fill style="--hue: {coverHue(id)}" aria-hidden="true">
   {coverLetter(title)}
 </span>
 
@@ -30,5 +35,13 @@
     height: 4.5rem;
     border-radius: 0.5rem;
     font-size: 1.5rem;
+  }
+
+  /* Fills its container, for the laptop's shelf grid (mockups/LibraryLaptop.dc.html). */
+  .fill {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 4;
+    font-size: clamp(2rem, 6vw, 3.25rem);
   }
 </style>
