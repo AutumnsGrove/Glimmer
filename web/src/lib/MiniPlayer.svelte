@@ -52,8 +52,9 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    min-height: 4.25rem;
-    padding: 0.25rem max(var(--gutter), env(safe-area-inset-right)) 0.25rem
+    min-height: var(--app-mini, 4.25rem);
+    padding: 0.25rem max(var(--gutter), env(safe-area-inset-right))
+      calc(0.25rem + var(--app-inset, env(safe-area-inset-bottom)))
       max(var(--gutter), env(safe-area-inset-left));
     background: var(--panel);
     border-top: 1px solid var(--line);

@@ -40,6 +40,7 @@
     display: flex;
     justify-content: space-around;
     gap: 0.5rem;
+    height: calc(3.25rem + env(safe-area-inset-bottom));
     padding: 0.25rem max(var(--gutter), env(safe-area-inset-right))
       calc(0.25rem + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
     background: var(--panel);

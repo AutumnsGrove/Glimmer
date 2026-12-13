@@ -184,12 +184,15 @@ export class Player {
     // Opening another document saves the one playing before the swap.
     if (this.id) this.save();
     this.reset();
+    // `reset` bumps the epoch; this call only applies while it is still the current one, so a document
+    // abandoned before its requests land cannot overwrite the one that replaced it.
+    const epoch = this.epoch;
     this.id = id;
     this.loading = true;
     this.error = '';
     try {
       const doc = await api.getDocument(id);
-      if (this.destroyed) return;
+      if (this.destroyed || epoch !== this.epoch) return;
       this.doc = doc;
       this.voice = doc.voice;
       this.map = byteToIndex(doc.text);
@@ -197,31 +200,33 @@ export class Player {
       const saved = doc.progress?.chapter ?? 0;
       this.chapter = saved < doc.chapters.length ? saved : 0;
       const timeline = await api.getTimeline(id, this.chapter);
-      if (this.destroyed) return;
+      if (this.destroyed || epoch !== this.epoch) return;
       // Before the audio loads, so the load starts where the listener left off and does not start at zero.
       this.restore(timeline.words);
       this.apply(timeline, false);
     } catch (e) {
-      if (!this.destroyed) this.error = messageOf(e);
+      if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     } finally {
-      this.loading = false;
+      if (!this.destroyed && epoch === this.epoch) this.loading = false;
     }
   }
 
   /** Starts narration, and playback as soon as the first sentences exist. */
   async narrate() {
     this.error = '';
+    const id = this.id;
+    const epoch = this.epoch;
     try {
-      const { job } = await api.narrate(this.id, {
+      const { job } = await api.narrate(id, {
         voice: this.voice || undefined,
         chapter: this.chapter,
       });
-      if (this.destroyed) return;
+      if (this.destroyed || epoch !== this.epoch) return;
       this.job = job;
       this.playWhenReady = true;
       this.watch();
     } catch (e) {
-      if (!this.destroyed) this.error = messageOf(e);
+      if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     }
   }
 
@@ -233,20 +238,22 @@ export class Player {
   async setVoice(voice: string) {
     if (!voice || voice === this.voice || voice === this.switchingTo) return;
     this.error = '';
+    const id = this.id;
+    const epoch = this.epoch;
     try {
-      const { job } = await api.narrate(this.id, {
+      const { job } = await api.narrate(id, {
         voice,
         model: this.doc?.model,
         chapter: this.chapter,
       });
-      if (this.destroyed) return;
+      if (this.destroyed || epoch !== this.epoch) return;
       this.switchingTo = voice;
       this.job = job;
       // Carry on only if she was listening: choosing a voice while paused must not start the audio.
       this.playWhenReady = this.playing;
       this.watch();
     } catch (e) {
-      if (!this.destroyed) this.error = messageOf(e);
+      if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     }
   }
 
@@ -300,13 +307,15 @@ export class Player {
   /** Narrates every chapter that is not recorded yet, in the voice she is hearing. */
   async narrateRest() {
     this.error = '';
+    const id = this.id;
+    const epoch = this.epoch;
     try {
-      const { job } = await api.narrate(this.id, { voice: this.voice || undefined });
-      if (this.destroyed) return;
+      const { job } = await api.narrate(id, { voice: this.voice || undefined });
+      if (this.destroyed || epoch !== this.epoch) return;
       this.job = job;
       this.watch();
     } catch (e) {
-      if (!this.destroyed) this.error = messageOf(e);
+      if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     }
   }
 

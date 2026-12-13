@@ -25,7 +25,6 @@
   const laptop = $derived(viewport.layout === 'laptop');
   const mini = $derived(!reading && !laptop && player.doc !== null);
   const nav = $derived(!reading && phone);
-  const gap = $derived((mini ? 4.25 : 0) + (nav ? 3.75 : 0));
 
   onMount(() => {
     const stop = viewport.watch();
@@ -43,11 +42,43 @@
   $effect(() => applyLook(document.documentElement, appearance.effective));
 </script>
 
-<div class="app" style="--app-nav: {nav ? '3.75rem' : '0rem'}">
+<div class="app" class:mini class:nav>
   {@render children()}
-  {#if !reading && gap > 0}
-    <div class="bottom-gap" style="height: {gap}rem" aria-hidden="true"></div>
+  {#if mini || nav}
+    <div class="bottom-gap" class:mini class:nav aria-hidden="true"></div>
   {/if}
   {#if mini}<MiniPlayer />{/if}
   {#if nav}<BottomNav />{/if}
 </div>
+
+<style>
+  /* One height for the bars, including the home indicator; the mini player sits on top of the nav and the
+     gap under the page is the same sum, so neither covers the last row and they never overlap. */
+  .app {
+    --app-inset: env(safe-area-inset-bottom);
+    --app-mini: calc(4.25rem + var(--app-inset));
+    --app-nav: 0rem;
+  }
+
+  .app.nav {
+    --app-inset: 0rem;
+    --app-mini: 4.25rem;
+    --app-nav: calc(3.25rem + env(safe-area-inset-bottom));
+  }
+
+  .bottom-gap {
+    height: 0;
+  }
+
+  .bottom-gap.mini {
+    height: var(--app-mini);
+  }
+
+  .bottom-gap.nav {
+    height: var(--app-nav);
+  }
+
+  .bottom-gap.mini.nav {
+    height: calc(var(--app-mini) + var(--app-nav));
+  }
+</style>
