@@ -167,10 +167,10 @@ from before this day's naming; use the names in the table.
   as tapping a word) and may change chapter; a mark in the text margin is nice, never carried by colour
   alone and never a layout shift. Deleting a bookmark is confirmed (the intake lists clearing bookmarks as
   irreversible).
-- **The list is drawn now:** `mockups/Marks.dc.html` (the phone's Marks sheet) and
+- **The list is drawn now:** `mockups/Marks.dc.html` (the phone's Marks tab in the contents sheet) and
   `mockups/AnnotateLaptop.dc.html` (the laptop rail's Marks tab), stills in `mockups/previews/`, and the
   header's bookmark toggle is in `Annotate.dc.html`. Build the list, the sheet, the rail tab and the toggle to
-  those boards, with **bookmark rows only**: the boards also show highlights and notes, and those arrive in
+  those boards, with **bookmark rows only** (the phone reaches Marks from the contents sheet's second tab, the same Contents | Marks pair as the laptop rail; the header keeps its Aa and More buttons): the boards also show highlights and notes, and those arrive in
   the next two slices, so draw nothing for them here and do not build the Highlights or Notes filter chips
   yet. Build the list as one component that takes rows of a kind, so the next slice adds kinds rather than a
   second list. The Copy Markdown and Download buttons belong to U4b, so leave them out. The laptop pane's
@@ -467,7 +467,7 @@ table. If a still will not render cleanly in 20 minutes, commit the board withou
 
 A deviation from a board is fixed in the board, in the same pull request, with the still rendered again.
 Two such fixes already landed (#52): the speed row shows the player's six rates, and the laptop reader no
-longer draws a bookmark button.
+longer draws a bookmark button. (U4 adds a bookmark toggle back: see `AnnotateLaptop.dc.html`.)
 
 ---
 

@@ -33,7 +33,7 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
 | `LibraryLaptop.dc.html` | laptop, with a detail panel | `previews/library-laptop.png` |
 | `Add.dc.html` | phone, add text, link or file | `previews/add-phone.png` |
 | `Resume.dc.html` | phone, resume prompt | `previews/resume-phone.png` |
-| `Annotate.dc.html` | phone, a selection with its chip menu, an existing highlight with a note, the header's bookmark and Marks buttons | `previews/annotate-phone.png` |
+| `Annotate.dc.html` | phone, a selection with its chip menu, an existing highlight with a note, the header's bookmark toggle | `previews/annotate-phone.png` |
 | `Note.dc.html` | phone, the note sheet: the quote, the note, the color, delete, cancel, save | `previews/note-phone.png` |
 | `Marks.dc.html` | phone, the Marks list: bookmarks, highlights and notes by chapter, with export | `previews/marks-phone.png` |
 | `AnnotateLaptop.dc.html` | laptop, the rail's Marks tab, the edit menu on an existing note, the bookmark button, two new keys | `previews/annotate-laptop.png` |
@@ -66,7 +66,7 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
 - **Marks list.** One sheet on a phone, the rail's second tab on a laptop (Contents | Marks). Filters are
   All, Bookmarks, Highlights, Notes, with the selected one carrying a check as well as its fill. Each row
   seeks on tap. Export is two buttons: Copy Markdown and Download .md.
-- **The header.** A phone's header has a bookmark toggle and a Marks button; the laptop pane's header has the
+- **The header.** A phone's header has the bookmark toggle, Aa and More, as before; More opens the contents sheet, whose second tab is Marks, the same Contents | Marks pair as the laptop rail. The laptop pane's header has the
   bookmark toggle beside Focus and Aa. The bookmark toggle is the one new control the bookmark slice builds.
 - **Keys on a laptop.** `H` highlights the selection and `N` opens the note.
 - **Confirmation.** Remove (the edit menu) and Delete (the note sheet) are destructive, so each asks first, with the
