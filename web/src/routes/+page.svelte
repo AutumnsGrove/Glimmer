@@ -32,6 +32,8 @@
   let selected = $state('');
   let confirm = $state<Confirm>();
   let pending = $state<DocumentSummary | null>(null);
+  // Set while the measurement is in flight, so a second click cannot open the dialog twice.
+  let checking = $state(false);
   let confirmBody = $state('');
 
   const laptop = $derived(viewport.layout === 'laptop');
@@ -91,16 +93,22 @@
 
   /** Ask what a delete would remove, then show the measured confirmation. */
   async function askDelete(doc: DocumentSummary) {
-    if (pending) return;
+    if (checking) return;
+    checking = true;
     actionError = '';
     try {
       const res = await api.deleteDocument(doc.id);
-      if (res.removed) return;
+      if (res.removed) {
+        docs = docs.filter((d) => d.id !== doc.id);
+        return;
+      }
       pending = doc;
       confirmBody = deleteMessage(res.would_remove!);
       confirm?.showModal();
     } catch (e) {
       actionError = messageOf(e);
+    } finally {
+      checking = false;
     }
   }
 
@@ -210,6 +218,17 @@
               </a>
             </div>
           </div>
+          <button
+            class="more"
+            aria-label={`Actions for ${resume.title}`}
+            onclick={() => void askDelete(resume)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.6" fill="currentColor" />
+              <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+              <circle cx="19" cy="12" r="1.6" fill="currentColor" />
+            </svg>
+          </button>
         </section>
       {/if}
 
@@ -261,6 +280,7 @@
   body={confirmBody}
   confirmLabel="Delete"
   onconfirm={() => void doDelete()}
+  onclose={() => (pending = null)}
 />
 
 <style>
@@ -403,6 +423,7 @@
   }
 
   .continue {
+    position: relative;
     display: flex;
     gap: 1rem;
     padding: 1rem;
@@ -519,6 +540,11 @@
     padding: 0.75rem 0;
     color: var(--text);
     text-decoration: none;
+  }
+
+  .continue .more {
+    align-self: flex-start;
+    margin: -0.25rem -0.25rem 0 0;
   }
 
   .more {

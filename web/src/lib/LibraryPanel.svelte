@@ -22,14 +22,16 @@
   let chapters = $state<Chapter[]>([]);
   let narration = $state<ChapterNarration[]>([]);
   let loading = $state(false);
-  let error = $state('');
+  let loadError = $state('');
+  let actionError = $state('');
   let narrating = $state(false);
   let started = $state('');
 
   $effect(() => {
     const id = doc.id;
     loading = true;
-    error = '';
+    loadError = '';
+    actionError = '';
     started = '';
     detail = null;
     chapters = [];
@@ -42,7 +44,7 @@
         chapters = d.chapters;
         narration = n.chapters;
       } catch (e) {
-        if (doc.id === id) error = messageOf(e);
+        if (doc.id === id) loadError = messageOf(e);
       } finally {
         if (doc.id === id) loading = false;
       }
@@ -65,14 +67,14 @@
   async function narrate(body: { chapter?: number }) {
     if (narrating) return;
     narrating = true;
-    error = '';
+    actionError = '';
     started = '';
     try {
       const { job } = await api.narrate(doc.id, { voice: detail?.voice || undefined, ...body });
       started =
         job.state === 'done' ? 'Already recorded, so nothing was asked for.' : 'Narration started.';
     } catch (e) {
-      error = messageOf(e);
+      actionError = messageOf(e);
     } finally {
       narrating = false;
     }
@@ -82,8 +84,8 @@
 <aside class="panel" aria-label="Selected document">
   {#if loading}
     <p class="note" role="status">Reading this document's chapters.</p>
-  {:else if error}
-    <p class="note error" role="alert">{error}</p>
+  {:else if loadError}
+    <p class="note error" role="alert">{loadError}</p>
   {:else if detail}
     <div class="head">
       <Cover id={doc.id} title={doc.title} />
@@ -125,7 +127,11 @@
         Audio is content-addressed, so anything already recorded is reused and Re-narrate finishes
         at once.
       </p>
-      {#if started}<p class="note" role="status">{started}</p>{/if}
+      {#if actionError}
+        <p class="note error" role="alert">{actionError}</p>
+      {:else if started}
+        <p class="note" role="status">{started}</p>
+      {/if}
       <div class="row">
         <button
           class="quiet"
