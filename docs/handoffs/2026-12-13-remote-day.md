@@ -5,7 +5,7 @@ anything, so every question this file can anticipate is answered here, and every
 call you make, do, and write down.
 
 You may open several branches and several pull requests. You may merge your own pull requests under §4.
-You are expected to finish the queue in §3 in order and leave `main` green and the tree clean.
+You are expected to finish the queue in §3 in the order the table gives and leave `main` green and the tree clean.
 
 **Read in this order:** this file, then `AGENTS.md`, then `PLAN.md` (which wins over every other document),
 then `docs/handoffs/2026-12-11-night-session.md` §4 and §U3–U7, which is the full brief for today's queue.
@@ -106,12 +106,20 @@ are given; do not improvise. Tick this table as you go, in the day report:
 
 | # | Slice | Branch | Decision | State |
 |---|---|---|---|---|
-| 1 | The shelf on a laptop, and deleting | `feat/the-shelf-on-a-laptop` | next free | |
-| 2 | Bookmarks | `feat/bookmarks-in-the-margin` | next free | |
-| 3 | A player that outlives the screen | `feat/a-player-that-outlives-the-screen` | next free | |
-| 4 | Settings and the update handshake | `feat/settings-and-the-update` | next free | |
-| 5 | The audit | `feat/the-audit` | none | |
-| extra | Only if all five are merged: S5, the vault cold fetch | `feat/the-cold-fetch` | next free | |
+| 1 | Bookmarks (U4) | `feat/bookmarks-in-the-margin` | next free | |
+| 2 | Annotations, the API (U4b) | `feat/annotations-api` | next free | |
+| 3 | Annotations, in the reader (U4c) | `feat/annotations-in-the-reader` | next free | |
+| 4 | The shelf on a laptop, and deleting (U3) | `feat/the-shelf-on-a-laptop` | next free | |
+| 5 | A player that outlives the screen (U5) | `feat/a-player-that-outlives-the-screen` | next free | |
+| 6 | Settings and the update handshake (U6) | `feat/settings-and-the-update` | next free | |
+| 7 | The audit (U7) | `feat/the-audit` | none | |
+| extra | Only if all seven are merged: S5, the vault cold fetch | `feat/the-cold-fetch` | next free | |
+
+**Why the order changed.** Autumn asked on 2026-12-13 for notes and highlights to be in the day's queue and
+to come as early as possible, so bookmarks and annotations go first and share one list (`Marks.dc.html`).
+The U-numbers are names, not an order: U3 still needs nothing from U4 and U4b, and the shelf waits only
+because she asked for the other work first. If the day ends early, the shelf and the three that follow it are
+what slips, in that order, and the day report says so.
 
 The night brief labels these D36 to D39. That was true when it was written and is not any more: D36 went to
 #54. Take the next free number from `PLAN.md` each time, in order, and write the numbers you used in the
@@ -155,15 +163,104 @@ from before this day's naming; use the names in the table.
   that resolves to a sentence the document no longer has is not an error. Handler tests for every status
   code. The `bookmarks` table already exists. `docs/API.md` stops at §6 today: write these as its **§5b**,
   beside `progress` and `appearance`, in the file's existing style, in this pull request.
-- UI: a header button toggles a bookmark at the current word; a list in the laptop's rail and the phone's
-  contents sheet; tapping one seeks there (same path as tapping a word) and may change chapter; a mark in
-  the text margin is nice, never carried by colour alone and never a layout shift.
-- `note` stays empty. Do not build a notes editor; say so in the pull request.
-- **The bookmark list is not drawn**, so this slice includes a board: copy the nearest board's structure,
-  add it to `mockups/`, `canvas.json` and the README table, and render the preview (§6).
+- UI: a header button toggles a bookmark at the current word; tapping one in the list seeks there (same path
+  as tapping a word) and may change chapter; a mark in the text margin is nice, never carried by colour
+  alone and never a layout shift. Deleting a bookmark is confirmed (the intake lists clearing bookmarks as
+  irreversible).
+- **The list is drawn now:** `mockups/Marks.dc.html` (the phone's Marks sheet) and
+  `mockups/AnnotateLaptop.dc.html` (the laptop rail's Marks tab), stills in `mockups/previews/`, and the
+  header's bookmark toggle is in `Annotate.dc.html`. Build the list, the sheet, the rail tab and the toggle to
+  those boards, with **bookmark rows only**: the boards also show highlights and notes, and those arrive in
+  the next two slices, so draw nothing for them here and do not build the Highlights or Notes filter chips
+  yet. Build the list as one component that takes rows of a kind, so the next slice adds kinds rather than a
+  second list. The Copy Markdown and Download buttons belong to U4b, so leave them out. The laptop pane's
+  header gets the bookmark toggle beside Focus and Aa, as the board shows.
+- `note` stays empty on a bookmark. Notes belong to annotations (U4b and U4c); say so in the pull request.
 - Record the next free decision number.
 - Tests: the pure sort-and-label function in TypeScript; the store round trip, ordering, and
   delete-cascades-with-its-document in Go.
+
+### U4b. Annotations, the API
+
+- Branch: `feat/annotations-api`. Context: `PLAN.md`, "After S6: read, annotate, cast" (S7), and issue #58.
+  Written on 2026-12-13 at Autumn's request; her answers are in the issue: highlights, notes and a Markdown
+  export, no auto-sync into Obsidian. Read both before you start.
+- **Migration `0007_annotations.sql`** (append-only; check `ls internal/store/migrations` first and take the
+  next number if it moved): a table `annotations(id, doc_id, start_off, end_off, quote, note, color,
+  created_at, updated_at)` with an index on `(doc_id, start_off)`, offsets being UTF-8 byte offsets into the
+  document text like every other position (D25). `color` is one of `sky`, `rose`, `green`, `violet`; the
+  server refuses any other. `note` is empty or text. `DeleteDocument` removes a document's annotations the
+  way it removes its bookmarks (a cascade, tested).
+- **Never edit the text.** An annotation is a row beside the text. The document id is the hash of the text, so
+  a regenerated document is a different document and its annotations do not follow it; `quote` is stored so a
+  later slice can re-anchor. On read, return `stale: true` for a row whose `text[start:end]` no longer equals
+  its `quote`, and never drop or hide one.
+- **Endpoints** (write them as `docs/API.md` §5c, in the file's style, in this pull request):
+  `GET /api/v1/documents/{id}/annotations` (ordered by `start`), `POST` (`{start, end, color, note?}` with
+  `quote` filled in by the server from the text, so a client cannot store a quote that is not in the
+  document; `201`; `400` for an empty range, an end past the text or an offset inside a character; `404` for
+  an unknown document), `PATCH /api/v1/annotations/{id}` (`color` and `note` only; offsets never move) and
+  `DELETE /api/v1/annotations/{id}`. Bounds, stated in the doc: a quote of at most 4,000 bytes, a note of at
+  most 4,000 bytes, 5,000 annotations per document. Handler tests for every status code.
+- **Export:** `GET /api/v1/documents/{id}/annotations.md` returns `text/markdown; charset=utf-8`. The shape is
+  one document of Markdown a person can drop into an Obsidian vault:
+
+  ```markdown
+  # <title>
+
+  ## <chapter title>
+
+  > <the quote, line breaks kept, one `>` per line>
+
+  <the note, if any>
+
+  <!-- vesper: <annotation id> -->
+  ```
+
+  Chapters in book order, annotations in text order inside a chapter, bookmarks left out, a chapter with no
+  annotations left out, a stale annotation exported with `(the text has changed)` after its quote. No em
+  dashes in anything the server writes. A golden-file test covers a book with two chapters, a note with a
+  blank line in it, a quote with a Markdown character in it (escape it so it cannot become a heading or a
+  list) and a stale row.
+- Overlap: two annotations may overlap; it is not an error, and the list sorts by `start` then `id`. Say so in
+  the doc.
+- Record the next free decision number: annotations are rows over offsets, never edits (D18's rule applied to
+  marks), and the export is the only door out.
+- Tests: the store round trip and the cascade in Go, every handler status, the export golden.
+
+### U4c. Annotations, in the reader
+
+- Branch: `feat/annotations-in-the-reader`, off `main` after U4b is merged.
+- Mockups: `Annotate.dc.html`, `Note.dc.html`, `Marks.dc.html`, `AnnotateLaptop.dc.html`, with their stills.
+  Build to them and read `mockups/README.md`'s "Marks" notes for what each control does.
+- **Selection to an offset.** This is the hard part, so do it first and with a test. A narrated word span has
+  `data-w` and the timeline knows its byte offsets; text with no timeline yet is drawn as `raw` sentences
+  with no word spans. A selection has to resolve to byte offsets in both, with the one UTF-16 to UTF-8
+  conversion the player already has (`web/src/lib/timeline.ts`, which the plan says is the only one: do not add
+  a second). Choose how (a `data-o` offset on each rendered text run is the obvious way) and write the choice
+  in the decision.
+- **Drawing marks without churn.** Do not put a class on every word span: `Reader.svelte` marks the current
+  word on the DOM directly for this reason. Either wrap only the ranges that are marked, or use the CSS
+  Custom Highlight API where the browser has it. If you use that API, check iOS Safari's support and keep a
+  fallback, because the iPad is the main reading device. Say which you chose and why.
+- **The menu.** A selection shows the floating three-control menu; tapping a highlight shows the edit menu;
+  every control is at least 44 px; Highlight applies the last-used color and remembers it for the tab; `H`
+  and `N` on a laptop; `Esc` clears the selection. While a selection exists the reader must not scroll
+  itself to follow the voice (reuse the `lastUser` hold in `Reader.svelte`), and focus mode still works.
+  Remove and Delete are confirmed, with the same dialog the shelf's delete uses if it exists by then, or a
+  small confirm of the same shape if it does not (the shelf is later in this day's queue).
+- **The Marks list gains its kinds:** highlights and notes, the Highlights and Notes filter chips, and the
+  Copy Markdown and Download .md buttons, which call the export endpoint. Notes is a subset of Highlights
+  (a highlight with a note).
+- **Never carried by colour alone:** a mark is a tint plus a 2 px underline, a note adds the glyph, the
+  selected filter chip carries a check. Reduced motion: no animation beyond what the app already has.
+- Deviations from the boards go into the boards in the same pull request, with the stills rendered again (§6).
+- Record the next free decision number if you made a choice worth recording (the offset mapping, the drawing
+  method).
+- Tests: the selection-to-offset mapping, including a multi-byte character, a selection across two
+  paragraphs and one across a mark; the mark-merge and sort logic; the markdown request. Browser check at 390,
+  1024 and 1440 per §5, with the 44 px sweep run with the menu, the edit menu and the note sheet open.
+
 
 ### U5. A player that outlives the screen, the mini player, and navigation
 
@@ -229,7 +326,7 @@ from before this day's naming; use the names in the table.
 
 There is one independent item worth doing, off `main` and unrelated to the UI stack: **S5, the vault cold
 fetch**. A missing segment file is still a 503 that says the fetch is not built; R2 has the copies (D22).
-Read `PLAN.md` §S5 and the night brief's §5 before starting. Do not start it unless U3–U7 are all merged,
+Read `PLAN.md` §S5 and the night brief's §5 before starting. Do not start it unless every slice in the table is merged,
 and say in its pull request that it is outside the day's queue.
 
 ---
@@ -375,7 +472,7 @@ longer draws a bookmark button.
 
 ## 7. Timeboxing, and how to stop
 
-Estimates: U3 and U4 about 2.5 hours each, U5 about 3, U6 about 3, U7 about 1.5, plus a review round each.
+Estimates: U3 and U4 about 2.5 hours each, U4b about 2, U4c about 3.5, U5 about 3, U6 about 3, U7 about 1.5, plus a review round each.
 The session is long but finite, and this runner cannot ask what to do at the end of it.
 
 - **Finish what you start.** If a slice passes its estimate by half, finish it and stop the queue rather

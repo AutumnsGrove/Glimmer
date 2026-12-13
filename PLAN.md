@@ -512,9 +512,9 @@ no D-number is spent. Each has an issue with the feasibility notes (#58, #59, #6
 
 | # | Stage | What it is | Status |
 |---|---|---|---|
-| S7 | Annotations | Select text, get a custom chip menu (highlight, note, copy), keep the result as offset ranges in the one text string, export a book's annotations as Markdown for her Obsidian vault | idea, first to build (#58) |
+| S7 | Annotations | Select text, get a custom chip menu (highlight, note, copy), keep the result as offset ranges in the one text string, export a book's annotations as Markdown for her Obsidian vault | mockups drawn (`mockups/Annotate`, `Note`, `Marks`, `AnnotateLaptop`); queued in `docs/handoffs/2026-12-13-remote-day.md` as U4b and U4c (#58) |
 | S8 | Silent reading | A "read silently" mode in the same pane: audio and highlight off, an optional paged layout with an animated page turn that respects reduced motion | idea (#59) |
-| S9 | Cast | Several voices in one book. A cast of characters, each with a voice, and a map of which lines each one speaks. A spike measures Jev first | idea, spike before design (#60) |
+| S9 | Cast | Several voices in one book. A cast of characters, each with a voice, and a map of which lines each one speaks. A spike measures Jev first | spike done (`docs/spikes/2026-12-13-cast.md`): Jev read 97 to 100% of speakers on two chapters and flagged its misses; design next (#60) |
 
 **Why they fit what exists.** The canonical text is one string and every position is a byte offset into it,
 so a highlight is two offsets and a note, never a second coordinate space. A segment is already addressed by
@@ -557,6 +557,8 @@ of a chapter that has not been narrated, so silent reading starts from a working
   is stored as hers and never overwritten by a re-run.
 - A statistical or rule-based pass for prose is the free fallback worth measuring in the spike, but the
   expectation is that "said X" tags alone leave too many untagged lines to be enough.
+
+**The spike has run** (`docs/spikes/2026-12-13-cast.md`, 2026-12-13, under half a cent): on two public-domain chapters with hand-written gold, Jev attributed 97 to 100% of quoted spans correctly, every miss carried a confidence under 0.9, and a free rule-based baseline reached 92% on a tagged chapter and 75% on an untagged one. It also found that 68% of the sentence chunks in a dialogue-heavy chapter hold speech and narration together, so chunks must split at the quotation boundary. The rest of this paragraph is the plan the spike was written against.
 
 **The spike comes before the design.** It follows the shape of X1 and the ingest feasibility spike: a
 throwaway harness in `docs/spikes/`, a few real passages (one script, one prose novel, with her own

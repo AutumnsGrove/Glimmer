@@ -87,6 +87,34 @@
    "h": 844,
    "title": "Appearance, phone",
    "is_interactive": true
+  },
+  "Annotate.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Select text, phone"
+  },
+  "Note.dc.html": {
+   "x": 3290,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Note sheet, phone"
+  },
+  "Marks.dc.html": {
+   "x": 3760,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Marks list, phone"
+  },
+  "AnnotateLaptop.dc.html": {
+   "x": 3040,
+   "y": 2440,
+   "w": 1440,
+   "h": 900,
+   "title": "Marks on a laptop"
   }
  },
  "order": [
@@ -100,7 +128,11 @@
   "Highlight.dc.html",
   "Laptop.dc.html",
   "LibraryLaptop.dc.html",
-  "Appearance.dc.html"
+  "Appearance.dc.html",
+  "Annotate.dc.html",
+  "Note.dc.html",
+  "Marks.dc.html",
+  "AnnotateLaptop.dc.html"
  ],
  "notes": {
   "t1": {
