@@ -63,7 +63,7 @@
   .app.nav {
     --app-inset: 0rem;
     --app-mini: 4.25rem;
-    --app-nav: calc(3.25rem + env(safe-area-inset-bottom));
+    --app-nav: calc(3.5rem + env(safe-area-inset-bottom));
   }
 
   .bottom-gap {

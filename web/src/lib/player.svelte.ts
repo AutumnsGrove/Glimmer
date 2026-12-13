@@ -612,9 +612,12 @@ export class Player {
         }
       } catch (e) {
         // A poll that failed leaves no job to follow, so a voice that was waiting to take over never will. Clear
-        // it, or the chip keeps promising it and `setVoice` refuses to try the same one again.
-        this.switchingTo = null;
-        if (!this.destroyed) this.error = messageOf(e);
+        // it, or the chip keeps promising it and `setVoice` refuses to try the same one again. A request from a
+        // superseded document says nothing about this one, so it is dropped first.
+        if (epoch === this.epoch) {
+          this.switchingTo = null;
+          if (!this.destroyed) this.error = messageOf(e);
+        }
       }
     };
     this.poll = setTimeout(step, 0);
