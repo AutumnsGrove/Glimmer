@@ -20,9 +20,8 @@
   import { focus } from '#lib/focus.svelte.ts';
   import { viewport } from '#lib/viewport.svelte.ts';
   import VoiceSheet from '#lib/VoiceSheet.svelte';
-  import { Player, RATES } from '#lib/player.svelte.ts';
+  import { player, RATES } from '#lib/player.svelte.ts';
 
-  const player = new Player();
   let sheet = $state<HTMLDialogElement>();
   let voiceSheet = $state<VoiceSheet>();
   let contents = $state<ContentsSheet>();
@@ -69,7 +68,8 @@
     void appearance.openDoc(page.params.id!);
     return () => {
       stopWatching();
-      player.destroy();
+      // The player outlives this route: it keeps playing, and the mini player takes over (D41). Only the
+      // document's own look and marks are put away.
       appearance.closeDoc();
       bookmarks.closeDoc();
       annotations.closeDoc();
