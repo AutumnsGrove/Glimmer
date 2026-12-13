@@ -212,8 +212,8 @@ means updates are managed on the box, and the Settings screen says so.
 |---|---|
 | `GET /api/v1/system` | `{"version": "r12.4f2a1c9", "updates_configured": true}` |
 | `GET /api/v1/system/update` | `{"configured": true, "watcher": "alive", "heartbeat": "2026-12-13T11:58:00Z", "available": {…} or null, "result": {…} or null, "pending": false}`. `watcher` is `silent` when the heartbeat is older than 30 minutes (the tick is every ten), absent or unreadable; `pending` is a signal file waiting for the watcher. |
-| `POST /api/v1/system/update/check` | Writes `update-signal/check`, `202`. `409` while a request waits, `503` when there is no folder or it is missing. It changes nothing about the running box. |
-| `POST /api/v1/system/update/apply` | Writes `update-signal/requested` containing the single word `latest`, `202`. The same `409` and `503`. |
+| `POST /api/v1/system/update/check` | Takes `{}` (a JSON object, so a form or a cross-site simple request is refused), writes `update-signal/check`, `202`. `409` while a request waits, `503` when there is no folder or it is missing. It changes nothing about the running box. |
+| `POST /api/v1/system/update/apply` | Takes `{}`, writes `update-signal/requested` containing the single word `latest`, `202`. The same `409` and `503`. |
 
 `available.json` is the watcher's answer to a check:
 `{"current": "1c3d4e2f9a0b", "latest": "9f8e7d6c5b4a", "latest_digest": "sha256:…", "checked_at": "…",
