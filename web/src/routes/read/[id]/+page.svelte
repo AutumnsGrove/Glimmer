@@ -129,8 +129,10 @@
             {#if chapter}<p>{chapterTitle(chapter)}</p>{/if}
           {/if}
         </div>
-        {#if !focus.active && player.doc && player.doc.chapters.length > 1}
-          <button class="contents" aria-label="Chapters" onclick={() => contents?.open()}>
+        <!-- One chapter needs no contents list, but its marks still need a way in: the sheet is the phone's
+             only Marks entry point. -->
+        {#if !focus.active && player.doc && (player.doc.chapters.length > 1 || marks.list.length > 0)}
+          <button class="contents" aria-label="Contents and marks" onclick={() => contents?.open()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
           </button>
         {/if}
