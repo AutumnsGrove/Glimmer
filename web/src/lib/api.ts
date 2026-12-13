@@ -42,6 +42,36 @@ export interface DeleteResult {
   error?: string;
 }
 
+export interface SystemInfo {
+  version: string;
+  updates_configured: boolean;
+}
+
+/** The watcher's answer to a check (docs/API.md §7). */
+export interface UpdateAvailable {
+  current: string;
+  latest: string;
+  latest_digest: string;
+  checked_at: string;
+  update_available: boolean;
+}
+
+export interface UpdateResult {
+  status: 'ok' | 'failed' | 'skipped';
+  detail: string;
+  target: string;
+  finished_at: string;
+}
+
+export interface UpdateState {
+  configured: boolean;
+  watcher: 'alive' | 'silent';
+  heartbeat: string;
+  available: UpdateAvailable | null;
+  result: UpdateResult | null;
+  pending: boolean;
+}
+
 export interface Bookmark {
   id: string;
   chunk: number;
@@ -300,4 +330,8 @@ export const api = {
   deleteAnnotation: (annotationId: string) => call<void>('DELETE', `/annotations/${annotationId}`),
   annotationsMarkdown: (id: string) => text(`/documents/${id}/annotations.md`),
   deleteDocument,
+  getSystem: () => call<SystemInfo>('GET', '/system'),
+  getUpdate: () => call<UpdateState>('GET', '/system/update'),
+  checkUpdate: () => call<{ requested: string }>('POST', '/system/update/check'),
+  applyUpdate: () => call<{ requested: string }>('POST', '/system/update/apply'),
 };
