@@ -13,7 +13,11 @@ class Marks {
   /** True once the first read has answered, so the toggle does not add a second bookmark on a sentence
    *  whose existing one has not arrived yet. A failed read counts: the list says why and the button works. */
   ready = $state(false);
-  error = $state('');
+  // A read's failure and a write's failure are kept apart: a reload that succeeds is the newest word on what
+  // the service holds, but it says nothing about a bookmark that failed to save while it was in flight.
+  readError = $state('');
+  writeError = $state('');
+  readonly error = $derived(this.readError || this.writeError);
   // Read timings, per chapter. Missing means "not read yet", not "no timing": a mark in a chapter whose
   // timeline cannot be read keeps its sentence and loses only its clock.
   timings = $state.raw<Map<number, readonly Word[]>>(new SvelteMap());
@@ -22,7 +26,8 @@ class Marks {
     this.docId = id;
     this.list = [];
     this.ready = false;
-    this.error = '';
+    this.readError = '';
+    this.writeError = '';
     this.timings = new SvelteMap();
     await this.reload();
   }
@@ -34,10 +39,11 @@ class Marks {
       const { bookmarks } = await api.getBookmarks(id);
       if (this.docId !== id) return;
       this.list = bookmarks;
-      // A read that succeeded is the newest word on the marks: an older failure is no longer worth showing.
-      this.error = '';
+      // A read that succeeded is the newest word on the list: an older read failure is no longer worth
+      // showing. A write failure is a different question and is left for the next write to clear.
+      this.readError = '';
     } catch (e) {
-      if (this.docId === id) this.error = messageOf(e);
+      if (this.docId === id) this.readError = messageOf(e);
     } finally {
       if (this.docId === id) this.ready = true;
     }
@@ -76,13 +82,13 @@ class Marks {
   async add(chunk: number, word: number): Promise<Bookmark | undefined> {
     const id = this.docId;
     if (!id) return undefined;
-    this.error = '';
+    this.writeError = '';
     try {
       const made = await api.addBookmark(id, chunk, word);
       if (this.docId === id) this.list = [...this.list, made];
       return made;
     } catch (e) {
-      if (this.docId === id) this.error = messageOf(e);
+      if (this.docId === id) this.writeError = messageOf(e);
       return undefined;
     }
   }
@@ -90,12 +96,12 @@ class Marks {
   async remove(id: string) {
     const doc = this.docId;
     if (!doc) return;
-    this.error = '';
+    this.writeError = '';
     try {
       await api.deleteBookmark(id);
       if (this.docId === doc) this.list = this.list.filter((b) => b.id !== id);
     } catch (e) {
-      if (this.docId === doc) this.error = messageOf(e);
+      if (this.docId === doc) this.writeError = messageOf(e);
     }
   }
 
@@ -103,7 +109,8 @@ class Marks {
     this.docId = null;
     this.list = [];
     this.ready = false;
-    this.error = '';
+    this.readError = '';
+    this.writeError = '';
     this.timings = new SvelteMap();
   }
 }
