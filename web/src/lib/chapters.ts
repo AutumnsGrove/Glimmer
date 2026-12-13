@@ -44,3 +44,14 @@ export function chapterCost(n: ChapterNarration | undefined): string {
   const money = n ? formatMoney(n.spent_micro_usd) : '';
   return money ? `Paid ${money}` : '';
 }
+
+/** The chapter a byte offset belongs to: the one holding it, else the last that begins at or before it. The
+ *  paragraph break between two chapters is inside neither span, so it belongs to the chapter it follows. */
+export function chapterAt(chapters: readonly Chapter[], offset: number): number {
+  let found = -1;
+  for (const c of chapters) {
+    if (offset >= c.start && offset < c.end) return c.idx;
+    if (c.start <= offset) found = c.idx;
+  }
+  return found;
+}

@@ -45,6 +45,25 @@ export function byteToIndex(text: string): Uint32Array {
   return table;
 }
 
+/**
+ * The other half of `byteToIndex`: maps every UTF-16 index in `text` to the UTF-8 byte offset of the
+ * character it is in. Built from `byteToIndex`, so the one conversion stays in this file.
+ */
+export function indexToByte(text: string): Uint32Array {
+  const toIndex = byteToIndex(text);
+  const out = new Uint32Array(text.length + 1);
+  let previous = -1;
+  for (let b = 0; b < toIndex.length; b++) {
+    const i = toIndex[b]!;
+    if (i !== previous) {
+      out[i] = b;
+      previous = i;
+    }
+  }
+  out[text.length] = toIndex.length - 1;
+  return out;
+}
+
 function utf8Length(cp: number): number {
   if (cp < 0x80) return 1;
   if (cp < 0x800) return 2;

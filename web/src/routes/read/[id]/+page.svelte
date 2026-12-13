@@ -10,8 +10,12 @@
   import ContentsSheet from '#lib/ContentsSheet.svelte';
   import ReaderPanel from '#lib/ReaderPanel.svelte';
   import { chapterTitle } from '#lib/chapters.ts';
-  import { marks } from '#lib/marks.svelte.ts';
+  import { bookmarks } from '#lib/bookmarks.svelte.ts';
   import { placeOf } from '#lib/bookmarks.ts';
+  import { annotations } from '#lib/annotations.svelte.ts';
+  import type { MarkColor } from '#lib/api.ts';
+  import MarkMenu from '#lib/MarkMenu.svelte';
+  import NoteSheet from '#lib/NoteSheet.svelte';
   import Confirm from '#lib/Confirm.svelte';
   import { focus } from '#lib/focus.svelte.ts';
   import { viewport } from '#lib/viewport.svelte.ts';
@@ -23,7 +27,35 @@
   let voiceSheet = $state<VoiceSheet>();
   let contents = $state<ContentsSheet>();
   let confirm = $state<Confirm>();
-  let removing = $state<string | null>(null);
+  let reader = $state<Reader>();
+  let noteSheet = $state<NoteSheet>();
+  let confirmTitle = $state('');
+  let confirmBody = $state('');
+  let confirmLabel = $state('Remove');
+  let confirmAction: (() => void) | null = null;
+
+  interface MenuState {
+    mode: 'new' | 'edit';
+    x: number;
+    y: number;
+    below: boolean;
+    start: number;
+    end: number;
+    id?: string;
+    text: string;
+    color: MarkColor;
+    note: string;
+  }
+  interface NoteTarget {
+    start: number;
+    end: number;
+    quote: string;
+    color: MarkColor;
+    note: string;
+    id?: string;
+  }
+  let menu = $state<MenuState | null>(null);
+  let note = $state<NoteTarget | null>(null);
 
   onMount(() => {
     focus.load();
@@ -32,13 +64,15 @@
       // "Add and listen" lands here asking for narration; a document that is already narrated just plays.
       if (page.state.listen && !player.ready) void player.narrate();
     });
-    void marks.openDoc(page.params.id!);
+    void bookmarks.openDoc(page.params.id!);
+    void annotations.openDoc(page.params.id!);
     void appearance.openDoc(page.params.id!);
     return () => {
       stopWatching();
       player.destroy();
       appearance.closeDoc();
-      marks.closeDoc();
+      bookmarks.closeDoc();
+      annotations.closeDoc();
     };
   });
 
@@ -56,22 +90,159 @@
   // Where the current word is, and the bookmark already on its sentence: the header's toggle works in the
   // same sentence-and-word space a reading position uses (D37).
   const place = $derived(placeOf(player.words[player.current]));
-  const bookmarked = $derived(place ? marks.on(place.chunk) : undefined);
+  const bookmarked = $derived(place ? bookmarks.on(place.chunk) : undefined);
+  // A write that fails after the menu has closed would otherwise have nowhere to say so.
+  const writeError = $derived(annotations.writeError || bookmarks.writeError);
+
+  function openConfirm(title: string, body: string, label: string, action: () => void) {
+    confirmTitle = title;
+    confirmBody = body;
+    confirmLabel = label;
+    confirmAction = action;
+    confirm?.showModal();
+  }
 
   function toggleBookmark() {
     const at = place;
     if (!at) return;
     if (bookmarked) {
-      removing = bookmarked.id;
-      confirm?.showModal();
+      // The id is captured here, not read when the confirm is accepted: the player keeps playing while the
+      // dialog is open, and `bookmarked` follows it.
+      const id = bookmarked.id;
+      openConfirm(
+        'Remove bookmark',
+        'This removes the bookmark. Your reading position stays where it is.',
+        'Remove',
+        () => void bookmarks.remove(id),
+      );
       return;
     }
-    void marks.add(at.chunk, at.word);
+    void bookmarks.add(at.chunk, at.word);
   }
 
-  function removeBookmark() {
-    if (removing) void marks.remove(removing);
-    removing = null;
+  // ---- marks ---------------------------------------------------------------------------------------------
+
+  /** Where to put a floating menu: above the selection, or below it when it is near the top of the window. */
+  function anchor(rect: DOMRect, wide: boolean): { x: number; y: number; below: boolean } {
+    const half = Math.min(wide ? 220 : 150, window.innerWidth / 2 - 8);
+    const x = Math.max(
+      half + 8,
+      Math.min(window.innerWidth - half - 8, rect.left + rect.width / 2),
+    );
+    // Near the top there is no room above, so the menu goes below the selection instead of off-screen.
+    const below = rect.top < 160;
+    return { x, y: below ? rect.bottom : rect.top, below };
+  }
+
+  function onselect(range: { start: number; end: number }, text: string, rect: DOMRect) {
+    if (document.querySelector('dialog[open]')) return;
+    menu = {
+      mode: 'new',
+      ...anchor(rect, false),
+      start: range.start,
+      end: range.end,
+      text,
+      color: annotations.lastColor,
+      note: '',
+    };
+  }
+
+  function onmark(id: string, rect: DOMRect) {
+    const a = annotations.list.find((x) => x.id === id);
+    if (!a) return;
+    menu = {
+      mode: 'edit',
+      ...anchor(rect, true),
+      start: a.start,
+      end: a.end,
+      id: a.id,
+      text: a.quote,
+      color: a.color,
+      note: a.note,
+    };
+  }
+
+  function closeMenu(clear = true) {
+    menu = null;
+    if (clear) {
+      window.getSelection()?.removeAllRanges();
+      reader?.resetSelection();
+    }
+  }
+
+  async function highlight() {
+    const m = menu;
+    if (!m || m.mode !== 'new') return;
+    closeMenu();
+    await annotations.add(m.start, m.end, annotations.lastColor);
+  }
+
+  function openNote() {
+    const m = menu;
+    if (!m) return;
+    closeMenu(false);
+    note = { start: m.start, end: m.end, quote: m.text, color: m.color, note: m.note, id: m.id };
+    noteSheet?.open(m.text, m.color, m.note, !!m.id);
+  }
+
+  async function copyMark() {
+    const text = menu?.text;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // A clipboard the browser refuses is not worth an error over.
+    }
+    closeMenu();
+  }
+
+  async function setColor(c: MarkColor) {
+    const m = menu;
+    if (!m?.id) return;
+    closeMenu();
+    await annotations.patch(m.id, { color: c });
+  }
+
+  function removeMark() {
+    const id = menu?.id;
+    closeMenu();
+    if (!id) return;
+    openConfirm(
+      'Remove highlight',
+      'This removes the highlight and its note. The text stays where it is.',
+      'Remove',
+      () => void annotations.remove(id),
+    );
+  }
+
+  async function saveNote(text: string, color: MarkColor) {
+    const n = note;
+    note = null;
+    if (!n) return;
+    if (n.id) await annotations.patch(n.id, { note: text, color });
+    else await annotations.add(n.start, n.end, color, text);
+  }
+
+  function deleteNote() {
+    const n = note;
+    if (!n?.id) return;
+    openConfirm(
+      'Delete note',
+      'This removes the highlight and its note. The text stays where it is.',
+      'Delete',
+      () => {
+        void annotations.remove(n.id!);
+        noteSheet?.close();
+        note = null;
+      },
+    );
+  }
+
+  // A click outside the menu closes it, so it never floats over the page with no selection behind it.
+  function away(e: PointerEvent) {
+    if (!menu) return;
+    if ((e.target as HTMLElement).closest('.menu')) return;
+    closeMenu();
   }
 
   function keys(e: KeyboardEvent) {
@@ -93,8 +264,24 @@
       focus.toggle();
     } else if (e.key === 'v' || e.key === 'V') {
       voiceSheet?.open();
-    } else if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
-      focus.leave();
+    } else if (e.key === 'h' || e.key === 'H') {
+      const r = reader?.selectionRange();
+      if (r) {
+        closeMenu();
+        void annotations.add(r.start, r.end, annotations.lastColor);
+      }
+    } else if (e.key === 'n' || e.key === 'N') {
+      const r = reader?.selectionRange();
+      if (r) {
+        const color = annotations.lastColor;
+        reader?.resetSelection();
+        closeMenu(false);
+        note = { start: r.start, end: r.end, quote: r.text, color, note: '' };
+        noteSheet?.open(r.text, color, '', false);
+      }
+    } else if (e.key === 'Escape') {
+      if (menu) closeMenu();
+      else if (!document.querySelector('dialog[open]')) focus.leave();
     }
   }
 </script>
@@ -103,9 +290,23 @@
   <title>{player.doc?.title ?? 'Reading'} · Vesper</title>
 </svelte:head>
 
-<svelte:window onkeydown={keys} />
+<svelte:window onkeydown={keys} onpointerdown={away} />
 
 <div class="shell" class:focus={focus.active} style="--measure: {viewport.measure}px">
+  {#if writeError}
+    <div class="write-error" role="alert">
+      <span>{writeError}</span>
+      <button
+        aria-label="Dismiss"
+        onclick={() => {
+          annotations.writeError = '';
+          bookmarks.writeError = '';
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+  {/if}
   {#if laptop && player.doc && !focus.active}
     <ContentsRail {player} />
   {/if}
@@ -130,8 +331,8 @@
           {/if}
         </div>
         <!-- One chapter needs no contents list, but its marks still need a way in: the sheet is the phone's
-             only Marks entry point. -->
-        {#if !focus.active && player.doc && (player.doc.chapters.length > 1 || marks.list.length > 0 || marks.error)}
+             only Marks entry point, for bookmarks and highlights alike. -->
+        {#if !focus.active && player.doc && (player.doc.chapters.length > 1 || bookmarks.list.length > 0 || annotations.list.length > 0 || bookmarks.error || annotations.error)}
           <button class="contents" aria-label="Contents and marks" onclick={() => contents?.open()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
           </button>
@@ -155,7 +356,7 @@
           class="mark"
           aria-label="Bookmark this place"
           aria-pressed={!!bookmarked}
-          disabled={!place || !marks.ready}
+          disabled={!place || !bookmarks.ready}
           onclick={toggleBookmark}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z" /></svg>
@@ -171,7 +372,7 @@
         <p class="note" role="alert">{player.error}</p>
         <p class="note"><a href={resolve('/')}>Back to the library</a></p>
       {:else}
-        <Reader {player} />
+        <Reader bind:this={reader} {player} {onselect} {onmark} />
       {/if}
     </main>
   </div>
@@ -194,11 +395,30 @@
     <AppearanceSheet bind:dialog={sheet} />
     <VoiceSheet bind:this={voiceSheet} {player} />
     <ContentsSheet bind:this={contents} {player} />
+    {#if menu}
+      <MarkMenu
+        mode={menu.mode}
+        x={menu.x}
+        y={menu.y}
+        below={menu.below}
+        color={menu.color}
+        onhighlight={highlight}
+        onnote={openNote}
+        oncopy={() => void copyMark()}
+        oncolor={(c) => void setColor(c)}
+        onremove={removeMark}
+      />
+    {/if}
+    <NoteSheet bind:this={noteSheet} onsave={(t, c) => void saveNote(t, c)} ondelete={deleteNote} />
     <Confirm
       bind:this={confirm}
-      title="Remove bookmark"
-      body="This removes the bookmark. Your reading position stays where it is."
-      onconfirm={removeBookmark}
+      title={confirmTitle}
+      body={confirmBody}
+      {confirmLabel}
+      onconfirm={() => {
+        confirmAction?.();
+        confirmAction = null;
+      }}
     />
   {/if}
 </div>
@@ -419,5 +639,47 @@
     bottom: 0;
     height: 15rem;
     background: linear-gradient(to top, var(--bg) 0 68%, transparent 100%);
+  }
+
+  /* A failed write says so over the pane, because the menu and the selection are gone by then. */
+  .write-error {
+    position: fixed;
+    left: 50%;
+    bottom: 12rem;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: min(90vw, 32rem);
+    padding: 0.25rem 0.25rem 0.25rem 0.875rem;
+    transform: translateX(-50%);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--panel);
+    color: var(--danger);
+    font-size: 0.875rem;
+    line-height: 1.4;
+    box-shadow: 0 10px 28px oklch(0.1 0.03 295 / 0.4);
+  }
+
+  .write-error button {
+    width: var(--target);
+    height: var(--target);
+    display: grid;
+    place-items: center;
+    flex: none;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-2);
+  }
+
+  .write-error svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
   }
 </style>

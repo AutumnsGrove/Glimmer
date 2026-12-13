@@ -1,29 +1,41 @@
-// What the marks list decides, kept out of the components so Node tests it. Today a mark is a bookmark; a
-// highlight or a highlight with a note arrives as another kind, not as a second list.
+// What the marks list decides, kept out of the components so Node tests it. A mark is a bookmark, a highlight,
+// or a highlight with a note; the list is one list with a kind on each row, not three lists.
 //
-// A bookmark is a sentence and a word within it, the same coordinate space a reading position uses (D37),
-// so nothing here converts between spaces.
+// A bookmark is a sentence and a word within it, the same coordinate space a reading position uses (D37). A
+// highlight is a byte range (D38). Both are converted to a byte position for ordering, so the two kinds
+// interleave where they are in the text.
 
-import type { Bookmark, Chapter } from './api.ts';
-import { chapterTitle } from './chapters.ts';
-import { firstWordOfChunk, wordAtPosition, START_MS, type Word } from './timeline.ts';
+import type { Annotation, Bookmark, Chapter, MarkColor } from './api.ts';
+import { MARK_NAME } from './markstyle.ts';
+import { chapterAt, chapterTitle } from './chapters.ts';
+import {
+  firstWordOfChunk,
+  wordAtOffset,
+  wordAtPosition,
+  START,
+  START_MS,
+  type Word,
+} from './timeline.ts';
 
-export type MarkKind = 'bookmark';
+export type MarkKind = 'bookmark' | 'highlight' | 'note';
 
 export interface Mark {
   id: string;
   kind: MarkKind;
   chapter: number;
-  chunk: number;
-  word: number;
-  /** The sentence, as the service sent it. */
+  /** Byte position, for ordering and seeking. A bookmark uses its sentence's first word when the chapter's
+   *  timings are loaded, else the sentence number as a proxy. */
+  start: number;
+  end?: number;
+  chunk?: number;
+  word?: number;
+  /** The sentence or the quote, as the service sent it. */
   excerpt: string;
-  /** "Bookmark" today; "Rose · note" once highlights carry a color and a note. */
   label: string;
-  /** A note on the mark, empty for a bookmark. */
   note: string;
   /** Where it is in its chapter's audio, or '' when that chapter's timings are not loaded. */
   clock: string;
+  color?: MarkColor;
 }
 
 export interface MarkGroup {
@@ -72,47 +84,81 @@ export function placeOf(word: Word | undefined): Place | null {
 }
 
 /**
- * Rows grouped by chapter, in chapter and then document order, each labelled. `timings` is the timeline of
- * every chapter that has one loaded; a mark whose chapter is not there keeps its sentence and loses only its
- * clock, rather than the list inventing a time.
+ * Rows grouped by chapter, in chapter and then text order, each labelled. `timings` is the timeline of every
+ * chapter that has one loaded; a mark whose chapter is not there keeps its words and loses only its clock,
+ * rather than the list inventing a time.
  */
 export function markGroups(
   bookmarks: readonly Bookmark[],
+  annotations: readonly Annotation[],
   chapters: readonly Chapter[],
   timings: ReadonlyMap<number, readonly Word[]>,
 ): MarkGroup[] {
-  const sorted = [...bookmarks].sort(
-    (a, b) =>
-      a.chapter - b.chapter ||
-      a.chunk - b.chunk ||
-      a.word - b.word ||
-      a.created_at.localeCompare(b.created_at) ||
-      a.id.localeCompare(b.id),
-  );
+  const rows: Mark[] = [];
 
-  const byChapter = new Map<number, Mark[]>();
-  for (const b of sorted) {
+  for (const b of bookmarks) {
     const words = timings.get(b.chapter);
     let clock = '';
+    let start = b.chunk;
     if (words && words.length > 0) {
       const at = wordAtPosition(words, b.chunk, b.word);
       const i = at >= 0 ? at : firstWordOfChunk(words, b.chunk);
-      if (i >= 0) clock = formatClock(words[i]![START_MS]);
+      if (i >= 0) {
+        clock = formatClock(words[i]![START_MS]);
+        start = words[i]![START];
+      }
     }
-    const mark: Mark = {
+    rows.push({
       id: b.id,
       kind: 'bookmark',
       chapter: b.chapter,
+      start,
       chunk: b.chunk,
       word: b.word,
       excerpt: b.text,
       label: 'Bookmark',
       note: b.note,
       clock,
-    };
-    const rows = byChapter.get(b.chapter);
-    if (rows) rows.push(mark);
-    else byChapter.set(b.chapter, [mark]);
+    });
+  }
+
+  for (const a of annotations) {
+    const at = chapterAt(chapters, a.start);
+    const chapter = at >= 0 ? at : (chapters[0]?.idx ?? -1);
+    const words = timings.get(chapter);
+    let clock = '';
+    if (words && words.length > 0) {
+      const i = wordAtOffset(words, a.start);
+      if (i >= 0) clock = formatClock(words[i]![START_MS]);
+    }
+    rows.push({
+      id: a.id,
+      kind: a.note ? 'note' : 'highlight',
+      chapter,
+      start: a.start,
+      end: a.end,
+      excerpt: a.quote,
+      label: `${MARK_NAME[a.color]}${a.note ? ' · note' : ''}`,
+      note: a.note,
+      clock,
+      color: a.color,
+    });
+  }
+
+  rows.sort(
+    (x, y) =>
+      x.chapter - y.chapter ||
+      x.start - y.start ||
+      (x.chunk ?? 0) - (y.chunk ?? 0) ||
+      (x.word ?? 0) - (y.word ?? 0) ||
+      x.id.localeCompare(y.id),
+  );
+
+  const byChapter = new Map<number, Mark[]>();
+  for (const mark of rows) {
+    const list = byChapter.get(mark.chapter);
+    if (list) list.push(mark);
+    else byChapter.set(mark.chapter, [mark]);
   }
 
   return chapters

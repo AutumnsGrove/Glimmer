@@ -8,7 +8,7 @@ import { api, messageOf, type Bookmark } from './api.ts';
 import { writeSettled, type FailedWrite } from './bookmarks.ts';
 import type { Word } from './timeline.ts';
 
-class Marks {
+class Bookmarks {
   docId = $state<string | null>(null);
   list = $state.raw<Bookmark[]>([]);
   /** True once the first read has answered, so the toggle does not add a second bookmark on a sentence
@@ -63,10 +63,11 @@ class Marks {
    * Reads the timeline of every chapter that has a mark and is not `skip` (the chapter the player already
    * holds). Called when the list is shown. A failure leaves that chapter's clocks out; the rows still work.
    */
-  async readClocks(skip: number) {
+  async readClocks(skip: number, also: Iterable<number> = []) {
     const id = this.docId;
     if (!id) return;
     const want = new SvelteSet(this.list.map((b) => b.chapter));
+    for (const chapter of also) want.add(chapter);
     want.delete(skip);
     for (const chapter of want) {
       if (this.timings.has(chapter)) continue;
@@ -134,4 +135,4 @@ class Marks {
   }
 }
 
-export const marks = new Marks();
+export const bookmarks = new Bookmarks();

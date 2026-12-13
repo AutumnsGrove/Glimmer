@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Bookmark, Chapter } from './api.ts';
+import type { Annotation, Bookmark, Chapter } from './api.ts';
 import {
   chapterHeading,
   formatClock,
@@ -95,7 +95,7 @@ describe('markGroups', () => {
   ];
 
   it('groups by chapter and sorts by sentence then word, whatever order it was given', () => {
-    const groups = markGroups(list, chapters, new Map());
+    const groups = markGroups(list, [], chapters, new Map());
     assert.deepEqual(
       groups.map((g) => ({ chapter: g.chapter, title: g.title })),
       [
@@ -117,7 +117,7 @@ describe('markGroups', () => {
     const timings = new Map<number, readonly Word[]>([
       [0, [w(0, 0, 0), w(2, 0, 21_000), w(2, 1, 22_000)]],
     ]);
-    const groups = markGroups(list, chapters, timings);
+    const groups = markGroups(list, [], chapters, timings);
     const [start, first] = groups[0]!.marks;
     assert.equal(start!.label, 'Bookmark');
     assert.equal(start!.clock, '0:00');
@@ -129,7 +129,7 @@ describe('markGroups', () => {
   });
 
   it('leaves out a chapter the document does not have', () => {
-    const groups = markGroups([b({ chapter: 9 })], chapters, new Map());
+    const groups = markGroups([b({ chapter: 9 })], [], chapters, new Map());
     assert.deepEqual(groups, []);
   });
 });
@@ -145,5 +145,50 @@ describe('writeSettled', () => {
   it('reads a failed remove as landed when the fresh list no longer has that id', () => {
     assert.equal(writeSettled({ kind: 'remove', id: 'gone' }, list), true);
     assert.equal(writeSettled({ kind: 'remove', id: 'a' }, list), false);
+  });
+});
+
+describe('markGroups with highlights', () => {
+  const a = (over: Partial<Annotation>): Annotation => ({
+    id: 'a',
+    start: 0,
+    end: 5,
+    quote: 'Call me',
+    note: '',
+    color: 'sky',
+    stale: false,
+    created_at: '2026-12-13T09:00:00.000Z',
+    updated_at: '2026-12-13T09:00:00.000Z',
+    ...over,
+  });
+  // A word with a real byte start, so a highlight and a bookmark can be ordered against each other.
+  const wb = (chunk: number, index: number, start: number, ms: number): Word =>
+    [start, start + 1, ms, ms + 100, chunk, index] as const;
+
+  it('labels a highlight by its color, adds note when it has one, and interleaves by position', () => {
+    const chapters = [chapter(0, 'Loomings')];
+    const timings = new Map<number, readonly Word[]>([[0, [wb(0, 0, 0, 0), wb(3, 0, 20, 5000)]]]);
+    const groups = markGroups(
+      [b({ id: 'bm', chunk: 3, word: 0, chapter: 0 })],
+      [a({ id: 'an', start: 0, end: 5, color: 'rose', note: 'a thought' })],
+      chapters,
+      timings,
+    );
+    assert.deepEqual(
+      groups[0]!.marks.map((m) => m.id),
+      ['an', 'bm'],
+    );
+    const highlight = groups[0]!.marks[0]!;
+    assert.equal(highlight.label, 'Rose · note');
+    assert.equal(highlight.kind, 'note');
+    assert.equal(highlight.clock, '0:00');
+    assert.equal(groups[0]!.marks[1]!.label, 'Bookmark');
+    assert.equal(groups[0]!.marks[1]!.clock, '0:05');
+  });
+
+  it('is a highlight, not a note, when there is no note', () => {
+    const groups = markGroups([], [a({ color: 'green' })], [chapter(0, 'One')], new Map());
+    assert.equal(groups[0]!.marks[0]!.kind, 'highlight');
+    assert.equal(groups[0]!.marks[0]!.label, 'Green');
   });
 });

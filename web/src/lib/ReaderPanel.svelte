@@ -24,6 +24,8 @@
     { k: '[ ]', what: 'Slower or faster' },
     { k: 'F', what: 'Focus mode' },
     { k: 'V', what: 'Choose a voice' },
+    { k: 'H', what: 'Highlight the selection' },
+    { k: 'N', what: 'Note the selection' },
   ];
 </script>
 
