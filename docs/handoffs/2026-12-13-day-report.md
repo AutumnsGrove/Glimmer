@@ -49,7 +49,7 @@ the first of the next three things below.
   machine name, and the Appearance sheet. The app still never updates itself.
 - **The audit (no decision).** `axe-core` (scratch install, not a dependency) over the library, reader, Add,
   Appearance, Voice, Contents, Marks and Settings at 390, 1024 and 1440: zero serious or critical violations.
-  No control under 44 by 44 in any state; focus rings visible; 320 px and 320 px at 200% text with no overflow;
+  No control under 44 by 44 in any state; focus rings visible; 320 px and 200% text with no overflow;
   reduced motion checked. Fixes: `role="img"` on the note glyph, a wrapping transport row with a physical 44 px
   target, a wrapping reader header, and a `minmax(0, 1fr)` library grid.
 
