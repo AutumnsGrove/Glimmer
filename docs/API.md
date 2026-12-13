@@ -200,3 +200,23 @@ Each entry also carries its own catalogue row, because they are not all the same
 `chapter` is the paid fallback, which is asked only when the boxes cannot answer.
 
 `GET /api/v1/segments/{id}` is the recording's spec, size, duration and play count.
+
+## 7. The system and updates
+
+The app's half of the update handshake (D20, D42). The app never calls GHCR, never touches Docker and never
+changes what the box runs: it writes one of two signal files and reads the three the host watcher leaves.
+Every file is written to a temporary name and renamed into place. `VESPER_SIGNAL_DIR` names the folder; empty
+means updates are managed on the box, and the Settings screen says so.
+
+| | |
+|---|---|
+| `GET /api/v1/system` | `{"version": "r12.4f2a1c9", "updates_configured": true}` |
+| `GET /api/v1/system/update` | `{"configured": true, "watcher": "alive", "heartbeat": "2026-12-13T11:58:00Z", "available": {…} or null, "result": {…} or null, "pending": false}`. `watcher` is `silent` when the heartbeat is older than 30 minutes (the tick is every ten), absent or unreadable; `pending` is a signal file waiting for the watcher. |
+| `POST /api/v1/system/update/check` | Writes `update-signal/check`, `202`. `409` while a request waits, `503` when there is no folder or it is missing. It changes nothing about the running box. |
+| `POST /api/v1/system/update/apply` | Writes `update-signal/requested` containing the single word `latest`, `202`. The same `409` and `503`. |
+
+`available.json` is the watcher's answer to a check:
+`{"current": "r12.a", "latest": "r13.b", "latest_digest": "sha256:…", "checked_at": "…", "update_available":
+true}`. `result` is what happened to the last run: `{"status": "ok|failed|skipped", "detail": "…", "target":
+"…", "finished_at": "…"}`. Control characters are stripped from anything read from these files before it is
+returned, because one raw tab makes the whole file invalid JSON.

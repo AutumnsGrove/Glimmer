@@ -38,8 +38,8 @@ lookup, and only when a signal file is waiting or someone starts the unit on pur
 | Meridian, or a hand | `sudo systemctl start vesper-update.service` with no signal file | update to the newest image |
 | `vesper-tick.timer` | every ten minutes | refresh the heartbeat, and act only if a signal file is waiting |
 
-Nothing writes the signal files yet: the Settings screen and its endpoints arrive with the API in S1.
-Until then the second row is the one to use, and the timer's only job is the heartbeat.
+The Settings screen (docs/API.md §7) writes `check` and `requested` now and reads the three files the
+watcher leaves. The second row is still the one to use when the app cannot be reached.
 
 ## 4. What the watcher does
 
@@ -199,10 +199,10 @@ A check without updating is `printf 'check' > ~/Vesper/update-signal/check`; the
 
 ## 8. What is not here yet, and why
 
-- **The Settings screen and its endpoints.** No app-side surface exists in stage 2, so the signal files
-  have no writer yet. When the API arrives in S1, the app writes and reads them exactly as this document
-  describes, and the container gets `update-signal` mounted at that point, in the same commit that first
-  reads it.
+- **The Settings screen and its endpoints.** Built (docs/API.md §7). 
+- **A busy check.** The Settings screen reads and writes the signal files exactly as §3 describes
+  (docs/API.md §7), and the container has `update-signal` mounted at `/update-signal`, writable while the
+  rest of it stays read-only. The app still never calls GHCR or Docker.
 - **A busy check.** Warbler waits up to a minute for an upload before restarting. Vesper has no uploads,
   text lives in the database, and audio is disposable and addressed by its text, so an interrupted queue
   run costs a re-synthesis that is already paid for. The one real cost is a paid render at chapter
