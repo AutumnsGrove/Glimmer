@@ -331,8 +331,6 @@
           {/if}
         </div>
         <!-- One chapter needs no contents list, but its marks still need a way in: the sheet is the phone's
-             only Marks entry point. -->
-        <!-- One chapter needs no contents list, but its marks still need a way in: the sheet is the phone's
              only Marks entry point, for bookmarks and highlights alike. -->
         {#if !focus.active && player.doc && (player.doc.chapters.length > 1 || bookmarks.list.length > 0 || annotations.list.length > 0 || bookmarks.error || annotations.error)}
           <button class="contents" aria-label="Contents and marks" onclick={() => contents?.open()}>
