@@ -529,6 +529,28 @@ func TestChaptersAreNarratedAndFoundOneAtATime(t *testing.T) {
 		t.Errorf("chapter 1 timeline = %+v, want 3 sentences of 6 words, the first being sentence 2 of the document", tl)
 	}
 
+	// A chapter's text comes with its timeline on request, and the whole book can be left out of the document.
+	whole := decodeBody[struct{ Text string }](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id, ""))
+	slim := decodeBody[struct{ Text string }](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"?text=none", ""))
+	if whole.Text == "" || slim.Text != "" {
+		t.Errorf("text=none: whole book has %d bytes, slim one has %d", len(whole.Text), len(slim.Text))
+	}
+	plain := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/timeline?chapter=1", ""))
+	if _, has := plain["text"]; has {
+		t.Errorf("a timeline sends text only when asked, got %v", plain["text"])
+	}
+	withText := decodeBody[struct {
+		Text      string
+		TextStart int `json:"text_start"`
+		Words     [][6]int
+	}](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/timeline?chapter=1&text=1", ""))
+	first := withText.Words[0]
+	if withText.Text == "" || withText.TextStart <= 0 || withText.TextStart+len(withText.Text) > len(whole.Text) ||
+		whole.Text[withText.TextStart:withText.TextStart+len(withText.Text)] != withText.Text ||
+		first[0] < withText.TextStart || first[1] > withText.TextStart+len(withText.Text) {
+		t.Errorf("chapter text %q at %d does not line up with the words and the document", withText.Text, withText.TextStart)
+	}
+
 	// A position remembers which chapter it is in.
 	wantStatus(t, w.do(t, http.MethodPut, "/api/v1/documents/"+id+"/progress", `{"chunk": 3, "word": 1}`), http.StatusOK)
 	doc := decodeBody[struct {

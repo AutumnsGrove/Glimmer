@@ -59,7 +59,7 @@ func New(opts Options) http.Handler {
 	mux.Handle("/", spa(build))
 	// Wrapped last and as a whole: everything registered above is behind the lock unless healthPath says
 	// otherwise, including the player itself.
-	return requireIdentity(mux)
+	return requireIdentity(gzipJSON(mux))
 }
 
 // Run listens on addr until ctx is cancelled, then shuts down with a bounded grace period. It returns

@@ -67,6 +67,10 @@ export class Player {
   private latest = '';
 
   private id = '';
+  // The chapter on screen: its slice of the document text, where that slice begins in the whole text, and the
+  // table from bytes to UTF-16 indexes over it. The whole book is never held, so a long one costs one chapter.
+  private text = '';
+  private textStart = 0;
   private map: Uint32Array = new Uint32Array(1);
   private audio = new Audio();
   private src = '';
@@ -195,11 +199,10 @@ export class Player {
       if (this.destroyed || epoch !== this.epoch) return;
       this.doc = doc;
       this.voice = doc.voice;
-      this.map = byteToIndex(doc.text);
       // Open where she left off, which may not be the first chapter.
       const saved = doc.progress?.chapter ?? 0;
       this.chapter = saved < doc.chapters.length ? saved : 0;
-      const timeline = await api.getTimeline(id, this.chapter);
+      const timeline = await api.getTimeline(id, this.chapter, undefined, true);
       if (this.destroyed || epoch !== this.epoch) return;
       // Before the audio loads, so the load starts where the listener left off and does not start at zero.
       this.restore(timeline.words);
@@ -283,6 +286,8 @@ export class Player {
     this.playing = false;
     this.words = [];
     this.paragraphs = [];
+    this.text = '';
+    this.textStart = 0;
     this.current = -1;
     this.positionMs = 0;
     this.durationMs = 0;
@@ -291,7 +296,7 @@ export class Player {
     this.error = '';
     window.scrollTo({ top: 0 });
     try {
-      const timeline = await api.getTimeline(this.id, n, this.voice);
+      const timeline = await api.getTimeline(this.id, n, this.voice, true);
       if (this.destroyed || epoch !== this.epoch) return;
       this.apply(timeline, play);
       // Not `narrated === 0`: a chapter that is only partly recorded — a job that stopped midway, or a
@@ -400,6 +405,11 @@ export class Player {
     this.doc = null;
     this.words = [];
     this.paragraphs = [];
+    // The chapter text belongs to the document that was open: a timeline that arrives without text must never
+    // be laid over the last book's.
+    this.text = '';
+    this.textStart = 0;
+    this.map = new Uint32Array(1);
     this.job = null;
     this.chapter = 0;
     this.current = -1;
@@ -453,6 +463,12 @@ export class Player {
   /** Takes a timeline in. `autoplay` is true when this is the audio the listener asked for. */
   private apply(t: Timeline, autoplay: boolean) {
     this.updateSession();
+    // The chapter's text arrives with the first timeline of a chapter and is kept for the polls that follow.
+    if (t.text !== undefined) {
+      this.text = t.text;
+      this.textStart = t.text_start ?? 0;
+      this.map = byteToIndex(t.text);
+    }
     // A voice she just asked for is the one swap that cannot wait: it takes over the moment its recording
     // reaches her word, and that is the point of asking.
     const asked = this.switchingTo !== null;
@@ -503,8 +519,7 @@ export class Player {
   }
   /** The text of the chapter on screen, with the timeline's words in it. */
   private layout(words: Word[]) {
-    const c = this.doc!.chapters[this.chapter];
-    return buildLayout(this.doc!.text, words, this.map, c ? [c.start, c.end] : undefined);
+    return buildLayout(this.text, words, this.map, undefined, this.textStart);
   }
 
   /**
@@ -600,6 +615,8 @@ export class Player {
             this.id,
             this.chapter,
             this.switchingTo ?? this.voice,
+            // Asked for again if the chapter's text never arrived, so one failed request does not leave it blank.
+            this.text === '',
           );
           if (this.destroyed || epoch !== this.epoch) return;
           this.apply(timeline, true);

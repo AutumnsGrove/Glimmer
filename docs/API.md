@@ -25,7 +25,7 @@ sends, what it gets, and the few places it differs from the sketch in `PLAN.md` 
 |---|---|
 | `POST /api/v1/documents` | Three shapes. **JSON** `{"text": "...", "title": "..."}`, or `{"url": ...}`, which fetches that one page and reads its prose (see below). **A file**, as the raw request body with `?name=<filename>`, which is how an epub, a markdown file or a text file arrives: the name tells the box what it was given, because browsers send `application/octet-stream` for an epub as often as the right type. `.epub` gets its chapters from the book's own contents, `.md` from its level 1 and 2 headings, and `.txt` is one chapter. `201` with the document, or `200` with the existing one if the text, once normalised, is already saved. |
 | `GET /api/v1/documents` | `?limit=1..100` (50) `&cursor=`. `{"documents": [...], "next_cursor": "..." or null}`, newest first. A cursor is opaque. Each row has `id`, `title`, `source`, `word_count`, `chapters`, `chunks`, `narrated`, `duration_ms` and `progress`. `narrated` counts the chunks that need nothing more in the document's own voice (recorded, or with nothing to say), so `narrated == chunks` is a finished recording; `duration_ms` is the recorded length so far, or null before any; `spent_micro_usd` is what the paid fallback was billed for this book, in millionths of a dollar (D36), zero when the boxes narrated it; `progress` is as in the document, or null. |
-| `GET /api/v1/documents/{id}` | The document: `id`, `title`, `word_count`, `chunks`, `chapters` (`idx`, `title`, `level`, `start`, `end`), `progress` (`chunk`, `chapter`, `word`, `updated_at`, or null), `model`, `voice` (see below), `spent_micro_usd` (what the paid fallback was billed for it, in millionths of a dollar, D36) and `text`. |
+| `GET /api/v1/documents/{id}` | The document: `id`, `title`, `word_count`, `chunks`, `chapters` (`idx`, `title`, `level`, `start`, `end`), `progress` (`chunk`, `chapter`, `word`, `updated_at`, or null), `model`, `voice` (see below), `spent_micro_usd` (what the paid fallback was billed for it, in millionths of a dollar, D36) and `text`. `?text=none` leaves `text` out, for a client that takes one chapter at a time from its timeline. |
 | `DELETE /api/v1/documents/{id}` | Without `?confirm=1` it changes nothing and answers `409` with `would_remove` (`chunks`, `words`, `text_bytes`). With it, `204`. Recordings are never removed. |
 
 The id is the first 16 hex characters of the SHA-256 of the normalised text, so the same text is the same
@@ -101,6 +101,11 @@ Each word is `[start, end, start_ms, end_ms, chunk, index]`: byte offsets into t
 into the chapter audio, and the sentence number and the word's place in it, which is what `progress` takes.
 Arrays rather than objects, because a long chapter has tens of thousands of words and repeated field names
 would be most of the bytes.
+
+`?text=1` adds the chapter's own slice of the document text as `text`, and `text_start`, the byte offset where
+that slice begins in the whole text. The word offsets stay offsets into the whole text, so there is still one
+coordinate space: a client subtracts `text_start` to index its slice. A reader asks for it once per chapter and
+leaves it off its polls. JSON responses are gzipped for a client that sends `Accept-Encoding: gzip`.
 
 **The timeline covers the narrated start of the chapter.** `narrated` of `chunks` sentences are ready, counting
 from the first, and `audio` is exactly those; `audio` is null when none are. Audio with a hole in it would put
