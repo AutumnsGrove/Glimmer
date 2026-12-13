@@ -10,6 +10,9 @@
   import ContentsSheet from '#lib/ContentsSheet.svelte';
   import ReaderPanel from '#lib/ReaderPanel.svelte';
   import { chapterTitle } from '#lib/chapters.ts';
+  import { marks } from '#lib/marks.svelte.ts';
+  import { placeOf } from '#lib/bookmarks.ts';
+  import Confirm from '#lib/Confirm.svelte';
   import { focus } from '#lib/focus.svelte.ts';
   import { viewport } from '#lib/viewport.svelte.ts';
   import VoiceSheet from '#lib/VoiceSheet.svelte';
@@ -19,6 +22,8 @@
   let sheet = $state<HTMLDialogElement>();
   let voiceSheet = $state<VoiceSheet>();
   let contents = $state<ContentsSheet>();
+  let confirm = $state<Confirm>();
+  let removing = $state<string | null>(null);
 
   onMount(() => {
     focus.load();
@@ -27,11 +32,13 @@
       // "Add and listen" lands here asking for narration; a document that is already narrated just plays.
       if (page.state.listen && !player.ready) void player.narrate();
     });
+    void marks.openDoc(page.params.id!);
     void appearance.openDoc(page.params.id!);
     return () => {
       stopWatching();
       player.destroy();
       appearance.closeDoc();
+      marks.closeDoc();
     };
   });
 
@@ -45,6 +52,27 @@
   const chapter = $derived(
     player.doc && player.doc.chapters.length > 1 ? player.doc.chapters[player.chapter] : null,
   );
+
+  // Where the current word is, and the bookmark already on its sentence: the header's toggle works in the
+  // same sentence-and-word space a reading position uses (D37).
+  const place = $derived(placeOf(player.words[player.current]));
+  const bookmarked = $derived(place ? marks.on(place.chunk) : undefined);
+
+  function toggleBookmark() {
+    const at = place;
+    if (!at) return;
+    if (bookmarked) {
+      removing = bookmarked.id;
+      confirm?.showModal();
+      return;
+    }
+    void marks.add(at.chunk, at.word);
+  }
+
+  function removeBookmark() {
+    if (removing) void marks.remove(removing);
+    removing = null;
+  }
 
   function keys(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
@@ -121,6 +149,15 @@
         {#if focus.active}<span>Leave focus</span>{/if}
       </button>
       {#if !focus.active}
+        <button
+          class="mark"
+          aria-label="Bookmark this place"
+          aria-pressed={!!bookmarked}
+          disabled={!place || !marks.ready}
+          onclick={toggleBookmark}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z" /></svg>
+        </button>
         <button class="aa" aria-label="Appearance" onclick={() => sheet?.showModal()}>Aa</button>
       {/if}
     </header>
@@ -155,6 +192,12 @@
     <AppearanceSheet bind:dialog={sheet} />
     <VoiceSheet bind:this={voiceSheet} {player} />
     <ContentsSheet bind:this={contents} {player} />
+    <Confirm
+      bind:this={confirm}
+      title="Remove bookmark"
+      body="This removes the bookmark. Your reading position stays where it is."
+      onconfirm={removeBookmark}
+    />
   {/if}
 </div>
 
@@ -262,6 +305,36 @@
     border: 0;
     background: transparent;
     font-weight: 600;
+  }
+
+  .mark {
+    min-width: var(--target);
+    height: var(--target);
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: inherit;
+  }
+
+  .mark:disabled {
+    opacity: 0.4;
+  }
+
+  .mark svg {
+    width: 1.5rem;
+    height: 1.5rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Filled, not just tinted, so the pressed state is not carried by color alone. */
+  .mark[aria-pressed='true'] svg {
+    fill: var(--pill);
+    stroke: var(--pill);
   }
 
   .mode {

@@ -2,19 +2,33 @@
   import { resolve } from '$app/paths';
   import Cover from './Cover.svelte';
   import ContentsList from './ContentsList.svelte';
+  import MarksList from './MarksList.svelte';
   import { readFraction } from './library.ts';
   import type { Player } from './player.svelte.ts';
 
-  // The laptop's left rail (mockups/Laptop.dc.html): the way back to the library, what is open, and the
-  // chapters. It holds the same list the phone's sheet does, so there is one place the labels are written.
+  // The laptop's left rail (mockups/Laptop.dc.html, AnnotateLaptop.dc.html): the way back to the library,
+  // what is open, and the Contents | Marks pair. It holds the same lists the phone's sheet does, so there is
+  // one place the labels are written.
   let { player }: { player: Player } = $props();
 
+  let tab = $state<'contents' | 'marks'>('contents');
   let list = $state<ContentsList>();
+  let marksList = $state<MarksList>();
 
-  // Reads how far each chapter is recorded once the list exists. The sheet reloads on every open; the rail
-  // is always open, so it does not re-ask as she reads.
+  async function refresh() {
+    if (tab === 'contents') await list?.reload();
+    else await marksList?.reload();
+  }
+
+  function choose(next: 'contents' | 'marks') {
+    tab = next;
+    void refresh();
+  }
+
+  // Reads how far each chapter is recorded once the list exists, and again when the tab changes. The sheet
+  // reloads on every open; the rail is always open, so it does not re-ask as she reads.
   $effect(() => {
-    if (list) void list.reload();
+    if (list || marksList) void refresh();
   });
 
   const percent = $derived(player.doc ? Math.round(readFraction(player.doc) * 100) : 0);
@@ -40,10 +54,49 @@
     </div>
   {/if}
 
-  <p class="eyebrow">Contents</p>
+  <div role="tablist" aria-label="The book" class="tabs">
+    <button
+      role="tab"
+      id="rail-tab-contents"
+      aria-selected={tab === 'contents'}
+      aria-controls="rail-panel-contents"
+      onclick={() => choose('contents')}
+    >
+      Contents
+    </button>
+    <button
+      role="tab"
+      id="rail-tab-marks"
+      aria-selected={tab === 'marks'}
+      aria-controls="rail-panel-marks"
+      onclick={() => choose('marks')}
+    >
+      {#if tab === 'marks'}<svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>{/if}
+      Marks
+    </button>
+  </div>
 
   {#if player.doc}
-    <ContentsList bind:this={list} {player} variant="rail" />
+    <div
+      id="rail-panel-contents"
+      role="tabpanel"
+      aria-labelledby="rail-tab-contents"
+      hidden={tab !== 'contents'}
+      class="panel"
+    >
+      <ContentsList bind:this={list} {player} variant="rail" />
+    </div>
+    <div
+      id="rail-panel-marks"
+      role="tabpanel"
+      aria-labelledby="rail-tab-marks"
+      hidden={tab !== 'marks'}
+      class="panel"
+    >
+      <MarksList bind:this={marksList} {player} variant="rail" />
+    </div>
   {/if}
 </aside>
 
@@ -121,13 +174,54 @@
     color: var(--text-2);
   }
 
-  .eyebrow {
-    margin: 0;
-    padding: 0 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+  .tabs {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    background: var(--raised);
+    border-radius: 1rem;
+    flex: none;
+  }
+
+  .tabs button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: var(--target);
+    border: 0;
+    border-radius: 0.75rem;
+    background: transparent;
     color: var(--text-2);
+    font-family: var(--ui);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .tabs button[aria-selected='true'] {
+    background: var(--pill);
+    color: var(--pill-ink);
+  }
+
+  .tabs svg {
+    width: 0.9375rem;
+    height: 0.9375rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  [hidden] {
+    display: none;
   }
 </style>

@@ -1,0 +1,109 @@
+// The bookmarks of the document that is open, shared by the reader's header button, the phone's Marks sheet
+// and the laptop's Marks rail. Loading them is one request. A mark's clock lives in its chapter's timeline and
+// nowhere else, so the chapters that have a mark are read once, when the list is first shown, and never on a
+// render.
+
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { api, messageOf, type Bookmark } from './api.ts';
+import type { Word } from './timeline.ts';
+
+class Marks {
+  docId = $state<string | null>(null);
+  list = $state.raw<Bookmark[]>([]);
+  /** True once the first read has answered, so the toggle does not add a second bookmark on a sentence
+   *  whose existing one has not arrived yet. A failed read counts: the list says why and the button works. */
+  ready = $state(false);
+  error = $state('');
+  // Read timings, per chapter. Missing means "not read yet", not "no timing": a mark in a chapter whose
+  // timeline cannot be read keeps its sentence and loses only its clock.
+  timings = $state.raw<Map<number, readonly Word[]>>(new SvelteMap());
+
+  async openDoc(id: string) {
+    this.docId = id;
+    this.list = [];
+    this.ready = false;
+    this.error = '';
+    this.timings = new SvelteMap();
+    await this.reload();
+  }
+
+  async reload() {
+    const id = this.docId;
+    if (!id) return;
+    try {
+      const { bookmarks } = await api.getBookmarks(id);
+      if (this.docId !== id) return;
+      this.list = bookmarks;
+    } catch (e) {
+      if (this.docId === id) this.error = messageOf(e);
+    } finally {
+      if (this.docId === id) this.ready = true;
+    }
+  }
+
+  /**
+   * Reads the timeline of every chapter that has a mark and is not `skip` (the chapter the player already
+   * holds). Called when the list is shown. A failure leaves that chapter's clocks out; the rows still work.
+   */
+  async readClocks(skip: number) {
+    const id = this.docId;
+    if (!id) return;
+    const want = new SvelteSet(this.list.map((b) => b.chapter));
+    want.delete(skip);
+    for (const chapter of want) {
+      if (this.timings.has(chapter)) continue;
+      try {
+        const t = await api.getTimeline(id, chapter);
+        if (this.docId !== id) return;
+        // A fresh map: $state.raw does not see a mutation.
+        const next = new SvelteMap(this.timings);
+        next.set(chapter, t.words);
+        this.timings = next;
+      } catch {
+        // A chapter whose timings cannot be read still lists its marks, without a clock.
+      }
+    }
+  }
+
+  /** The bookmark on a sentence, for the header's toggle. */
+  on(chunk: number): Bookmark | undefined {
+    return this.list.find((b) => b.chunk === chunk);
+  }
+
+  /** Adds one at a place and returns it, or leaves the list alone and reports why. */
+  async add(chunk: number, word: number): Promise<Bookmark | undefined> {
+    const id = this.docId;
+    if (!id) return undefined;
+    this.error = '';
+    try {
+      const made = await api.addBookmark(id, chunk, word);
+      if (this.docId === id) this.list = [...this.list, made];
+      return made;
+    } catch (e) {
+      if (this.docId === id) this.error = messageOf(e);
+      return undefined;
+    }
+  }
+
+  async remove(id: string) {
+    const doc = this.docId;
+    if (!doc) return;
+    this.error = '';
+    try {
+      await api.deleteBookmark(id);
+      if (this.docId === doc) this.list = this.list.filter((b) => b.id !== id);
+    } catch (e) {
+      if (this.docId === doc) this.error = messageOf(e);
+    }
+  }
+
+  closeDoc() {
+    this.docId = null;
+    this.list = [];
+    this.ready = false;
+    this.error = '';
+    this.timings = new SvelteMap();
+  }
+}
+
+export const marks = new Marks();

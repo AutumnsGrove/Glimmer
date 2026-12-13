@@ -12,6 +12,19 @@ export interface Progress {
   updated_at: string;
 }
 
+/** A place in a document worth coming back to: a sentence and a word within it (D37). */
+export interface Bookmark {
+  id: string;
+  chunk: number;
+  /** The chapter the sentence is in, so the list can group without knowing where chapters begin. */
+  chapter: number;
+  word: number;
+  note: string;
+  /** The sentence itself, so the list can show what the bookmark is on without loading a timeline. */
+  text: string;
+  created_at: string;
+}
+
 export interface Chapter {
   idx: number;
   title: string;
@@ -214,4 +227,9 @@ export const api = {
   clearDocAppearance: (id: string) => call<DocLook>('DELETE', `/documents/${id}/appearance`),
   saveProgress: (id: string, chunk: number, word: number) =>
     call<Progress>('PUT', `/documents/${id}/progress`, { chunk, word }),
+  getBookmarks: (id: string) =>
+    call<{ bookmarks: Bookmark[] }>('GET', `/documents/${id}/bookmarks`),
+  addBookmark: (id: string, chunk: number, word: number) =>
+    call<Bookmark>('POST', `/documents/${id}/bookmarks`, { chunk, word }),
+  deleteBookmark: (bookmarkId: string) => call<void>('DELETE', `/bookmarks/${bookmarkId}`),
 };
