@@ -289,6 +289,9 @@
     margin: 0 auto;
     padding: 1.25rem var(--gutter) 4rem;
     display: grid;
+    /* The column may shrink: an auto track sizes to the widest child's content (the pills' full row), which
+       overflows a 320 px phone. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
     align-content: start;
   }
@@ -296,6 +299,7 @@
   .shelf {
     min-width: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
     align-content: start;
   }
@@ -635,6 +639,13 @@
     .card-meta {
       font-size: 0.75rem;
       color: var(--text-2);
+    }
+  }
+  @media (max-width: 22.5rem) {
+    h1 {
+      /* "Library" in the display face is wide: at 320 px it needs a smaller size to leave room for the
+         search and add buttons. */
+      font-size: 1.25rem;
     }
   }
 </style>

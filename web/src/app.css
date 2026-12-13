@@ -36,7 +36,9 @@
   /* The reading column's width comes from the viewport's layout (src/lib/viewport.ts), set on the reading
      page's shell: it is 342 px, 640 or 660, not one number that happens to fit everywhere. */
   /* Every control is at least this tall and wide (AGENTS.md) */
-  --target: 2.75rem;
+  /* The 44 px minimum is a physical size, not a text-relative one: at 200% text a rem target would double to
+     88 px, and the transport's controls would no longer fit a narrow phone. */
+  --target: 44px;
 
   --text-size: 1.25rem;
   --line-height: 1.7;
