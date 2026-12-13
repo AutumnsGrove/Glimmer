@@ -163,4 +163,18 @@ describe('buildLayout with a chapter range', () => {
     ]);
     assert.deepEqual(shape(paras), [['Second one.']]);
   });
+
+  it('lays out a chapter slice with the same offsets as the whole text', () => {
+    const book = 'Intro \u201cline\u201d.\n\nChapter one is here. It goes on.';
+    const bytes = new TextEncoder().encode(book);
+    const cut = new TextEncoder().encode('Intro \u201cline\u201d.\n\n').length;
+    const slice = new TextDecoder().decode(bytes.slice(cut));
+    const all = wordsOf(book);
+    const inChapter = all.filter((w) => w[0] >= cut);
+    const whole = buildLayout(book, inChapter, byteToIndex(book), [cut, bytes.length]);
+    const part = buildLayout(slice, inChapter, byteToIndex(slice), undefined, cut);
+    assert.deepEqual(part, whole);
+    const first = part[0]!.sentences[0]!.parts[0]!;
+    assert.equal(first.o, cut);
+  });
 });

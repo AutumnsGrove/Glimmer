@@ -124,7 +124,9 @@ export interface Doc {
   progress: Progress | null;
   /** What the paid fallback was billed for this book, in millionths of a dollar (D36). */
   spent_micro_usd: number;
-  text: string;
+  /** Left out of GET /documents/{id}?text=none, which is how the reader asks: it takes a chapter's text from
+   *  the timeline instead (#49). */
+  text?: string;
 }
 
 export interface Job {
@@ -157,6 +159,10 @@ export interface Timeline {
    *  already continuous across them, so one clock drives the highlight. */
   parts: { audio: string; bytes: number; duration_ms: number }[];
   words: Word[];
+  /** The chapter's slice of the document text, present when the timeline was asked for it. */
+  text?: string;
+  /** The byte offset in the whole text where `text` begins. Word offsets stay offsets into the whole text. */
+  text_start?: number;
 }
 
 /** A document's look: what it shows, and whether that is its own or the library's. */
@@ -284,7 +290,7 @@ export const api = {
       'GET',
       `/documents?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
     ),
-  getDocument: (id: string) => call<Doc>('GET', `/documents/${id}`),
+  getDocument: (id: string) => call<Doc>('GET', `/documents/${id}?text=none`),
   addText: (text: string, title?: string) =>
     call<Doc>('POST', '/documents', { text, ...(title ? { title } : {}) }),
   // A file goes up as its own bytes, not as JSON: base64 in a request body costs a third more and the
@@ -297,10 +303,10 @@ export const api = {
   narrate: (id: string, opts: { voice?: string; model?: string; chapter?: number } = {}) =>
     call<{ job: Job; created: boolean }>('POST', `/documents/${id}/narrate`, opts),
   getJob: (id: string) => call<Job>('GET', `/jobs/${id}`),
-  getTimeline: (id: string, chapter = 0, voice?: string) =>
+  getTimeline: (id: string, chapter = 0, voice?: string, withText = false) =>
     call<Timeline>(
       'GET',
-      `/documents/${id}/timeline?chapter=${chapter}${voice ? `&voice=${encodeURIComponent(voice)}` : ''}`,
+      `/documents/${id}/timeline?chapter=${chapter}${voice ? `&voice=${encodeURIComponent(voice)}` : ''}${withText ? '&text=1' : ''}`,
     ),
   getNarration: (id: string) =>
     call<{ model: string; voice: string; chapters: ChapterNarration[] }>(

@@ -36,15 +36,20 @@ export function buildLayout(
   words: readonly Word[],
   map: Uint32Array,
   range?: readonly [start: number, end: number],
+  base = 0,
 ): Paragraph[] {
-  const bytes = indexToByte(text);
+  // `text` is the document text from byte `base` on, which is a chapter's slice when the reader holds only
+  // that. Every offset in and out is still an offset into the whole text; `base` is subtracted to index the
+  // slice and added back to report a run, so there is one coordinate space (D25).
+  const table = indexToByte(text);
+  const bytes = { at: (i: number) => table[i]! + base };
   const out: Paragraph[] = [];
   let para: Sentence[] = [];
   let sentence = null as Sentence | null;
   let lead = '';
   let leadByte = -1;
-  const from = range ? map[range[0]]! : 0;
-  const to = range ? map[range[1]]! : text.length;
+  const from = range ? map[range[0] - base]! : 0;
+  const to = range ? map[range[1] - base]! : text.length;
   let cursor = from;
 
   const closeParagraph = () => {
@@ -54,8 +59,8 @@ export function buildLayout(
   };
   const run = (from16: number, t: string): Part => ({
     text: t,
-    o: bytes[from16]!,
-    e: bytes[from16 + t.length]!,
+    o: bytes.at(from16),
+    e: bytes.at(from16 + t.length),
   });
   const plain = (line: string, from16: number) => {
     const t = line.trim();
@@ -76,8 +81,8 @@ export function buildLayout(
 
   for (let i = 0; i < words.length; i++) {
     const w = words[i]!;
-    const start = map[w[START]!]!;
-    const end = map[w[END]!]!;
+    const start = map[w[START]! - base]!;
+    const end = map[w[END]! - base]!;
     const gap = text.slice(cursor, start);
 
     if (gap.includes('\n')) {
