@@ -10,7 +10,7 @@ export function updateHeadline(
   if (!s.configured) return 'Updates are managed on the box.';
   if (s.pending) return 'An update is waiting for the box.';
   if (!s.available) return 'No check has run yet.';
-  if (s.available.update_available) return `A newer version is available (${s.available.latest}).`;
+  if (s.available.update_available) return 'A newer version is available.';
   return 'You are on the newest version.';
 }
 

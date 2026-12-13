@@ -67,6 +67,9 @@ type API struct {
 	// Signal is the folder shared with the update watcher (D20, D42). Nil is an app with no folder, which is
 	// the shipped default for a checkout; the container sets VESPER_SIGNAL_DIR.
 	Signal *update.Signal
+	// Version is the same build stamp /healthz reports. The server fills it from Options.Version, so the two
+	// endpoints cannot answer the question differently.
+	Version string
 }
 
 func (a *API) now() time.Time {

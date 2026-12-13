@@ -332,6 +332,6 @@ export const api = {
   deleteDocument,
   getSystem: () => call<SystemInfo>('GET', '/system'),
   getUpdate: () => call<UpdateState>('GET', '/system/update'),
-  checkUpdate: () => call<{ requested: string }>('POST', '/system/update/check'),
-  applyUpdate: () => call<{ requested: string }>('POST', '/system/update/apply'),
+  checkUpdate: () => call<{ requested: string }>('POST', '/system/update/check', {}),
+  applyUpdate: () => call<{ requested: string }>('POST', '/system/update/apply', {}),
 };

@@ -216,7 +216,8 @@ means updates are managed on the box, and the Settings screen says so.
 | `POST /api/v1/system/update/apply` | Writes `update-signal/requested` containing the single word `latest`, `202`. The same `409` and `503`. |
 
 `available.json` is the watcher's answer to a check:
-`{"current": "r12.a", "latest": "r13.b", "latest_digest": "sha256:…", "checked_at": "…", "update_available":
-true}`. `result` is what happened to the last run: `{"status": "ok|failed|skipped", "detail": "…", "target":
+`{"current": "1c3d4e2f9a0b", "latest": "9f8e7d6c5b4a", "latest_digest": "sha256:…", "checked_at": "…",
+"update_available": true}` (`current` and `latest` are the first twelve characters of the digest, not a version
+string; the build stamp comes from `/api/v1/system`). `result` is what happened to the last run: `{"status": "ok|failed|skipped", "detail": "…", "target":
 "…", "finished_at": "…"}`. Control characters are stripped from anything read from these files before it is
 returned, because one raw tab makes the whole file invalid JSON.

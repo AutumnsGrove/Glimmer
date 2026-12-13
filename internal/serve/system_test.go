@@ -14,8 +14,8 @@ import (
 func TestTheSystemEndpointSaysTheBuildAndWhetherUpdatesAreConfigured(t *testing.T) {
 	w := newWorld(t)
 	body := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/system", ""))
-	if body["version"] == "" || body["version"] == nil {
-		t.Errorf("version = %v, want the build stamp", body["version"])
+	if body["version"] != testStamp {
+		t.Errorf("version = %v, want the same stamp /healthz reports (%s)", body["version"], testStamp)
 	}
 	if body["updates_configured"] != false {
 		t.Errorf("updates_configured = %v, want false before a folder is set", body["updates_configured"])
@@ -34,8 +34,8 @@ func TestAnUnconfiguredAppRefusesToAskForAnUpdate(t *testing.T) {
 	if st.Configured || st.Watcher != "silent" {
 		t.Errorf("state = %+v, want unconfigured and silent", st)
 	}
-	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/check", ""), http.StatusServiceUnavailable)
-	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/apply", ""), http.StatusServiceUnavailable)
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/check", "{}"), http.StatusServiceUnavailable)
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/apply", "{}"), http.StatusServiceUnavailable)
 }
 
 func TestCheckAndApplyWriteTheSignalsAndRefuseASecond(t *testing.T) {
@@ -43,19 +43,19 @@ func TestCheckAndApplyWriteTheSignalsAndRefuseASecond(t *testing.T) {
 	path := t.TempDir()
 	w.api.Signal = update.New(path)
 
-	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/check", ""), http.StatusAccepted)
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/check", "{}"), http.StatusAccepted)
 	if b, err := os.ReadFile(filepath.Join(path, "check")); err != nil || string(b) != "check\n" {
 		t.Fatalf("check file = %q, %v", b, err)
 	}
 	// A second request while the first waits is a conflict, not a queue.
-	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/check", ""), http.StatusConflict)
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/check", "{}"), http.StatusConflict)
 	os.Remove(filepath.Join(path, "check"))
 
-	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/apply", ""), http.StatusAccepted)
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/apply", "{}"), http.StatusAccepted)
 	if b, err := os.ReadFile(filepath.Join(path, "requested")); err != nil || string(b) != "latest\n" {
 		t.Fatalf("requested file = %q, %v", b, err)
 	}
-	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/apply", ""), http.StatusConflict)
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/apply", "{}"), http.StatusConflict)
 	if st := decodeBody[update.State](t, w.do(t, http.MethodGet, "/api/v1/system/update", "")); !st.Pending {
 		t.Errorf("state = %+v, want pending while a request waits", st)
 	}
@@ -64,7 +64,7 @@ func TestCheckAndApplyWriteTheSignalsAndRefuseASecond(t *testing.T) {
 func TestAMissingUpdateFolderIsA503ThatSaysWhatToDo(t *testing.T) {
 	w := newWorld(t)
 	w.api.Signal = update.New(filepath.Join(t.TempDir(), "missing"))
-	rec := w.do(t, http.MethodPost, "/api/v1/system/update/check", "")
+	rec := w.do(t, http.MethodPost, "/api/v1/system/update/check", "{}")
 	wantStatus(t, rec, http.StatusServiceUnavailable)
 	if !strings.Contains(rec.Body.String(), "mounts update-signal") {
 		t.Errorf("the 503 does not say what to do: %s", rec.Body.String())
@@ -103,4 +103,26 @@ func TestTheUpdateStateReadsTheWatchersFilesAndStripsControlCharacters(t *testin
 	if st.Result.Detail != "a tab in the log" {
 		t.Errorf("detail = %q, want the tab turned into a space", st.Result.Detail)
 	}
+}
+
+// The two POSTs are the only writes with no fields, so a page on any site could post to them with a simple
+// request. The origin check and the JSON body close that.
+func TestAnUpdatePostIsSameOriginOnly(t *testing.T) {
+	w := newWorld(t)
+	path := t.TempDir()
+	w.api.Signal = update.New(path)
+
+	rec := w.do(t, http.MethodPost, "/api/v1/system/update/apply", "{}", "Sec-Fetch-Site", "cross-site")
+	wantStatus(t, rec, http.StatusForbidden)
+	if _, err := os.Stat(filepath.Join(path, "requested")); err == nil {
+		t.Error("a cross-site apply wrote the request file")
+	}
+
+	rec = w.do(t, http.MethodPost, "/api/v1/system/update/apply", "{}", "Origin", "https://elsewhere.example")
+	wantStatus(t, rec, http.StatusForbidden)
+
+	// A same-origin post still needs the JSON object, so a form body and an empty body are refused.
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/apply", ""), http.StatusBadRequest)
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/apply", "check="), http.StatusBadRequest)
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/system/update/apply", "{}", "Origin", "https://example.com"), http.StatusAccepted)
 }

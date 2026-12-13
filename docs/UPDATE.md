@@ -199,10 +199,9 @@ A check without updating is `printf 'check' > ~/Vesper/update-signal/check`; the
 
 ## 8. What is not here yet, and why
 
-- **The Settings screen and its endpoints.** Built (docs/API.md §7). 
-- **A busy check.** The Settings screen reads and writes the signal files exactly as §3 describes
-  (docs/API.md §7), and the container has `update-signal` mounted at `/update-signal`, writable while the
-  rest of it stays read-only. The app still never calls GHCR or Docker.
+- **The Settings screen and its endpoints.** Built (docs/API.md §7). The screen reads and writes the
+  signal files exactly as §3 describes, and the container has `update-signal` mounted at `/update-signal`,
+  writable while the rest of it stays read-only. The app still never calls GHCR or Docker.
 - **A busy check.** Warbler waits up to a minute for an upload before restarting. Vesper has no uploads,
   text lives in the database, and audio is disposable and addressed by its text, so an interrupted queue
   run costs a re-synthesis that is already paid for. The one real cost is a paid render at chapter

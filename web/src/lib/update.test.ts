@@ -26,7 +26,7 @@ describe('updateHeadline', () => {
           update_available: true,
         },
       }),
-      'A newer version is available (b).',
+      'A newer version is available.',
     );
     assert.equal(
       updateHeadline({
