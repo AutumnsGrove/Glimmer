@@ -5,6 +5,8 @@
   import { line, tint } from './markstyle.ts';
   import { byteInRun, rangeOf, runsFor, type Point } from './selection.ts';
   import { viewport } from './viewport.svelte.ts';
+  import { around, paragraphChars, placeholderHeight, wordParagraphs } from './window.ts';
+  import { onDestroy, untrack } from 'svelte';
   import type { Player } from './player.svelte.ts';
 
   let {
@@ -26,23 +28,137 @@
 
   const nowChunk = $derived(currentChunk(player.words, player.current));
 
-  // The paragraphs with their marks already laid over the runs. Rebuilt when the text grows or a highlight
-  // changes, never on a playback tick: the current word is applied to the DOM directly below.
-  const rendered = $derived.by(() =>
-    player.paragraphs.map((para) => ({
-      sentences: para.sentences.map((s) => ({
-        chunk: s.chunk,
-        runs: s.parts.flatMap((part) => runsFor(part, annotations.list)),
-      })),
-    })),
+  // Only the paragraphs near the screen and the playhead are drawn (#49). A chapter is thousands of sentences
+  // and tens of thousands of word spans, which an iPhone cannot hold as live nodes, so the rest are an empty
+  // box of the height they had, or a guess from their length before they were first drawn.
+  const PIN = 2;
+  const noObserver = typeof IntersectionObserver === 'undefined';
+  let visible = $state.raw(new Set<number>());
+  // Plain maps and sets on purpose: these are bookkeeping read at draw time, and a reactive one would redraw
+  // every stand-in each time a height was noted.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const heights = new Map<number, number>();
+  const measure = { height: 0, chars: 0 };
+
+  // The paragraph the playhead is in, and the ones beside it, are always drawn: the follow scroll and the pill
+  // need their spans whether or not the observer has reported them yet.
+  const paraOf = $derived(wordParagraphs(player.paragraphs, player.words.length));
+  const pinned = $derived(
+    new Set(
+      around(
+        player.current >= 0 ? (paraOf[player.current] ?? 0) : 0,
+        player.paragraphs.length,
+        player.current >= 0 ? PIN : PIN + 2,
+      ),
+    ),
   );
+  const shown = (p: number) => noObserver || visible.has(p) || pinned.has(p);
+
+  const observer = noObserver
+    ? null
+    : new IntersectionObserver(
+        (entries) => {
+          // eslint-disable-next-line svelte/prefer-svelte-reactivity
+          const next = new Set(visible);
+          // Nothing is taken away from under a selection: drawing it again would drop the thumb's handles.
+          const holding = !(window.getSelection()?.isCollapsed ?? true);
+          for (const e of entries) {
+            const el = e.target as HTMLElement;
+            const p = Number(el.dataset.p);
+            if (e.isIntersecting) next.add(p);
+            else if (next.has(p) && !holding) {
+              remember(p, el);
+              next.delete(p);
+            }
+          }
+          if (next.size !== visible.size || [...next].some((p) => !visible.has(p))) visible = next;
+        },
+        { rootMargin: '150% 0px' },
+      );
+  onDestroy(() => observer?.disconnect());
+
+  function watch(node: HTMLElement) {
+    observer?.observe(node);
+    return { destroy: () => observer?.unobserve(node) };
+  }
+
+  /** Keeps how tall a paragraph was as drawn, so its box is the same height when it is not. */
+  function remember(p: number, el: HTMLElement) {
+    const h = el.offsetHeight;
+    if (h <= 0) return;
+    const chars = paragraphChars(player.paragraphs[p]!);
+    const before = heights.get(p);
+    heights.set(p, h);
+    if (before === undefined) {
+      measure.height += h;
+      measure.chars += chars;
+    }
+  }
+
+  function lineHeight(): number {
+    // The first draw happens before the article is bound, so a stand-in is sized on a plain guess then.
+    return (root && parseFloat(getComputedStyle(root).lineHeight)) || 28;
+  }
+
+  /** The box standing in for a paragraph that is not drawn. */
+  function boxHeight(p: number): number {
+    const perChar = measure.chars > 0 ? measure.height / measure.chars : 0;
+    return placeholderHeight(
+      heights.get(p),
+      paragraphChars(player.paragraphs[p]!),
+      perChar,
+      lineHeight(),
+    );
+  }
+
+  // A new chapter or a new width makes every remembered height wrong.
+  $effect(() => {
+    void player.chapter;
+    void viewport.layout;
+    heights.clear();
+    measure.height = 0;
+    measure.chars = 0;
+  });
+
+  // Drawing a paragraph above the screen changes its height from the guess to the real one, which would push
+  // the line being read down or up. Safari has no scroll anchoring, so the difference is put back by hand.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const stand = new Map<number, number>();
+  $effect.pre(() => {
+    void visible;
+    void pinned;
+    void player.paragraphs;
+    stand.clear();
+    if (!root) return;
+    untrack(() => {
+      for (let p = 0; p < root.children.length; p++) {
+        const el = root.children[p] as HTMLElement;
+        if (shown(p) && !el.firstElementChild) stand.set(p, el.offsetHeight);
+      }
+    });
+  });
+  $effect(() => {
+    void visible;
+    void pinned;
+    void player.paragraphs;
+    let shift = 0;
+    for (const [p, was] of stand) {
+      const el = root.children[p] as HTMLElement | undefined;
+      if (!el) continue;
+      if (el.getBoundingClientRect().top < 0) shift += el.offsetHeight - was;
+    }
+    stand.clear();
+    if (Math.abs(shift) > 1) window.scrollBy({ top: shift });
+  });
 
   // The current word is marked on the DOM directly rather than through a class on each of tens of thousands
   // of spans: one word changes per tick, so only two nodes should be touched.
   $effect(() => {
     // The paragraphs are replaced as the timeline grows or a mark moves a run, which discards the old spans
-    // and their mark.
-    void rendered;
+    // and their mark; a paragraph drawn newly has no mark either.
+    void player.paragraphs;
+    void annotations.list;
+    void pinned;
     const i = player.current;
     marked?.classList.remove('cur');
     marked = i >= 0 ? root.querySelector<HTMLElement>(`[data-w="${i}"]`) : null;
@@ -50,15 +166,30 @@
     if (marked) follow(marked);
   });
 
-  /** Keeps the current line in the middle of the screen, and only when it drifts and nothing is selected. */
-  function follow(el: HTMLElement) {
+  let settle: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Keeps the current line in the middle of the screen, and only when it drifts and nothing is selected.
+   * A line that is screens away (a resume, a seek) is jumped to rather than scrolled to: the paragraphs on the
+   * way are not drawn and their boxes are a guess, so a smooth scroll would end somewhere else. After a jump
+   * the paragraphs near it are drawn and measured, so it looks again a few times and corrects.
+   */
+  function follow(el: HTMLElement, tries = 0) {
+    clearTimeout(settle);
     if (performance.now() - lastUser < HOLD_MS) return;
     if (!window.getSelection()?.isCollapsed) return;
     const r = el.getBoundingClientRect();
     const h = window.innerHeight;
     if (r.top > h * 0.38 && r.bottom < h * 0.62) return;
-    window.scrollBy({ top: r.top + r.height / 2 - h * 0.5, behavior: 'smooth' });
+    const by = r.top + r.height / 2 - h * 0.5;
+    if (Math.abs(by) > h * 2) {
+      window.scrollBy({ top: by, behavior: 'instant' });
+      if (tries < 5) settle = setTimeout(() => marked && follow(marked, tries + 1), 150);
+    } else {
+      window.scrollBy({ top: by, behavior: 'smooth' });
+    }
   }
+  onDestroy(() => clearTimeout(settle));
 
   // A new width reflows the text under the same scroll offset, which moves the line being read. Put it back in
   // the middle in one jump: rotating an iPad is not a reason to animate, and nothing should be lost.
@@ -172,14 +303,22 @@
   class:focus={focus.active}
   onclick={tap}
 >
-  {#each rendered as para, p (p)}
-    <p>
-      {#each para.sentences as s, k (k)}
-        <!-- Whitespace is text here: a stray space inside a word span would be drawn. Hence one line. -->
-        <!-- prettier-ignore -->
-        <span class="s" class:raw={s.chunk < 0} class:read={s.chunk >= 0 && s.chunk < nowChunk} class:now={s.chunk >= 0 && s.chunk === nowChunk} class:dim={focus.active && isDimmed(s.chunk, nowChunk)}>{#each s.runs as run, n (n)}{#if run.mark}<span class="marked" class:w={run.word !== undefined} data-w={run.word} data-o={run.o} data-e={run.e} data-id={run.mark.id} style="--mark: {line(run.mark.color)}; --tint: {tint(run.mark.color)}">{run.text}</span>{#if run.noteAtEnd}<span class="notes" role="img" aria-label="Has a note" style="--mark: {line(run.mark.color)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H11l-4 4v-4H5z" /></svg></span>{/if}{:else if run.word !== undefined}<span class="w" data-w={run.word} data-o={run.o} data-e={run.e}>{run.text}</span>{:else}<span data-o={run.o} data-e={run.e}>{run.text}</span>{/if}{/each}</span>
-      {/each}
-    </p>
+  {#each player.paragraphs as para, p (p)}
+    <div class="blk" data-p={p} use:watch style:height={shown(p) ? undefined : `${boxHeight(p)}px`}>
+      {#if shown(p)}
+        <p>
+          {#each para.sentences as sentence, k (k)}
+            {@const s = {
+              chunk: sentence.chunk,
+              runs: sentence.parts.flatMap((part) => runsFor(part, annotations.list)),
+            }}
+            <!-- Whitespace is text here: a stray space inside a word span would be drawn. Hence one line. -->
+            <!-- prettier-ignore -->
+            <span class="s" class:raw={s.chunk < 0} class:read={s.chunk >= 0 && s.chunk < nowChunk} class:now={s.chunk >= 0 && s.chunk === nowChunk} class:dim={focus.active && isDimmed(s.chunk, nowChunk)}>{#each s.runs as run, n (n)}{#if run.mark}<span class="marked" class:w={run.word !== undefined} data-w={run.word} data-o={run.o} data-e={run.e} data-id={run.mark.id} style="--mark: {line(run.mark.color)}; --tint: {tint(run.mark.color)}">{run.text}</span>{#if run.noteAtEnd}<span class="notes" role="img" aria-label="Has a note" style="--mark: {line(run.mark.color)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H11l-4 4v-4H5z" /></svg></span>{/if}{:else if run.word !== undefined}<span class="w" data-w={run.word} data-o={run.o} data-e={run.e}>{run.text}</span>{:else}<span data-o={run.o} data-e={run.e}>{run.text}</span>{/if}{/each}</span>
+          {/each}
+        </p>
+      {/if}
+    </div>
   {/each}
 </article>
 
@@ -191,6 +330,14 @@
     font-family: var(--read-face, var(--reading));
     font-size: var(--text-size);
     line-height: var(--line-height);
+  }
+
+  /* One per paragraph, drawn or not. flow-root keeps the paragraph's margin inside the box, so a stand-in
+     measured from it is the same height as the paragraph it replaces. The scroll is corrected by hand (see
+     the script), so the browser's own anchoring must not do it twice. */
+  .blk {
+    display: flow-root;
+    overflow-anchor: none;
   }
 
   p {
