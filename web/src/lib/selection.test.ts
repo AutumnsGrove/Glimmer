@@ -89,3 +89,12 @@ describe('runsFor', () => {
     assert.equal(runs[0]!.mark?.id, 'new');
   });
 });
+
+describe('rangeOf with a snap', () => {
+  it('uses the caller to snap a word endpoint to the word boundary', () => {
+    const a = { o: 5, text: 'Call', offset: 2, word: true };
+    const b = { o: 5, text: 'Call', offset: 4, word: true };
+    const snapped = rangeOf(a, b, (p, side) => (p.word ? (side === 'start' ? 5 : 9) : 0));
+    assert.deepEqual(snapped, { start: 5, end: 9 });
+  });
+});

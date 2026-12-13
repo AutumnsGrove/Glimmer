@@ -141,18 +141,6 @@ class Annotations {
     }
   }
 
-  /** The current annotation under a byte range, if one begins exactly there. */
-  at(start: number, end: number): Annotation | undefined {
-    return this.list.find((a) => a.start === start && a.end === end);
-  }
-
-  /** The annotation whose range holds a byte, for tapping a highlight. */
-  covering(offset: number): Annotation | undefined {
-    return [...this.list]
-      .sort((a, b) => b.start - a.start)
-      .find((a) => a.start <= offset && offset < a.end);
-  }
-
   closeDoc() {
     this.docId = null;
     this.list = [];

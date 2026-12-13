@@ -3,7 +3,7 @@
   import { currentChunk, isDimmed } from './focus.ts';
   import { annotations } from './annotations.svelte.ts';
   import { line, tint } from './markstyle.ts';
-  import { byteInRun, runsFor, type Point } from './selection.ts';
+  import { byteInRun, rangeOf, runsFor, type Point } from './selection.ts';
   import { viewport } from './viewport.svelte.ts';
   import type { Player } from './player.svelte.ts';
 
@@ -132,9 +132,7 @@
     const a = pointAt(range.startContainer, range.startOffset);
     const b = pointAt(range.endContainer, range.endOffset);
     if (!a || !b) return null;
-    let start = edge(a, 'start');
-    let end = edge(b, 'end');
-    if (start > end) [start, end] = [end, start];
+    const { start, end } = rangeOf(a, b, edge);
     if (end <= start) return null;
     const rects = range.getClientRects();
     const rect = rects.length > 0 ? rects[0]! : range.getBoundingClientRect();

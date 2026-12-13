@@ -91,6 +91,8 @@
   // same sentence-and-word space a reading position uses (D37).
   const place = $derived(placeOf(player.words[player.current]));
   const bookmarked = $derived(place ? bookmarks.on(place.chunk) : undefined);
+  // A write that fails after the menu has closed would otherwise have nowhere to say so.
+  const writeError = $derived(annotations.writeError || bookmarks.writeError);
 
   function openConfirm(title: string, body: string, label: string, action: () => void) {
     confirmTitle = title;
@@ -104,11 +106,14 @@
     const at = place;
     if (!at) return;
     if (bookmarked) {
+      // The id is captured here, not read when the confirm is accepted: the player keeps playing while the
+      // dialog is open, and `bookmarked` follows it.
+      const id = bookmarked.id;
       openConfirm(
         'Remove bookmark',
         'This removes the bookmark. Your reading position stays where it is.',
         'Remove',
-        () => void bookmarks.remove(bookmarked!.id),
+        () => void bookmarks.remove(id),
       );
       return;
     }
@@ -288,6 +293,20 @@
 <svelte:window onkeydown={keys} onpointerdown={away} />
 
 <div class="shell" class:focus={focus.active} style="--measure: {viewport.measure}px">
+  {#if writeError}
+    <div class="write-error" role="alert">
+      <span>{writeError}</span>
+      <button
+        aria-label="Dismiss"
+        onclick={() => {
+          annotations.writeError = '';
+          bookmarks.writeError = '';
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+  {/if}
   {#if laptop && player.doc && !focus.active}
     <ContentsRail {player} />
   {/if}
@@ -313,7 +332,9 @@
         </div>
         <!-- One chapter needs no contents list, but its marks still need a way in: the sheet is the phone's
              only Marks entry point. -->
-        {#if !focus.active && player.doc && (player.doc.chapters.length > 1 || bookmarks.list.length > 0 || bookmarks.error)}
+        <!-- One chapter needs no contents list, but its marks still need a way in: the sheet is the phone's
+             only Marks entry point, for bookmarks and highlights alike. -->
+        {#if !focus.active && player.doc && (player.doc.chapters.length > 1 || bookmarks.list.length > 0 || annotations.list.length > 0 || bookmarks.error || annotations.error)}
           <button class="contents" aria-label="Contents and marks" onclick={() => contents?.open()}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
           </button>
@@ -620,5 +641,47 @@
     bottom: 0;
     height: 15rem;
     background: linear-gradient(to top, var(--bg) 0 68%, transparent 100%);
+  }
+
+  /* A failed write says so over the pane, because the menu and the selection are gone by then. */
+  .write-error {
+    position: fixed;
+    left: 50%;
+    bottom: 12rem;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: min(90vw, 32rem);
+    padding: 0.25rem 0.25rem 0.25rem 0.875rem;
+    transform: translateX(-50%);
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--panel);
+    color: var(--danger);
+    font-size: 0.875rem;
+    line-height: 1.4;
+    box-shadow: 0 10px 28px oklch(0.1 0.03 295 / 0.4);
+  }
+
+  .write-error button {
+    width: var(--target);
+    height: var(--target);
+    display: grid;
+    place-items: center;
+    flex: none;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-2);
+  }
+
+  .write-error svg {
+    width: 1.1rem;
+    height: 1.1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
   }
 </style>

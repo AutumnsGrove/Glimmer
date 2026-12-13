@@ -28,10 +28,17 @@ export function byteInRun(o: number, text: string, offset: number): number {
   return o + indexToByte(text)[at]!;
 }
 
-/** Two endpoints, ordered so start is not after end. */
-export function rangeOf(a: Point, b: Point): Range {
-  const x = byteInRun(a.o, a.text, a.offset);
-  const y = byteInRun(b.o, b.text, b.offset);
+/**
+ * Two endpoints, ordered so start is not after end. `snap` is how the reader turns a word endpoint into that
+ * word's edge; without it the bytes are exact.
+ */
+export function rangeOf<T extends Point>(
+  a: T,
+  b: T,
+  snap?: (p: T, side: 'start' | 'end') => number,
+): Range {
+  const x = snap ? snap(a, 'start') : byteInRun(a.o, a.text, a.offset);
+  const y = snap ? snap(b, 'end') : byteInRun(b.o, b.text, b.offset);
   return x <= y ? { start: x, end: y } : { start: y, end: x };
 }
 
