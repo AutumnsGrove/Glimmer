@@ -10,7 +10,8 @@
 
 import { api, messageOf, type Doc, type Job, type Timeline } from './api.ts';
 import { afterFileEnds, needsNewerFile, takesUpNow } from './audio.ts';
-import { nextChapter } from './chapters.ts';
+import { chapterTitle, nextChapter } from './chapters.ts';
+import { adoptionFor } from './session.ts';
 import { buildLayout, type Paragraph } from './layout.ts';
 import {
   byteToIndex,
@@ -94,12 +95,14 @@ export class Player {
       this.waiting = false;
       this.tick();
       void this.holdAwake();
+      this.sessionState('playing');
       this.saver ??= setInterval(() => this.save(), SAVE_MS);
     });
     this.audio.addEventListener('pause', () => {
       this.playing = false;
       cancelAnimationFrame(this.frame);
       this.releaseAwake();
+      this.sessionState('paused');
       if (this.saver) clearInterval(this.saver);
       this.saver = null;
       this.save();
@@ -156,6 +159,18 @@ export class Player {
     });
     // The browser drops a screen wake lock whenever the page is hidden, so take it again on return.
     document.addEventListener('visibilitychange', this.onVisible);
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      this.sessionAction('play', () => {
+        if (this.audio.paused) this.toggle();
+      });
+      this.sessionAction('pause', () => {
+        if (!this.audio.paused) this.toggle();
+      });
+      this.sessionAction('previoustrack', () => this.sentence(-1));
+      this.sessionAction('nexttrack', () => this.sentence(1));
+      this.sessionAction('seekbackward', () => this.skip(-15000));
+      this.sessionAction('seekforward', () => this.skip(15000));
+    }
     this.audio.addEventListener('durationchange', () => {
       // With parts, the element's duration is one part's; the timeline carries the chapter's total.
       if (this.parts.length === 0 && Number.isFinite(this.audio.duration))
@@ -164,12 +179,20 @@ export class Player {
   }
 
   async open(id: string) {
+    // Returning to the reader adopts the player already running: no reload, no seek (D41).
+    if (adoptionFor(this.id, id) === 'keep' && this.doc) return;
+    // Opening another document saves the one playing before the swap.
+    if (this.id) this.save();
+    this.reset();
+    // `reset` bumps the epoch; this call only applies while it is still the current one, so a document
+    // abandoned before its requests land cannot overwrite the one that replaced it.
+    const epoch = this.epoch;
     this.id = id;
     this.loading = true;
     this.error = '';
     try {
       const doc = await api.getDocument(id);
-      if (this.destroyed) return;
+      if (this.destroyed || epoch !== this.epoch) return;
       this.doc = doc;
       this.voice = doc.voice;
       this.map = byteToIndex(doc.text);
@@ -177,31 +200,33 @@ export class Player {
       const saved = doc.progress?.chapter ?? 0;
       this.chapter = saved < doc.chapters.length ? saved : 0;
       const timeline = await api.getTimeline(id, this.chapter);
-      if (this.destroyed) return;
+      if (this.destroyed || epoch !== this.epoch) return;
       // Before the audio loads, so the load starts where the listener left off and does not start at zero.
       this.restore(timeline.words);
       this.apply(timeline, false);
     } catch (e) {
-      if (!this.destroyed) this.error = messageOf(e);
+      if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     } finally {
-      this.loading = false;
+      if (!this.destroyed && epoch === this.epoch) this.loading = false;
     }
   }
 
   /** Starts narration, and playback as soon as the first sentences exist. */
   async narrate() {
     this.error = '';
+    const id = this.id;
+    const epoch = this.epoch;
     try {
-      const { job } = await api.narrate(this.id, {
+      const { job } = await api.narrate(id, {
         voice: this.voice || undefined,
         chapter: this.chapter,
       });
-      if (this.destroyed) return;
+      if (this.destroyed || epoch !== this.epoch) return;
       this.job = job;
       this.playWhenReady = true;
       this.watch();
     } catch (e) {
-      if (!this.destroyed) this.error = messageOf(e);
+      if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     }
   }
 
@@ -213,20 +238,22 @@ export class Player {
   async setVoice(voice: string) {
     if (!voice || voice === this.voice || voice === this.switchingTo) return;
     this.error = '';
+    const id = this.id;
+    const epoch = this.epoch;
     try {
-      const { job } = await api.narrate(this.id, {
+      const { job } = await api.narrate(id, {
         voice,
         model: this.doc?.model,
         chapter: this.chapter,
       });
-      if (this.destroyed) return;
+      if (this.destroyed || epoch !== this.epoch) return;
       this.switchingTo = voice;
       this.job = job;
       // Carry on only if she was listening: choosing a voice while paused must not start the audio.
       this.playWhenReady = this.playing;
       this.watch();
     } catch (e) {
-      if (!this.destroyed) this.error = messageOf(e);
+      if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     }
   }
 
@@ -239,6 +266,7 @@ export class Player {
     if (n === this.chapter || n < 0 || n >= count) return;
     const epoch = ++this.epoch;
     this.chapter = n;
+    this.updateSession();
     // Everything of the old chapter goes: its audio, its words, its job and the poll watching it.
     if (this.poll) clearTimeout(this.poll);
     this.poll = null;
@@ -279,13 +307,15 @@ export class Player {
   /** Narrates every chapter that is not recorded yet, in the voice she is hearing. */
   async narrateRest() {
     this.error = '';
+    const id = this.id;
+    const epoch = this.epoch;
     try {
-      const { job } = await api.narrate(this.id, { voice: this.voice || undefined });
-      if (this.destroyed) return;
+      const { job } = await api.narrate(id, { voice: this.voice || undefined });
+      if (this.destroyed || epoch !== this.epoch) return;
       this.job = job;
       this.watch();
     } catch (e) {
-      if (!this.destroyed) this.error = messageOf(e);
+      if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     }
   }
 
@@ -349,20 +379,80 @@ export class Player {
   }
 
   destroy() {
+    if (this.destroyed) return;
     this.destroyed = true;
     document.removeEventListener('visibilitychange', this.onVisible);
-    this.releaseAwake();
     this.save();
-    cancelAnimationFrame(this.frame);
-    if (this.poll) clearTimeout(this.poll);
-    if (this.saver) clearInterval(this.saver);
+    this.reset();
+  }
+
+  /** Stops whatever is playing and clears the document's state, without making the player unusable. */
+  private reset() {
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
+    cancelAnimationFrame(this.frame);
+    if (this.poll) clearTimeout(this.poll);
+    if (this.saver) clearInterval(this.saver);
+    this.poll = null;
+    this.saver = null;
+    this.releaseAwake();
+    this.doc = null;
+    this.words = [];
+    this.paragraphs = [];
+    this.job = null;
+    this.chapter = 0;
+    this.current = -1;
+    this.hasAudio = false;
+    this.ready = false;
+    this.playing = false;
+    this.waiting = false;
+    this.positionMs = 0;
+    this.durationMs = 0;
+    this.resumeMs = null;
+    this.playWhenReady = false;
+    this.switchingTo = null;
+    this.voice = '';
+    this.error = '';
+    this.loading = true;
+    this.src = '';
+    this.latest = '';
+    this.parts = [];
+    this.partIndex = 0;
+    this.partStartMs = 0;
+    this.epoch++;
+    this.sessionState('none');
+  }
+
+  /** The lock screen's now-playing: the book and its chapter, and what it can do. */
+  private updateSession() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (typeof MediaMetadata === 'undefined') return;
+    const c = this.doc && this.doc.chapters.length > 1 ? this.doc.chapters[this.chapter] : null;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: this.doc?.title ?? 'Vesper',
+      artist: c ? chapterTitle(c) : '',
+      album: 'Vesper',
+    });
+  }
+
+  private sessionAction(action: MediaSessionAction, handler: MediaSessionActionHandler) {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler);
+    } catch {
+      // A browser that does not offer this action still has the others.
+    }
+  }
+
+  private sessionState(state: MediaSessionPlaybackState) {
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = state;
+    }
   }
 
   /** Takes a timeline in. `autoplay` is true when this is the audio the listener asked for. */
   private apply(t: Timeline, autoplay: boolean) {
+    this.updateSession();
     // A voice she just asked for is the one swap that cannot wait: it takes over the moment its recording
     // reaches her word, and that is the point of asking.
     const asked = this.switchingTo !== null;
@@ -522,9 +612,12 @@ export class Player {
         }
       } catch (e) {
         // A poll that failed leaves no job to follow, so a voice that was waiting to take over never will. Clear
-        // it, or the chip keeps promising it and `setVoice` refuses to try the same one again.
-        this.switchingTo = null;
-        if (!this.destroyed) this.error = messageOf(e);
+        // it, or the chip keeps promising it and `setVoice` refuses to try the same one again. A request from a
+        // superseded document says nothing about this one, so it is dropped first.
+        if (epoch === this.epoch) {
+          this.switchingTo = null;
+          if (!this.destroyed) this.error = messageOf(e);
+        }
       }
     };
     this.poll = setTimeout(step, 0);
@@ -581,3 +674,6 @@ export class Player {
     api.saveProgress(this.id, w[CHUNK], w[INDEX]).catch(() => (this.lastSaved = ''));
   }
 }
+
+// One player for the tab. The reading route adopts it, so leaving the reader keeps the audio playing.
+export const player = new Player();
