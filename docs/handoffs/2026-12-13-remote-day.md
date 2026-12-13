@@ -1,37 +1,85 @@
-# 2026-12-13: the remote day
+# 2026-12-13: the unattended day
 
-A runbook for one long, unattended session in a remote runner. Autumn is driving and cannot answer
-anything, so every question this file can anticipate is answered here, and every one it cannot is a judge
+(The file keeps its old name, `2026-12-13-remote-day.md`, because links point at it. It was first written for a
+cloud session; on 2026-12-13 Autumn changed where it runs, and §0 says how.)
+
+A runbook for one long, unattended session. It runs under Pi on Autumn's own laptop, which sits next to her in
+the car on her phone's hotspot while she drives and listens to an audiobook from the library. She is not
+interacting with it at any point, and that is the design, not a fault: she cannot answer anything, so every question this file can anticipate is answered here, and every one it cannot is a judge
 call you make, do, and write down.
 
 You may open several branches and several pull requests. You may merge your own pull requests under §4.
-You are expected to finish the queue in §3 in order and leave `main` green and the tree clean.
+You are expected to finish the queue in §3 in the order the table gives and leave `main` green and the tree clean.
 
 **Read in this order:** this file, then `AGENTS.md`, then `PLAN.md` (which wins over every other document),
 then `docs/handoffs/2026-12-11-night-session.md` §4 and §U3–U7, which is the full brief for today's queue.
-`~/Documents/CLAUDE.md` does not apply here; that is Autumn's laptop.
+`~/Documents/CLAUDE.md` applies today, because this runs on Autumn's laptop. Where it and this file disagree
+about the day's rules, this file wins; `AGENTS.md` and `PLAN.md` win over both.
+
+---
+
+## 0. The machine, and keeping it awake
+
+Today's runner is Pi on Autumn's laptop, so the machine already has her git identity, her `gh` login, her
+toolchain, her SSH keys and her Tailscale. It is on her phone's hotspot with good reception and she will not
+touch it. Three consequences:
+
+**Keep the laptop awake, first thing, before anything else.** The screen must not dim, lock or sleep, because
+nobody will lean over to press a key. On macOS, `caffeinate` does it for as long as it runs: `-d` keeps the
+display awake, `-i` the system from idle sleep, `-m` the disk, `-s` the system on power, `-u` declares the user
+active. Start one that does not stop on its own and remember its process id:
+
+```bash
+nohup caffeinate -dimsu >/dev/null 2>&1 &
+echo $! > /tmp/vesper-day.caffeinate
+disown
+sleep 1
+kill -0 "$(cat /tmp/vesper-day.caffeinate)" && echo "caffeinate running"
+pmset -g assertions | grep -i "PreventUserIdleDisplaySleep\|PreventUserIdleSystemSleep"
+```
+
+Both assertions must show `1`. If `caffeinate` is missing or the assertions do not show, say so at the top of
+the day report and carry on: this is a convenience, not a gate. Do not run `pmset` to change a setting and do
+not use `sudo` for any of it. A closed lid still sleeps the machine and a manual lock still locks it, so the
+lid stays open and the charger stays in; say in the report if the battery was under 30% at any check.
+
+**Turn it back off as the very last step of the day**, after the day report is merged and `main` is confirmed
+green, even if the day ended early or in failure:
+
+```bash
+kill "$(cat /tmp/vesper-day.caffeinate)" 2>/dev/null; rm -f /tmp/vesper-day.caffeinate
+pmset -g assertions | grep -i "PreventUserIdle"   # both should now read 0 unless something else holds them
+```
+
+"Back to regular" means the process is gone, nothing else: there is no setting to restore. If the session dies
+before it gets there, the process keeps running until Autumn runs `pkill caffeinate` or the laptop reboots, and
+the report says so.
+
+**Treat the network as a hotspot, not a datacentre.** It will drop and come back. A fetch, `git push`, `gh`
+call or `pnpm install` that fails on a reset connection is retried with a growing wait, up to four times,
+before it counts as a failure, and a CI wait is `gh pr checks <n> --watch`, never a tight loop. A hotspot has
+a data cap: do not download anything large that is not needed (no full image pulls on this machine; CI builds
+the image).
 
 ---
 
 ## 1. Setup, before the first line of code
 
-1. **Identity.** Commit as her, so the work is hers on GitHub:
+1. **Identity.** This laptop already commits as her. Check, do not set globally:
 
    ```bash
-   git config user.name "Autumn Brown"
-   git config user.email "autumn@grove.place"
-   git config --global user.name "Autumn Brown"
-   git config --global user.email "autumn@grove.place"
-   git config --global init.defaultBranch main
+   git config user.email    # must print autumn@grove.place
+   git config user.name     # must print Autumn Brown
    ```
 
-   Every commit must carry that author and committer. Never commit as the runner, never set a second
-   identity for a single commit.
+   If either is wrong, set it for this repository only (`git config user.name ...` without `--global`) and say
+   so in the report. Never change global git config on her machine. Every commit carries that author and
+   committer; never set a second identity for a single commit.
 
 2. **GitHub auth.** `gh auth status` must show her account (`AutumnsGrove`). If it shows anything else,
    stop and say so in the day report: do not push or merge with another identity.
 
-3. **Toolchain.** `make check` needs Go 1.27.4 (from `go.mod`), Node 26, pnpm 10.32.1, `gofumpt` (0.12.0, or
+3. **Toolchain.** This is her machine, so most of this is probably there already: check each with its version flag and install only what is missing. `make check` needs Go 1.27.4 (from `go.mod`), Node 26, pnpm 10.32.1, `gofumpt` (0.12.0, or
    it falls back to `go run`), `staticcheck` 0.8.2 and `golangci-lint` 2.15.0 on `PATH`, plus a C compiler
    for `-race`. Node 25 and later ship no corepack, so install pnpm by its pinned version:
 
@@ -84,12 +132,21 @@ yours, adapt to it and say so, rather than duplicating or undoing it.
 
 **Never, at all:**
 
-- **The potato.** It is mid-job on `r217.8014822`: do not ssh to it, do not run the update watcher, do not
-  recreate containers, do not `git pull` its checkout. U6 changes `docker-compose.yml` in this repo only.
-- **Secrets.** No key, token or password in the repo, a log, a fixture, a test, a commit message or the
-  report. No `.env` ever.
-- **Money.** Do not run a paid model. There is no OpenRouter key in this environment and do not look for
-  one; the paid fallback is a live check for Autumn.
+- **The potato, beyond what this paragraph allows.** The laptop is on the tailnet, so `ssh` to the potato
+  works, and it may be used for **looking**: `docker ps`, `docker logs`, `~/Vesper`'s `vesper doctor`, `df`, the
+  update-signal files and the backup timer's last run. Before anything else, run `docker ps` and read the
+  job state; if a narration job is running (the potato was mid-job on `r217.8014822` on 2026-12-12), change
+  nothing on the box at all. The day's work never needs the box to change, so do **not** run the update
+  watcher, recreate or restart a container, `git pull` its checkout, edit its `.env`, or touch its data.
+  Deploying what the day merges is Autumn's step afterwards, and the U6 pull request says so.
+  The one exception is the extra slice in §3, with the limits written there.
+- **Secrets.** No key, token or password in the repo, a log, a fixture, a test, a commit message, a pull
+  request or the report. The `cf` CLI on this laptop may mint a scoped token when a slice needs one (the extra
+  slice only); the value goes straight to where it is used and is never printed, echoed, written to `/tmp` or
+  pasted into a command line that lands in shell history. No `.env` is ever committed.
+- **Money.** Do not run a paid model, and do not spend anything on Cloudflare beyond the free operations a
+  slice names. The laptop may hold an OpenRouter key; do not look for it and do not use it, and do not point
+  anything at the paid fallback. The paid path is a live check for Autumn.
 - **Tests that lie.** Do not skip, disable or quarantine a test to get green, and never `--no-verify`.
 
 **A red `main` blocks the queue.** If a merge turns `main` red, drop everything, fix it in its own pull
@@ -106,12 +163,20 @@ are given; do not improvise. Tick this table as you go, in the day report:
 
 | # | Slice | Branch | Decision | State |
 |---|---|---|---|---|
-| 1 | The shelf on a laptop, and deleting | `feat/the-shelf-on-a-laptop` | next free | |
-| 2 | Bookmarks | `feat/bookmarks-in-the-margin` | next free | |
-| 3 | A player that outlives the screen | `feat/a-player-that-outlives-the-screen` | next free | |
-| 4 | Settings and the update handshake | `feat/settings-and-the-update` | next free | |
-| 5 | The audit | `feat/the-audit` | none | |
-| extra | Only if all five are merged: S5, the vault cold fetch | `feat/the-cold-fetch` | next free | |
+| 1 | Bookmarks (U4) | `feat/bookmarks-in-the-margin` | next free | |
+| 2 | Annotations, the API (U4b) | `feat/annotations-api` | next free | |
+| 3 | Annotations, in the reader (U4c) | `feat/annotations-in-the-reader` | next free | |
+| 4 | The shelf on a laptop, and deleting (U3) | `feat/the-shelf-on-a-laptop` | next free | |
+| 5 | A player that outlives the screen (U5) | `feat/a-player-that-outlives-the-screen` | next free | |
+| 6 | Settings and the update handshake (U6) | `feat/settings-and-the-update` | next free | |
+| 7 | The audit (U7) | `feat/the-audit` | none | |
+| extra | Only if all seven are merged: S5, the vault cold fetch | `feat/the-cold-fetch` | next free | |
+
+**Why the order changed.** Autumn asked on 2026-12-13 for notes and highlights to be in the day's queue and
+to come as early as possible, so bookmarks and annotations go first and share one list (`Marks.dc.html`).
+The U-numbers are names, not an order: U3 still needs nothing from U4 and U4b, and the shelf waits only
+because she asked for the other work first. If the day ends early, the shelf and the three that follow it are
+what slips, in that order, and the day report says so.
 
 The night brief labels these D36 to D39. That was true when it was written and is not any more: D36 went to
 #54. Take the next free number from `PLAN.md` each time, in order, and write the numbers you used in the
@@ -155,15 +220,105 @@ from before this day's naming; use the names in the table.
   that resolves to a sentence the document no longer has is not an error. Handler tests for every status
   code. The `bookmarks` table already exists. `docs/API.md` stops at §6 today: write these as its **§5b**,
   beside `progress` and `appearance`, in the file's existing style, in this pull request.
-- UI: a header button toggles a bookmark at the current word; a list in the laptop's rail and the phone's
-  contents sheet; tapping one seeks there (same path as tapping a word) and may change chapter; a mark in
-  the text margin is nice, never carried by colour alone and never a layout shift.
-- `note` stays empty. Do not build a notes editor; say so in the pull request.
-- **The bookmark list is not drawn**, so this slice includes a board: copy the nearest board's structure,
-  add it to `mockups/`, `canvas.json` and the README table, and render the preview (§6).
+- UI: a header button toggles a bookmark at the current word; tapping one in the list seeks there (same path
+  as tapping a word) and may change chapter; a mark in the text margin is nice, never carried by colour
+  alone and never a layout shift. Deleting a bookmark is confirmed (the intake lists clearing bookmarks as
+  irreversible).
+- **The list is drawn now:** `mockups/Marks.dc.html` (the phone's Marks tab in the contents sheet) and
+  `mockups/AnnotateLaptop.dc.html` (the laptop rail's Marks tab), stills in `mockups/previews/`, and the
+  header's bookmark toggle is in `Annotate.dc.html`. Build the list, the sheet, the rail tab and the toggle to
+  those boards, with **bookmark rows only** (the phone reaches Marks from the contents sheet's second tab, the same Contents | Marks pair as the laptop rail; the header keeps its Aa and More buttons): the boards also show highlights and notes, and those arrive in
+  the next two slices, so draw nothing for them here and do not build the Highlights or Notes filter chips
+  yet. Build the list as one component that takes rows of a kind, so the next slice adds kinds rather than a
+  second list. The Copy Markdown and Download buttons belong to U4b, so leave them out. The laptop pane's
+  header gets the bookmark toggle beside Focus and Aa, as the board shows.
+- `note` stays empty on a bookmark. Notes belong to annotations (U4b and U4c); say so in the pull request.
 - Record the next free decision number.
 - Tests: the pure sort-and-label function in TypeScript; the store round trip, ordering, and
   delete-cascades-with-its-document in Go.
+
+### U4b. Annotations, the API
+
+- Branch: `feat/annotations-api`. Context: `PLAN.md`, "After S6: read, annotate, cast" (S7), and issue #58.
+  Written on 2026-12-13 at Autumn's request; her answers are in the issue: highlights, notes and a Markdown
+  export, no auto-sync into Obsidian. Read both before you start.
+- **Migration `0007_annotations.sql`** (append-only; check `ls internal/store/migrations` first and take the
+  next number if it moved): a table `annotations(id, doc_id, start_off, end_off, quote, note, color,
+  created_at, updated_at)` with an index on `(doc_id, start_off)`, offsets being UTF-8 byte offsets into the
+  document text like every other position (D25). `color` is one of `sky`, `rose`, `green`, `violet`; the
+  server refuses any other. `note` is empty or text. `DeleteDocument` removes a document's annotations the
+  way it removes its bookmarks (a cascade, tested).
+- **Never edit the text.** An annotation is a row beside the text. #42 plans to reparse a document in
+  place, keeping its id while the text and every offset can change, so an annotation keyed on `doc_id` alone
+  would point at moved text. `quote` is stored so the reparse can remap by it, as #42 defines for progress and
+  bookmarks (that remap is #42's work, not this slice's). On read, return `stale: true` for a row whose
+  `text[start:end]` no longer equals its `quote`, and never drop or hide one.
+- **Endpoints** (write them as `docs/API.md` §5c, in the file's style, in this pull request):
+  `GET /api/v1/documents/{id}/annotations` (ordered by `start`), `POST` (`{start, end, color, note?}` with
+  `quote` filled in by the server from the text, so a client cannot store a quote that is not in the
+  document; `201`; `400` for an empty range, an end past the text or an offset inside a character; `404` for
+  an unknown document), `PATCH /api/v1/annotations/{id}` (`color` and `note` only; offsets never move) and
+  `DELETE /api/v1/annotations/{id}`. Bounds, stated in the doc: a quote of at most 4,000 bytes, a note of at
+  most 4,000 bytes, 5,000 annotations per document. Handler tests for every status code.
+- **Export:** `GET /api/v1/documents/{id}/annotations.md` returns `text/markdown; charset=utf-8`. The shape is
+  one document of Markdown a person can drop into an Obsidian vault:
+
+  ```markdown
+  # <title>
+
+  ## <chapter title>
+
+  > <the quote, line breaks kept, one `>` per line>
+
+  <the note, if any>
+
+  <!-- vesper: <annotation id> -->
+  ```
+
+  Chapters in book order, annotations in text order inside a chapter, bookmarks left out, a chapter with no
+  annotations left out, a stale annotation exported with `(the text has changed)` after its quote. No em
+  dashes in anything the server writes. A golden-file test covers a book with two chapters, a note with a
+  blank line in it, a quote with a Markdown character in it (escape it so it cannot become a heading or a
+  list) and a stale row.
+- Overlap: two annotations may overlap; it is not an error, and the list sorts by `start` then `id`. Say so in
+  the doc.
+- Record the next free decision number: annotations are rows over offsets, never edits (D18's rule applied to
+  marks), and the export is the only door out.
+- Tests: the store round trip and the cascade in Go, every handler status, the export golden.
+
+### U4c. Annotations, in the reader
+
+- Branch: `feat/annotations-in-the-reader`, off `main` after U4b is merged.
+- Mockups: `Annotate.dc.html`, `Note.dc.html`, `Marks.dc.html`, `AnnotateLaptop.dc.html`, with their stills.
+  Build to them and read `mockups/README.md`'s "Marks" notes for what each control does.
+- **Selection to an offset.** This is the hard part, so do it first and with a test. A narrated word span has
+  `data-w` and the timeline knows its byte offsets; text with no timeline yet is drawn as `raw` sentences
+  with no word spans. A selection has to resolve to byte offsets in both, with the one UTF-16 to UTF-8
+  conversion the player already has (`web/src/lib/timeline.ts`, which the plan says is the only one: do not add
+  a second). Choose how (a `data-o` offset on each rendered text run is the obvious way) and write the choice
+  in the decision.
+- **Drawing marks without churn.** Do not put a class on every word span: `Reader.svelte` marks the current
+  word on the DOM directly for this reason. Either wrap only the ranges that are marked, or use the CSS
+  Custom Highlight API where the browser has it. If you use that API, check iOS Safari's support and keep a
+  fallback, because the iPad is the main reading device. Say which you chose and why.
+- **The menu.** A selection shows the floating three-control menu; tapping a highlight shows the edit menu;
+  every control is at least 44 px; Highlight applies the last-used color and remembers it for the tab; `H`
+  and `N` on a laptop; `Esc` clears the selection. While a selection exists the reader must not scroll
+  itself to follow the voice (reuse the `lastUser` hold in `Reader.svelte`), and focus mode still works.
+  Remove and Delete are confirmed, with the same dialog the shelf's delete uses if it exists by then, or a
+  small confirm of the same shape if it does not (the shelf is later in this day's queue).
+- **The Marks list gains its kinds:** highlights and notes, the Highlights and Notes filter chips, and the
+  Copy Markdown and Download .md buttons, which call the export endpoint. Notes is a subset of Highlights
+  (a highlight with a note).
+- **Never carried by colour alone:** a mark is a tint plus a 2 px underline, a note adds the glyph, the
+  selected filter chip carries a check. Reduced motion: no animation beyond what the app already has.
+- Deviations from the boards go into the boards in the same pull request, with the stills rendered again (§6).
+- Record the next free decision number if you made a choice worth recording (the offset mapping, the drawing
+  method).
+- Tests: the selection-to-offset mapping, including a multi-byte character, a selection across two
+  paragraphs and one across a mark; the mark-merge and sort logic; the markdown request. Browser check at 390,
+  1024 and 1440 per §5, with the 44 px sweep run with the menu, the edit menu and the note sheet open.
+
 
 ### U5. A player that outlives the screen, the mini player, and navigation
 
@@ -208,7 +363,7 @@ from before this day's naming; use the names in the table.
   the `./update-signal:/update-signal` mount and the variable in `docker-compose.yml` in the same commit
   that first reads them, `docs/INSTALL.md` and `docs/UPDATE.md` §8 updated, container still `read_only`.
 - **The pull request must say that the potato needs a `git pull` in `~/Vesper` before its next update**,
-  because the watcher changes the image and not the compose file. Do not do it yourself.
+  because the watcher changes the image and not the compose file. Do not do it yourself, even though the laptop can reach the box: deploying is Autumn's step.
 - Record the next free decision number.
 - Tests: Go handler tests with a temp directory for every path (check, apply, 409, missing directory, a
   control character in `available.json`, a stale heartbeat), plus the TypeScript for the "update
@@ -229,8 +384,19 @@ from before this day's naming; use the names in the table.
 
 There is one independent item worth doing, off `main` and unrelated to the UI stack: **S5, the vault cold
 fetch**. A missing segment file is still a 503 that says the fetch is not built; R2 has the copies (D22).
-Read `PLAN.md` §S5 and the night brief's §5 before starting. Do not start it unless U3–U7 are all merged,
-and say in its pull request that it is outside the day's queue.
+Read `PLAN.md` §S5 and the night brief's §5 before starting. The laptop has the `cf` CLI (Cloudflare's, new,
+not on the cloud machine), so this slice can finally be done against the real bucket. D22 says the app's cold
+fetch needs **its own read-only credential**, a second token with its own line, never the backup's: mint one
+with `cf`, scoped to the `vesper-backups` bucket and read-only, and use it for the integration test from the
+laptop only. Writing it into the potato's `~/Vesper/.env` and restarting the container is the one change to the
+box that this runbook still does not make: leave it as step one of the report's next three things, with the
+exact variable name and where the value is stored on this laptop (never the value). Check `cf`'s help for its
+current flags before using it, since it is brand new, and say in the pull request what you ran. Do not start it unless every slice in the table is merged, and say in its pull request that it is outside the
+day's queue.
+
+**Never start S8 (silent reading) or S9 (a cast of voices).** Neither is in today's queue. Autumn has said the
+cast is far further out and not to spend today on it, so if the whole queue and the extra slice are done, stop
+and write the report rather than reaching for them.
 
 ---
 
@@ -297,9 +463,32 @@ while `main` is red.
 
 ## 5. Verifying a UI slice in this environment
 
-There is **no voice box and no tailnet here**, so the "narrated with the real voice box" gate in
-`docs/handoffs/2026-12-11-night-session.md` §4.2 item 6 cannot be met today. Use fixtures for the browser
-work and list "real voice box, real device look" as Autumn's check in the pull request and the report.
+The laptop can reach the tailnet and **one voice box will be on and working all day**, so the gate in
+`docs/handoffs/2026-12-11-night-session.md` §4.2 item 6 ("tried with the real voice box") can be met today, for
+free. Do it from the laptop, not the potato, and never touch the potato's data:
+
+```bash
+# which box is up: the addresses are in PLAN.md (Voices) and docs/INSTALL.md; ask each for /health
+# run Vesper from source against a throwaway data directory, with the paid fallback OUT of the chain
+env -u VESPER_OPENROUTER_KEY VESPER_DATA_DIR="$(mktemp -d)" VESPER_TTS_URL="https://<the box that answered>" make run
+```
+
+- `VESPER_OPENROUTER_KEY` must be unset for that process (the `env -u` above), so a sleeping box can never
+  fall through to a paid chapter. If the box stops answering, the narration fails and the check is reported as
+  not done; it is never retried through OpenRouter.
+- The data directory is a fresh temporary one, so recordings land there and not in the potato's vault. A real
+  narration costs the Mac a few seconds of work and nothing else: narrate a few paragraphs (use accents, curly
+  quotes and a hyphenated word, as §4.2 says), not a book.
+- Every route except `/healthz` needs `Tailscale-User-Login`, which `tailscale serve` supplies on the box and
+  nothing supplies locally. In Playwright set it with `extraHTTPHeaders` for the throwaway run (any value that
+  is clearly a test, such as `autumn@grove.place`), and never commit it into a fixture.
+- Use this for the slices where it matters (the reader, bookmarks, annotations, the player that outlives the
+  screen), once per slice, and write in the pull request which box answered and what was narrated. If no box
+  answers, say that, fall back to fixtures, and list "real voice box" as Autumn's check as before. Never route
+  a test through the paid fallback.
+- Everything that does not need audio, which is most of the queue, still uses fixtures, because they are
+  faster and do not depend on a Mac being awake.
+
 Everything else in §4.2 applies.
 
 An item is done when: `make check` is green; it matches its mockup at the widths that frame covers, looked
@@ -369,13 +558,13 @@ table. If a still will not render cleanly in 20 minutes, commit the board withou
 
 A deviation from a board is fixed in the board, in the same pull request, with the still rendered again.
 Two such fixes already landed (#52): the speed row shows the player's six rates, and the laptop reader no
-longer draws a bookmark button.
+longer draws a bookmark button. (U4 adds a bookmark toggle back: see `AnnotateLaptop.dc.html`.)
 
 ---
 
 ## 7. Timeboxing, and how to stop
 
-Estimates: U3 and U4 about 2.5 hours each, U5 about 3, U6 about 3, U7 about 1.5, plus a review round each.
+Estimates: U3 and U4 about 2.5 hours each, U4b about 2, U4c about 3.5, U5 about 3, U6 about 3, U7 about 1.5, plus a review round each.
 The session is long but finite, and this runner cannot ask what to do at the end of it.
 
 - **Finish what you start.** If a slice passes its estimate by half, finish it and stop the queue rather
@@ -383,6 +572,7 @@ The session is long but finite, and this runner cannot ask what to do at the end
   is a bad one.
 - **Do not start U6 if you do not believe you can finish it and get it merged**, because a settings screen
   with no handshake behind it is worse than none.
+- **Every way of stopping ends the same way:** the report, `main` confirmed green, then §0's `caffeinate` off.
 - **Never leave the tree dirty.** Everything is committed, `git status` is empty, and no temporary file or
   screenshot is in the repo, even if you have to push a branch and stop.
 - **If a slice must stop mid-way**: commit what is coherent, push the branch, and open a **draft** pull
@@ -400,11 +590,12 @@ anything you had to decide alone. The report at the end is written from it, not 
 
 One pull request at the end, `docs/handoffs/2026-12-13-day-report.md`, merged: the pull requests in merge
 order, the judge calls you made alone and why, what you could not check here (the real voice box, a real
-iPad look, the potato), the state of `PLAN.md`'s status rows, what is left of the queue, and the next three
+iPad look, the potato, which was looked at and not changed), the state of `PLAN.md`'s status rows, what is left of the queue, and the next three
 things to do. That is the thing Autumn reads first when she is back at a keyboard.
 
 Also in that pull request: any `PLAN.md` status row that is now true but was not updated by its own slice,
-and the night handoff if there is work in flight. Then confirm `main` is green and stop.
+and the night handoff if there is work in flight. Then confirm `main` is green, then **turn `caffeinate` off
+(§0)**, and stop. That is the last command of the day on every path: a finished queue, a stopped one, or a failure.
 
 ---
 

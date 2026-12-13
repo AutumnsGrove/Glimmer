@@ -33,6 +33,10 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
 | `LibraryLaptop.dc.html` | laptop, with a detail panel | `previews/library-laptop.png` |
 | `Add.dc.html` | phone, add text, link or file | `previews/add-phone.png` |
 | `Resume.dc.html` | phone, resume prompt | `previews/resume-phone.png` |
+| `Annotate.dc.html` | phone, a selection with its chip menu, an existing highlight with a note, the header's bookmark toggle | `previews/annotate-phone.png` |
+| `Note.dc.html` | phone, the note sheet: the quote, the note, the color, delete, cancel, save | `previews/note-phone.png` |
+| `Marks.dc.html` | phone, the Marks list: bookmarks, highlights and notes by chapter, with export | `previews/marks-phone.png` |
+| `AnnotateLaptop.dc.html` | laptop, the rail's Marks tab, the edit menu on an existing note, the bookmark button, two new keys | `previews/annotate-laptop.png` |
 
 ## Decisions the boards encode
 
@@ -53,7 +57,24 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
 - **Placeholders.** The sample book is Moby-Dick (public domain). Titles, durations and percentages
   in the library are made up. The typeface choices on the Appearance board are not final.
 
+- **Marks (S7, `PLAN.md`).** A mark is a bookmark, a highlight, or a highlight with a note. Selecting text
+  opens a floating menu of three controls: Highlight (applies the last color), Note, Copy. Tapping an
+  existing highlight opens Note, the four colors, Copy and Remove. A highlight is a tint with a 2 px
+  underline in its own color, so it never looks like the read tint or the pill, and a note adds a small
+  speech-bubble glyph after the text: the state is the underline and the glyph, and the color only says which.
+  The four mark colors (Sky, Rose, Green, Violet) are separate from the pill color and do not change with it.
+- **Marks list.** One sheet on a phone, the rail's second tab on a laptop (Contents | Marks). Filters are
+  All, Bookmarks, Highlights, Notes, with the selected one carrying a check as well as its fill. Each row
+  seeks on tap. Export is two buttons: Copy Markdown and Download .md.
+- **The header.** A phone's header has the bookmark toggle, Aa and More, as before; More opens the contents sheet, whose second tab is Marks, the same Contents | Marks pair as the laptop rail. The laptop pane's header has the
+  bookmark toggle beside Focus and Aa. The bookmark toggle is the one new control the bookmark slice builds.
+- **Keys on a laptop.** `H` highlights the selection and `N` opens the note.
+- **Confirmation.** Remove (the edit menu) and Delete (the note sheet) are destructive, so each asks first, with the
+  same dialog the library's delete uses. That dialog is not part of these boards.
+- **Not drawn here.** The on-screen keyboard (the note sheet lifts above it), selection handles' hit areas
+  beyond the system's own, and what a mark looks like on text the narration has not reached (it is the same).
+
 ## Not drawn yet
 
-Settings and the update handshake (D20), bookmarks, and the cold-fetch spinner for a chapter that has
+Settings and the update handshake (D20), and the cold-fetch spinner for a chapter that has
 to come back from the vault.
