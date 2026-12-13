@@ -505,6 +505,68 @@ no service at all.
 
 Everything at 0 through 5 is unchanged from the standard.
 
+### After S6: read, annotate, cast
+
+Three ideas that turn Vesper from a narrator into the place she reads books. Nothing here is decided, so
+no D-number is spent. Each has an issue with the feasibility notes, and each is its own slice.
+
+| # | Stage | What it is | Status |
+|---|---|---|---|
+| S7 | Annotations | Select text, get a custom chip menu (highlight, note, copy), keep the result as offset ranges in the one text string, export a book's annotations as Markdown for her Obsidian vault | idea, first to build |
+| S8 | Silent reading | A "read silently" mode in the same pane: audio and highlight off, an optional paged layout with an animated page turn that respects reduced motion | idea |
+| S9 | Cast | Several voices in one book. A cast of characters, each with a voice, and a map of which lines each one speaks. A spike measures Jev first | idea, spike before design |
+
+**Why they fit what exists.** The canonical text is one string and every position is a byte offset into it,
+so a highlight is two offsets and a note, never a second coordinate space. A segment is already addressed by
+`sha256(text + spec)` and the voice is in the spec (D10, D16), so a sentence can be spoken in a different
+voice without a new storage model. The reader already draws text that has no audio, as the `raw` sentences
+of a chapter that has not been narrated, so silent reading starts from a working pane.
+
+**What each one costs, honestly.**
+
+- *S7* is the smallest. The `bookmarks` table has existed since migration 0001 and nothing reads or writes
+  it. Highlights need start and end offsets, which `bookmarks` does not have, so it is a new migration, and
+  the reader needs a way from a text selection back to an offset for words that have no timeline yet. The
+  document id is the hash of the text, so a regenerated document (#42) is a new id: an annotation stores
+  its quoted text beside its offsets so it can be re-anchored, never silently dropped. Export is an
+  endpoint that returns Markdown, which is also the first thing S6's bearer-token door can carry.
+- *S8* is small if it stays in the one pane, and large if it becomes a second view. Position stays one
+  offset. Pagination is the new part, and it has to survive the three widths (D31's layouts) and a change of
+  text size.
+- *S9* is the biggest and the only one that touches the pipeline. Four things have to change: the chunker
+  never crosses a paragraph but a sentence can hold two speakers (`"No," said the Youth.`), so a chunk has
+  to split at a quotation boundary; a job carries one voice (D23), so it has to carry a cast; the voice
+  picker's "last voice wins" rule (D30) needs a cast to be the thing that was last chosen; and the paid
+  fallback renders a chapter in one voice (D15, D35), so a cast book on that path is either one voice or
+  refused, and that has to be said out loud. What does not change: one timeline, one chapter file, speed as
+  `playbackRate`, and every voice a box serves at the same format, which D13 needs.
+
+**Finding who speaks (S9).** Two shapes of book need two tools, and the cheap one comes first.
+
+- A script, such as *The Courage to Be Disliked* (labelled Philosopher and Youth lines, an overview voice
+  between them), is parsed deterministically. It costs nothing and sends nothing anywhere.
+- Prose dialogue, such as *A Closed and Common Orbit*, is a classification problem: for each quoted span,
+  which of these characters said it. Jev is a fit for exactly that. It is a decision model from TypeSafe
+  that returns a choice among options she defines, with a probability for each, no generated text, and
+  input-only pricing (about $0.042 per million tokens when measured on its release). It is reachable through
+  `openrouter.ai`, which is already an allowed host, with `VESPER_OPENROUTER_KEY`. The text of a book leaves
+  the box when it runs, so it is a thing she starts per document, behind a note that says so and an estimate
+  of what it will cost, never something that happens on add. Same stance as #40.
+- The result is a sidecar: the cast, and for each span a speaker and the model's confidence. The canonical
+  text is never edited to carry it (D18). Low-confidence spans are shown to her to correct, and a correction
+  is stored as hers and never overwritten by a re-run.
+- A statistical or rule-based pass for prose is the free fallback worth measuring in the spike, but the
+  expectation is that "said X" tags alone leave too many untagged lines to be enough.
+
+**The spike comes before the design.** It follows the shape of X1 and the ingest feasibility spike: a
+throwaway harness in `docs/spikes/`, a few real passages (one script, one prose novel, with her own
+attribution as the gold), Jev's accuracy per span, how often a wrong guess has a low confidence, what a whole
+book costs, and how long it takes. Only then does S9 get decisions and a design. Not built, and not in v1.
+
+**Order.** S7, then S8, then the S9 spike. S7 comes first because it is the smallest, it is useful the same
+day on the book she is reading, and the select-and-chip menu it builds is the one S8 and S9's correction
+screen reuse.
+
 ---
 
 ## Decisions
