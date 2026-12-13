@@ -1,0 +1,12 @@
+-- Migration 0008: index the segment text the library list joins on.
+--
+-- `Readings` finds a chunk's recording by the pair (text, spec), because a segment id hashes those two and the
+-- join was written to avoid hashing in Go. Without an index on `text`, SQLite answers that join by scanning
+-- every segment once per chunk: on the box's own library (14,988 chunks against 2,538 segments) one page of
+-- the list took **47.7 s**, and because the store holds a single connection that query stopped every other
+-- request and both narration workers for its whole run. With this index the same page is **0.26 s**, and the
+-- plan becomes `SEARCH g USING INDEX segments_text_spec (text=? AND spec_json=?)` instead of `SCAN g`.
+--
+-- (text, spec_json) in that order: the equality is on both columns, and text is the one that narrows first.
+-- `segments_text_hash` cannot serve this join, since the hash is what the join deliberately does not compute.
+CREATE INDEX segments_text_spec ON segments (text, spec_json);

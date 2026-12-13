@@ -255,6 +255,21 @@ type Reading struct {
 	DurationMS int
 }
 
+// readingsQuery is the library list's one pass over a page of documents. It is a package constant rather than
+// a string inside Readings so a test can ask SQLite for its query plan: the join on `segments.text` is only
+// cheap because migration 0008 indexes that column, and an unindexed plan is a scan of every segment per
+// chunk, which on this library is 47 s per page (see the migration). The IN list is built by the caller.
+const readingsQuery = `SELECT k.doc_id, c.idx, CASE WHEN g.id IS NULL THEN k.text ELSE '' END, g.id IS NOT NULL,
+	                    COALESCE(g.duration_ms, 0)
+	             FROM chunks k JOIN chapters c ON c.id = k.chapter_id
+	             LEFT JOIN segments g ON g.text = k.text AND g.spec_json = ?
+	             WHERE k.doc_id IN (`
+
+// readingsSQL fills the placeholder list of readingsQuery with one `?` per document.
+func readingsSQL(documents int) string {
+	return readingsQuery + "?" + strings.Repeat(",?", documents-1) + ") ORDER BY k.doc_id, k.idx"
+}
+
 // Readings returns every chunk of these documents with its state in one voice, in one query for the whole
 // page. A segment is found by the pair SegmentID hashes (the chunk's text and the spec), so the join needs no
 // hashing, and the text is only read back for chunks without a recording: a narrated chunk's text is never
@@ -269,13 +284,7 @@ func (s *Store) Readings(ctx context.Context, docIDs []string, specJSON string) 
 		for _, id := range part {
 			args = append(args, id)
 		}
-		marks := "?" + strings.Repeat(",?", len(part)-1)
-		const head = `SELECT k.doc_id, c.idx, CASE WHEN g.id IS NULL THEN k.text ELSE '' END, g.id IS NOT NULL,
-		                    COALESCE(g.duration_ms, 0)
-		             FROM chunks k JOIN chapters c ON c.id = k.chapter_id
-		             LEFT JOIN segments g ON g.text = k.text AND g.spec_json = ?
-		             WHERE k.doc_id IN (`
-		query := head + marks + `) ORDER BY k.doc_id, k.idx` //nolint:gosec // only "?" placeholders are joined in; every value is bound
+		query := readingsSQL(len(part)) //nolint:gosec // only "?" placeholders are joined in; every value is bound
 		rows, err := s.db.QueryContext(ctx, query, args...)
 		if err != nil {
 			return nil, fmt.Errorf("read the narration of %d documents: %w", len(part), err)
