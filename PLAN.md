@@ -508,13 +508,13 @@ Everything at 0 through 5 is unchanged from the standard.
 ### After S6: read, annotate, cast
 
 Three ideas that turn Vesper from a narrator into the place she reads books. Nothing here is decided, so
-no D-number is spent. Each has an issue with the feasibility notes, and each is its own slice.
+no D-number is spent. Each has an issue with the feasibility notes (#58, #59, #60), and each is its own slice.
 
 | # | Stage | What it is | Status |
 |---|---|---|---|
-| S7 | Annotations | Select text, get a custom chip menu (highlight, note, copy), keep the result as offset ranges in the one text string, export a book's annotations as Markdown for her Obsidian vault | idea, first to build |
-| S8 | Silent reading | A "read silently" mode in the same pane: audio and highlight off, an optional paged layout with an animated page turn that respects reduced motion | idea |
-| S9 | Cast | Several voices in one book. A cast of characters, each with a voice, and a map of which lines each one speaks. A spike measures Jev first | idea, spike before design |
+| S7 | Annotations | Select text, get a custom chip menu (highlight, note, copy), keep the result as offset ranges in the one text string, export a book's annotations as Markdown for her Obsidian vault | idea, first to build (#58) |
+| S8 | Silent reading | A "read silently" mode in the same pane: audio and highlight off, an optional paged layout with an animated page turn that respects reduced motion | idea (#59) |
+| S9 | Cast | Several voices in one book. A cast of characters, each with a voice, and a map of which lines each one speaks. A spike measures Jev first | idea, spike before design (#60) |
 
 **Why they fit what exists.** The canonical text is one string and every position is a byte offset into it,
 so a highlight is two offsets and a note, never a second coordinate space. A segment is already addressed by
