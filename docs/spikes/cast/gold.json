@@ -1,0 +1,21 @@
+{
+  "note": "Hand attribution of every quoted span by index into spans.spans(); null means a span that is not one character's speech (a group cry, an illustration caption) and is not scored. Written by reading the chapter, not by a model.",
+  "alice": {
+    "chapter": "Alice's Adventures in Wonderland, chapter VII (Gutenberg 11), first 80 spans",
+    "cast": {
+      "Alice": "a young girl at the tea party",
+      "March Hare": "one of the two hosts of the tea party",
+      "Hatter": "the other host of the tea party, the Mad Hatter",
+      "Dormouse": "the sleepy creature between the hosts"
+    },
+    "spans": ["Alice","Alice",null,"Alice","March Hare","Alice","March Hare","Alice","March Hare","Alice","Alice","Hatter","Alice","Alice","Hatter","Alice","Alice","March Hare","Alice","March Hare","Alice","Alice","Hatter","Hatter","March Hare","March Hare","Dormouse","Dormouse","Hatter","Hatter","Alice","Hatter","Hatter","March Hare","Hatter","Hatter","March Hare","Alice","Alice","Hatter","Hatter","Alice","Alice","Hatter","Alice","Hatter","Dormouse","Hatter","Alice","Alice","Hatter","March Hare","Alice","Alice","Hatter","Hatter","Alice","Hatter","Hatter","Alice","Alice","Hatter","Hatter","March Hare","Alice","Alice","Hatter","Hatter","Alice","Hatter","Hatter","Hatter","Alice","Hatter","Hatter","Dormouse","Hatter","Hatter","Alice","Hatter"]
+  },
+  "pp": {
+    "chapter": "Pride and Prejudice, chapter 1 (Gutenberg 1342)",
+    "cast": {
+      "Mrs. Bennet": "the wife, who wants her daughters married",
+      "Mr. Bennet": "the husband, dry and teasing"
+    },
+    "spans": ["Mrs. Bennet","Mrs. Bennet","Mrs. Bennet","Mrs. Bennet","Mrs. Bennet","Mr. Bennet",null,"Mrs. Bennet","Mr. Bennet","Mrs. Bennet","Mr. Bennet","Mrs. Bennet","Mr. Bennet","Mrs. Bennet","Mrs. Bennet","Mr. Bennet","Mrs. Bennet","Mr. Bennet","Mrs. Bennet","Mr. Bennet","Mrs. Bennet","Mr. Bennet","Mrs. Bennet","Mr. Bennet","Mrs. Bennet","Mr. Bennet","Mr. Bennet","Mrs. Bennet","Mr. Bennet","Mrs. Bennet","Mr. Bennet","Mrs. Bennet","Mr. Bennet",null]
+  }
+}
