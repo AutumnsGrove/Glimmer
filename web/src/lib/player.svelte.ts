@@ -405,6 +405,11 @@ export class Player {
     this.doc = null;
     this.words = [];
     this.paragraphs = [];
+    // The chapter text belongs to the document that was open: a timeline that arrives without text must never
+    // be laid over the last book's.
+    this.text = '';
+    this.textStart = 0;
+    this.map = new Uint32Array(1);
     this.job = null;
     this.chapter = 0;
     this.current = -1;
@@ -610,6 +615,8 @@ export class Player {
             this.id,
             this.chapter,
             this.switchingTo ?? this.voice,
+            // Asked for again if the chapter's text never arrived, so one failed request does not leave it blank.
+            this.text === '',
           );
           if (this.destroyed || epoch !== this.epoch) return;
           this.apply(timeline, true);

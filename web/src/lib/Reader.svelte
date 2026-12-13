@@ -113,6 +113,7 @@
 
   // A new chapter or a new width makes every remembered height wrong.
   $effect(() => {
+    void player.doc?.id;
     void player.chapter;
     void viewport.layout;
     heights.clear();
