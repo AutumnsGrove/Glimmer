@@ -32,6 +32,7 @@ class Marks {
     this.ready = false;
     this.readError = '';
     this.writeError = '';
+    this.#failed = null;
     this.timings = new SvelteMap();
     await this.reload();
   }
