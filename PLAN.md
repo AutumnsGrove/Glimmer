@@ -488,7 +488,7 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | 3 | Data layer | schema, migrations, `snapshot` subcommand, `doctor` | done |
 | 4 | Meridian | tile, control target, observed unit, two post-boot checks, `homelab/docs/vesper.md` | done |
 | 5 | Backups | nightly R2, prune, restore drill | done |
-| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader, bookmarks (D37), annotations (S7, D38, D39) and the laptop shelf with delete (D40) done; next, per the 2026-12-13 remote-day queue, is the mini player, the settings screen and the audit |
+| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader, bookmarks (D37), annotations (S7, D38, D39) and the laptop shelf with delete (D40) done; the mini player and the phone's bottom navigation are done (D41); next, per the 2026-12-13 remote-day queue, is the settings screen and the audit |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md and epub done; url lands as a hand-written `x/net/html` pass after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | done: add, list and resume across devices; bookmarks (D37); the laptop's cover shelf, detail panel and measured delete dialog (U3, D40) |
 | S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `VESPER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue editor, re-narrate a chapter, the failover drill and parts for chapters past the fallback's context are left |
@@ -1096,3 +1096,24 @@ bytes), and the dialog spells those numbers out with thousands separators and th
 the confirm button sends `?confirm=1`; Cancel has the initial focus; the recordings stay in the vault and the
 dialog says so. The phone and iPad reach the same dialog from a per-row action, which the phone board now draws.
 This is the screen D32 said was missing, and the confirmation D32 asked to design once, with the mockup.
+
+**D41 — One player for the tab, and it outlives the reading route.** Settled 2026-12-13, in the build of U5.
+
+*Ownership.* There is one `Player` for the tab, made in `web/src/lib/player.svelte.ts` and imported wherever it
+is needed, and it still drives one `<audio>` element, never Web Audio, so the lock screen and the media keys
+keep working. The reading route adopts it: arriving at the same document keeps it as it is ("keep"), so
+returning shows the word that is playing without a reload or a seek; arriving at another saves the first
+document's position, resets the audio and the state, and loads the new one ("replace"). `reset()` is what a
+replace uses, because the instance is the tab's player and must stay usable; `destroy()` is the one final
+teardown, on the tab closing, and is idempotent. A route change is neither.
+
+*What the layout draws.* The mini player and the bottom navigation live above the routes, so they outlive every
+screen: the mini player on the phone and the iPad when a document is loaded (title, chapter, play/pause, a
+thin progress line, and a tap back to the reader), hidden on the reader itself, and the bottom navigation on
+phones only (Library, and the current reading when there is one). The laptop keeps the reader's own panel and
+draws neither. Both are drawn in `mockups/Library.dc.html` and the still is re-rendered.
+
+*The media session.* The metadata is the book and its chapter, and the play, pause, previous and next sentence
+handlers are the player's own; a seek forward or back is fifteen seconds, the transport's own step. Nothing
+here touches the chapter-growth rules: the newest recording is still taken up only when the loaded file is
+drained or a seek lands past its end (#47, #53), and `audio.ts` and its tests are unchanged.
