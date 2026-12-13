@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"context"
 	"compress/gzip"
 	"io"
 	"net/http"
@@ -21,7 +22,7 @@ func gzipTestHandler() http.Handler {
 }
 
 func TestGzipJSONCompresses(t *testing.T) {
-	req := httptest.NewRequest("GET", "/j", nil)
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/j", nil)
 	req.Header.Set("Accept-Encoding", "br, gzip")
 	rec := httptest.NewRecorder()
 	gzipTestHandler().ServeHTTP(rec, req)
@@ -40,7 +41,7 @@ func TestGzipJSONCompresses(t *testing.T) {
 
 func TestGzipSkipsWhenNotAskedOrNotJSON(t *testing.T) {
 	for _, c := range []struct{ path, ae string }{{"/j", ""}, {"/j", "gzip;q=0"}, {"/audio", "gzip"}} {
-		req := httptest.NewRequest("GET", c.path, nil)
+		req := httptest.NewRequestWithContext(context.Background(), "GET", c.path, nil)
 		req.Header.Set("Accept-Encoding", c.ae)
 		rec := httptest.NewRecorder()
 		gzipTestHandler().ServeHTTP(rec, req)
