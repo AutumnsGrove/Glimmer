@@ -1,7 +1,7 @@
 // What the library screen decides, kept out of the components so Node can test it. The service reports
 // counts (docs/API.md); the words "finished", "narrated" and "reading" are defined here, once.
 
-import type { DocumentSummary } from './api.ts';
+import type { DocumentSummary, WouldRemove } from './api.ts';
 import { formatMoney } from './money.ts';
 
 export type Filter = 'all' | 'reading' | 'narrated' | 'pasted';
@@ -94,7 +94,7 @@ export function narrationStatus(d: DocumentSummary): string {
  * paid fallback was used at all (D36).
  */
 export function metaLine(d: DocumentSummary): string {
-  const kind = KIND[d.source] ?? 'Text';
+  const kind = kindLabel(d.source);
   const length =
     d.duration_ms !== null && isNarrated(d)
       ? formatDuration(d.duration_ms)
@@ -105,6 +105,10 @@ export function metaLine(d: DocumentSummary): string {
 }
 
 /** How a source kind is worded on the shelf. A book is not a saved link, and a link is not a book. */
+export function kindLabel(source: string): string {
+  return KIND[source] ?? 'Text';
+}
+
 const KIND: Record<string, string> = {
   paste: 'Text',
   txt: 'Text',
@@ -147,4 +151,23 @@ export async function everyPage<T>(
     followed.add(page.next);
     cursor = page.next;
   }
+}
+
+/**
+ * A count in words: "no sentences" for none, "1 sentence" for one, "1,204 sentences" otherwise. The delete
+ * dialog is the one place the numbers are spelled out, so the zero and singular cases are written down rather
+ * than left to string concatenation.
+ */
+export function countWords(n: number, one: string, many: string): string {
+  if (n <= 0) return `no ${many}`;
+  if (n === 1) return `1 ${one}`;
+  return `${n.toLocaleString('en-US')} ${many}`;
+}
+
+/**
+ * What the delete dialog says, from the service's own measurement. The text and her place go; the recordings
+ * stay in the vault, because audio is a cache and text is owned (D10, D32).
+ */
+export function deleteMessage(w: WouldRemove): string {
+  return `This removes the text and your place: ${countWords(w.chunks, 'sentence', 'sentences')} and ${countWords(w.words, 'word', 'words')}. Recordings stay in the vault.`;
 }

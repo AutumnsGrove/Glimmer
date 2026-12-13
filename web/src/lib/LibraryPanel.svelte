@@ -1,0 +1,306 @@
+<script lang="ts">
+  import { resolve } from '$app/paths';
+  import {
+    api,
+    messageOf,
+    type Chapter,
+    type ChapterNarration,
+    type Doc,
+    type DocumentSummary,
+  } from '#lib/api.ts';
+  import { chapterState, chapterTitle, hasUnnarrated, STATE_LABEL } from '#lib/chapters.ts';
+  import { kindLabel, formatDuration, isNarrated, readFraction } from '#lib/library.ts';
+  import { voiceInfo } from '#lib/voices.ts';
+  import Cover from './Cover.svelte';
+
+  // The laptop's detail panel (mockups/LibraryLaptop.dc.html): what the selected document is, how far it is
+  // recorded and read, and the two things the shelf does to it. It reads the selected document's chapter list
+  // and narration, never every row's.
+  let { doc, ondelete }: { doc: DocumentSummary; ondelete: () => void } = $props();
+
+  let detail = $state<Doc | null>(null);
+  let chapters = $state<Chapter[]>([]);
+  let narration = $state<ChapterNarration[]>([]);
+  let loading = $state(false);
+  let error = $state('');
+  let narrating = $state(false);
+  let started = $state('');
+
+  $effect(() => {
+    const id = doc.id;
+    loading = true;
+    error = '';
+    started = '';
+    detail = null;
+    chapters = [];
+    narration = [];
+    void (async () => {
+      try {
+        const [d, n] = await Promise.all([api.getDocument(id), api.getNarration(id)]);
+        if (doc.id !== id) return;
+        detail = d;
+        chapters = d.chapters;
+        narration = n.chapters;
+      } catch (e) {
+        if (doc.id === id) error = messageOf(e);
+      } finally {
+        if (doc.id === id) loading = false;
+      }
+    })();
+  });
+
+  const voice = $derived(voiceInfo(detail?.voice || 'af_heart'));
+  const percent = $derived(Math.round(readFraction(doc) * 100));
+  const current = $derived(doc.progress?.chapter ?? -1);
+  const resumeChapter = $derived((doc.progress?.chapter ?? 0) + 1);
+
+  // The audio length the service actually knows. A book nobody has recorded has none, so the line is left out
+  // rather than invented; a partial recording says how much exists so far.
+  const audioLine = $derived(
+    doc.duration_ms === null || doc.narrated === 0
+      ? ''
+      : `${formatDuration(doc.duration_ms)} of audio${isNarrated(doc) ? '' : ' so far'}`,
+  );
+
+  async function narrate(body: { chapter?: number }) {
+    if (narrating) return;
+    narrating = true;
+    error = '';
+    started = '';
+    try {
+      const { job } = await api.narrate(doc.id, { voice: detail?.voice || undefined, ...body });
+      started =
+        job.state === 'done' ? 'Already recorded, so nothing was asked for.' : 'Narration started.';
+    } catch (e) {
+      error = messageOf(e);
+    } finally {
+      narrating = false;
+    }
+  }
+</script>
+
+<aside class="panel" aria-label="Selected document">
+  {#if loading}
+    <p class="note" role="status">Reading this document's chapters.</p>
+  {:else if error}
+    <p class="note error" role="alert">{error}</p>
+  {:else if detail}
+    <div class="head">
+      <Cover id={doc.id} title={doc.title} />
+      <div class="who">
+        <h2>{doc.title}</h2>
+        <p class="meta">{kindLabel(doc.source)}</p>
+        <p class="meta">{chapters.length} {chapters.length === 1 ? 'chapter' : 'chapters'}</p>
+        {#if audioLine}<p class="meta">{audioLine}</p>{/if}
+        {#if doc.progress}<p class="meta">{percent}% read</p>{/if}
+      </div>
+    </div>
+
+    <a class="resume" href={resolve('/read/[id]', { id: doc.id })}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+      {doc.progress ? `Resume at chapter ${resumeChapter}` : 'Start reading'}
+    </a>
+
+    <section class="chapters">
+      <p class="label">Chapters</p>
+      <ol>
+        {#each chapters as c (c.idx)}
+          {@const state = chapterState(c.idx, current, narration[c.idx])}
+          <li data-state={state}>
+            <span class="num">{c.idx + 1}</span>
+            <span class="title">{chapterTitle(c)}</span>
+            <span class="state">{STATE_LABEL[state]}</span>
+          </li>
+        {/each}
+      </ol>
+    </section>
+
+    <div class="actions">
+      {#if hasUnnarrated(narration)}
+        <button class="rest" disabled={narrating} onclick={() => void narrate({})}>
+          Narrate the rest in {voice.name}
+        </button>
+      {/if}
+      <p class="fine">
+        Audio is content-addressed, so anything already recorded is reused and Re-narrate finishes
+        at once.
+      </p>
+      {#if started}<p class="note" role="status">{started}</p>{/if}
+      <div class="row">
+        <button
+          class="quiet"
+          disabled={narrating}
+          onclick={() => void narrate({ chapter: current >= 0 ? current : 0 })}
+        >
+          Re-narrate
+        </button>
+        <button class="danger" onclick={ondelete}>Delete…</button>
+      </div>
+      <p class="fine">Recordings stay in the vault when you delete a document.</p>
+    </div>
+  {/if}
+</aside>
+
+<style>
+  .panel {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding: 1.5rem 1.25rem;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    overflow-y: auto;
+  }
+
+  .head {
+    display: flex;
+    gap: 1rem;
+  }
+
+  .who {
+    min-width: 0;
+  }
+
+  h2 {
+    margin: 0 0 0.25rem;
+    font-family: var(--reading);
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .meta {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--text-2);
+  }
+
+  .resume {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3.25rem;
+    border-radius: 999px;
+    background: var(--pill);
+    color: var(--pill-ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .resume svg {
+    width: 1rem;
+    height: 1rem;
+    fill: currentColor;
+  }
+
+  .chapters {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .label {
+    margin: 0 0 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
+
+  ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: 1.5rem 1fr auto;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.875rem;
+  }
+
+  .num {
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .state {
+    font-size: 0.75rem;
+    color: var(--text-2);
+  }
+
+  li[data-state='reading'] .state {
+    color: var(--pill);
+    font-weight: 600;
+  }
+
+  .actions {
+    display: grid;
+    gap: 0.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .actions button {
+    min-height: 3rem;
+    padding: 0 1rem;
+    border-radius: 999px;
+    font-family: var(--ui);
+    font-weight: 600;
+  }
+
+  .rest {
+    border: 0;
+    background: var(--pill);
+    color: var(--pill-ink);
+  }
+
+  .quiet {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+  }
+
+  .danger {
+    border: 1px solid var(--danger);
+    background: transparent;
+    color: var(--danger);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+
+  .fine {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--text-2);
+  }
+
+  .note {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-2);
+  }
+
+  .error {
+    color: var(--danger);
+  }
+</style>

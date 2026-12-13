@@ -4,11 +4,17 @@
   import { api, messageOf, type DocumentSummary } from '#lib/api.ts';
   import AddSheet from '#lib/AddSheet.svelte';
   import Cover from '#lib/Cover.svelte';
+  import Confirm from '#lib/Confirm.svelte';
+  import LibraryPanel from '#lib/LibraryPanel.svelte';
+  import { viewport } from '#lib/viewport.svelte.ts';
   import {
     FILTERS,
     continueWith,
+    deleteMessage,
     everyPage,
+    kindLabel,
     metaLine,
+    narrationStatus,
     readFraction,
     visible,
     type Filter,
@@ -17,25 +23,42 @@
   let docs = $state<DocumentSummary[]>([]);
   let loaded = $state(false);
   let error = $state('');
+  let actionError = $state('');
   let filter = $state<Filter>('all');
   let query = $state('');
   let searching = $state(false);
   let sheet = $state<HTMLDialogElement>();
   let search = $state<HTMLInputElement>();
+  let selected = $state('');
+  let confirm = $state<Confirm>();
+  let pending = $state<DocumentSummary | null>(null);
+  let confirmBody = $state('');
 
-  onMount(async () => {
+  const laptop = $derived(viewport.layout === 'laptop');
+
+  onMount(() => {
+    const stop = viewport.watch();
+    void load();
+    return stop;
+  });
+
+  async function load() {
     try {
       // Every page, not the first fifty: search, the pills and Continue all rank against the whole shelf.
       docs = await everyPage(async (cursor) => {
         const page = await api.listDocuments(cursor ?? undefined);
         return { items: page.documents, next: page.next_cursor };
       });
+      // The laptop opens on the document she is reading, or the newest one.
+      if (laptop && !docs.some((d) => d.id === selected)) {
+        selected = continueWith(docs)?.id ?? docs[0]?.id ?? '';
+      }
     } catch (e) {
       error = messageOf(e);
     } finally {
       loaded = true;
     }
-  });
+  }
 
   const resume = $derived(continueWith(docs));
   // Continue is shown only on the plain shelf, and there the document is not listed a second time.
@@ -43,11 +66,55 @@
   const shown = $derived(
     visible(docs, filter, query).filter((d) => !(showResume && d.id === resume?.id)),
   );
+  const inFilter = $derived(visible(docs, filter, query));
+  const chosen = $derived(docs.find((d) => d.id === selected) ?? null);
+
+  // The panel never points at a document the current filter hides.
+  $effect(() => {
+    if (!laptop) return;
+    if (inFilter.length === 0) {
+      if (selected) selected = '';
+    } else if (!inFilter.some((d) => d.id === selected)) {
+      selected = inFilter[0]!.id;
+    }
+  });
 
   function toggleSearch() {
     searching = !searching;
     if (searching) queueMicrotask(() => search?.focus());
     else query = '';
+  }
+
+  function open(doc: DocumentSummary) {
+    if (laptop) selected = doc.id;
+  }
+
+  /** Ask what a delete would remove, then show the measured confirmation. */
+  async function askDelete(doc: DocumentSummary) {
+    if (pending) return;
+    actionError = '';
+    try {
+      const res = await api.deleteDocument(doc.id);
+      if (res.removed) return;
+      pending = doc;
+      confirmBody = deleteMessage(res.would_remove!);
+      confirm?.showModal();
+    } catch (e) {
+      actionError = messageOf(e);
+    }
+  }
+
+  async function doDelete() {
+    const doc = pending;
+    if (!doc) return;
+    pending = null;
+    try {
+      await api.deleteDocument(doc.id, true);
+      docs = docs.filter((d) => d.id !== doc.id);
+      if (selected === doc.id) selected = '';
+    } catch (e) {
+      actionError = messageOf(e);
+    }
   }
 </script>
 
@@ -56,105 +123,158 @@
   <meta name="description" content="A book that reads to you, and shows you where it is." />
 </svelte:head>
 
-<main>
-  <header>
-    <h1>Library</h1>
-    <button class="icon" aria-label="Search" aria-pressed={searching} onclick={toggleSearch}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
-      </svg>
-    </button>
-    <button class="add" aria-label="Add something" onclick={() => sheet?.showModal()}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-    </button>
-  </header>
-
-  {#if searching}
-    <input
-      class="search"
-      type="search"
-      bind:this={search}
-      bind:value={query}
-      placeholder="Search your library"
-      aria-label="Search your library"
-      autocomplete="off"
-    />
-  {/if}
-
-  <div class="pills" role="group" aria-label="Show">
-    {#each FILTERS as f (f.id)}
-      <button
-        aria-pressed={filter === f.id}
-        class:on={filter === f.id}
-        onclick={() => (filter = f.id)}
-      >
-        {f.label}
+<main class:laptop>
+  <section class="shelf">
+    <header>
+      <h1>Library</h1>
+      <button class="icon" aria-label="Search" aria-pressed={searching} onclick={toggleSearch}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
+        </svg>
       </button>
-    {/each}
-  </div>
+      <button class="add" aria-label="Add something" onclick={() => sheet?.showModal()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        <span class="add-word">Add something</span>
+      </button>
+    </header>
 
-  {#if error}
-    <p class="note error" role="alert">{error}</p>
-  {:else if !loaded}
-    <p class="note" role="status">Looking for your documents.</p>
-  {:else if docs.length === 0}
-    <div class="empty">
-      <p>Nothing here yet. Add some text and it will wait for you.</p>
-      <button class="primary" onclick={() => sheet?.showModal()}>Add something</button>
+    {#if searching}
+      <input
+        class="search"
+        type="search"
+        bind:this={search}
+        bind:value={query}
+        placeholder="Search your library"
+        aria-label="Search your library"
+        autocomplete="off"
+      />
+    {/if}
+
+    <div class="pills" role="group" aria-label="Show">
+      {#each FILTERS as f (f.id)}
+        <button
+          aria-pressed={filter === f.id}
+          class:on={filter === f.id}
+          onclick={() => (filter = f.id)}
+        >
+          {f.label}
+        </button>
+      {/each}
     </div>
-  {:else}
-    {#if resume && showResume}
-      <section class="continue" aria-labelledby="continue">
-        <Cover id={resume.id} title={resume.title} />
-        <div class="body">
-          <p id="continue" class="eyebrow">Continue</p>
-          <h2>{resume.title}</h2>
-          <p class="meta">{metaLine(resume)}</p>
-          <div class="foot">
-            <div class="bar" aria-hidden="true">
-              <span style="width: {readFraction(resume) * 100}%"></span>
-            </div>
-            <a class="resume" href={resolve('/read/[id]', { id: resume.id })}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-              Resume
-            </a>
-          </div>
-        </div>
-      </section>
+
+    {#if actionError}
+      <p class="note error" role="alert">{actionError}</p>
     {/if}
 
-    {#if shown.length === 0 && !showResume}
-      <p class="note">Nothing matches that. Try another filter or clear the search.</p>
+    {#if error}
+      <p class="note error" role="alert">{error}</p>
+    {:else if !loaded}
+      <p class="note" role="status">Looking for your documents.</p>
+    {:else if docs.length === 0}
+      <div class="empty">
+        <p>Nothing here yet. Add some text and it will wait for you.</p>
+        <button class="primary" onclick={() => sheet?.showModal()}>Add something</button>
+      </div>
+    {:else if laptop}
+      {#if inFilter.length === 0}
+        <p class="note">Nothing matches that. Try another filter or clear the search.</p>
+      {:else}
+        <!-- The grid is the whole shelf, including the document Continue would name: the selected card is the
+             one being shown in the panel. -->
+        <div class="grid">
+          {#each inFilter as doc (doc.id)}
+            <button class="card" class:on={doc.id === selected} onclick={() => open(doc)}>
+              <Cover id={doc.id} title={doc.title} fill />
+              <span class="card-name">{doc.title}</span>
+              <span class="card-meta">{kindLabel(doc.source)}</span>
+              <span class="card-meta">{narrationStatus(doc)}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
     {:else}
-      <ul>
-        {#each shown as doc (doc.id)}
-          <li>
-            <a href={resolve('/read/[id]', { id: doc.id })}>
-              <Cover id={doc.id} title={doc.title} small />
-              <span class="text">
-                <span class="name">{doc.title}</span>
-                <span class="meta">{metaLine(doc)}</span>
-                {#if doc.progress}
-                  <span class="bar" aria-hidden="true">
-                    <span style="width: {readFraction(doc) * 100}%"></span>
-                  </span>
-                {/if}
-              </span>
-            </a>
-          </li>
-        {/each}
-      </ul>
+      {#if resume && showResume}
+        <section class="continue" aria-labelledby="continue">
+          <Cover id={resume.id} title={resume.title} />
+          <div class="body">
+            <p id="continue" class="eyebrow">Continue</p>
+            <h2>{resume.title}</h2>
+            <p class="meta">{metaLine(resume)}</p>
+            <div class="foot">
+              <div class="bar" aria-hidden="true">
+                <span style="width: {readFraction(resume) * 100}%"></span>
+              </div>
+              <a class="resume" href={resolve('/read/[id]', { id: resume.id })}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                Resume
+              </a>
+            </div>
+          </div>
+        </section>
+      {/if}
+
+      {#if shown.length === 0 && !showResume}
+        <p class="note">Nothing matches that. Try another filter or clear the search.</p>
+      {:else}
+        <ul>
+          {#each shown as doc (doc.id)}
+            <li>
+              <a href={resolve('/read/[id]', { id: doc.id })}>
+                <Cover id={doc.id} title={doc.title} small />
+                <span class="text">
+                  <span class="name">{doc.title}</span>
+                  <span class="meta">{metaLine(doc)}</span>
+                  {#if doc.progress}
+                    <span class="bar" aria-hidden="true">
+                      <span style="width: {readFraction(doc) * 100}%"></span>
+                    </span>
+                  {/if}
+                </span>
+              </a>
+              <button
+                class="more"
+                aria-label={`Actions for ${doc.title}`}
+                onclick={() => void askDelete(doc)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="5" cy="12" r="1.6" fill="currentColor" />
+                  <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+                  <circle cx="19" cy="12" r="1.6" fill="currentColor" />
+                </svg>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     {/if}
+  </section>
+
+  {#if laptop && chosen}
+    <LibraryPanel doc={chosen} ondelete={() => void askDelete(chosen)} />
   {/if}
 </main>
 
 <AddSheet bind:dialog={sheet} />
+<Confirm
+  bind:this={confirm}
+  title="Delete this document"
+  body={confirmBody}
+  confirmLabel="Delete"
+  onconfirm={() => void doDelete()}
+/>
 
 <style>
   main {
     max-width: 36rem;
     margin: 0 auto;
     padding: 1.25rem var(--gutter) 4rem;
+    display: grid;
+    gap: 1.25rem;
+    align-content: start;
+  }
+
+  .shelf {
+    min-width: 0;
     display: grid;
     gap: 1.25rem;
     align-content: start;
@@ -184,11 +304,22 @@
   }
 
   .add {
-    width: 3rem;
+    width: auto;
+    min-width: 3rem;
     height: 3rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     margin-left: 0.5rem;
-    border-radius: 50%;
+    padding: 0 0.875rem;
+    border-radius: 999px;
     background: var(--pill);
+    color: var(--pill-ink);
+    font-weight: 600;
+  }
+
+  .add-word {
+    display: none;
   }
 
   svg {
@@ -368,11 +499,19 @@
     padding: 0;
   }
 
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
   li + li {
     border-top: 1px solid var(--line);
   }
 
   li a {
+    flex: 1;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 1rem;
@@ -380,6 +519,23 @@
     padding: 0.75rem 0;
     color: var(--text);
     text-decoration: none;
+  }
+
+  .more {
+    width: var(--target);
+    height: var(--target);
+    display: grid;
+    place-items: center;
+    flex: none;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+  }
+
+  .more svg {
+    width: 1.375rem;
+    height: 1.375rem;
+    stroke: none;
   }
 
   .text {
@@ -392,5 +548,67 @@
   .name {
     font-weight: 600;
     overflow-wrap: anywhere;
+  }
+
+  /* The laptop's shelf (mockups/LibraryLaptop.dc.html): a grid of covers beside the selected document's panel.
+     The grid is the list; the panel is the detail. */
+  @media (min-width: 1280px) {
+    .add-word {
+      display: inline;
+    }
+
+    main.laptop {
+      max-width: none;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      grid-template-columns: minmax(0, 1fr) 380px;
+      gap: 0;
+      align-content: stretch;
+    }
+
+    .laptop .shelf {
+      max-width: 56rem;
+      width: 100%;
+      margin: 0 auto;
+      padding: 1.5rem 2rem 4rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1.5rem 1.25rem;
+    }
+
+    .card {
+      display: grid;
+      gap: 0.25rem;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      font-family: var(--ui);
+    }
+
+    .card :global(.cover) {
+      margin-bottom: 0.375rem;
+    }
+
+    /* The selected card is a ring, not a color alone, and it never shifts the grid. */
+    .card.on :global(.cover) {
+      outline: 2px solid var(--pill);
+      outline-offset: 2px;
+    }
+
+    .card-name {
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    .card-meta {
+      font-size: 0.75rem;
+      color: var(--text-2);
+    }
   }
 </style>
