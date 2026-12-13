@@ -21,6 +21,7 @@ import (
 	"github.com/AutumnsGrove/vesper/internal/ingest"
 	"github.com/AutumnsGrove/vesper/internal/narrate"
 	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/vesper/internal/update"
 	"github.com/AutumnsGrove/vesper/internal/voice"
 )
 
@@ -63,6 +64,12 @@ type API struct {
 	// MaxAnnotations is the per-document cap on annotations. Zero is the shipped cap; a test sets it low
 	// rather than writing five thousand rows to reach the bound.
 	MaxAnnotations int
+	// Signal is the folder shared with the update watcher (D20, D42). Nil is an app with no folder, which is
+	// the shipped default for a checkout; the container sets VESPER_SIGNAL_DIR.
+	Signal *update.Signal
+	// Version is the same build stamp /healthz reports. The server fills it from Options.Version, so the two
+	// endpoints cannot answer the question differently.
+	Version string
 }
 
 func (a *API) now() time.Time {
@@ -105,6 +112,10 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/documents/{id}/appearance", a.deleteDocAppearance)
 	mux.HandleFunc("GET /api/v1/jobs/{id}", a.getJob)
 	mux.HandleFunc("GET /api/v1/voices", a.voices)
+	mux.HandleFunc("GET /api/v1/system", a.getSystem)
+	mux.HandleFunc("GET /api/v1/system/update", a.getUpdate)
+	mux.HandleFunc("POST /api/v1/system/update/check", a.postUpdateCheck)
+	mux.HandleFunc("POST /api/v1/system/update/apply", a.postUpdateApply)
 	mux.HandleFunc("GET /api/v1/segments/{id}", a.getSegment)
 	mux.HandleFunc("GET /audio/assembly/{hash}", a.assemblyAudio)
 	mux.HandleFunc("GET /audio/segment/{id}", a.segmentAudio)

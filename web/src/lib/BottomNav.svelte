@@ -3,8 +3,8 @@
   import { page } from '$app/state';
   import { player } from '#lib/player.svelte.ts';
 
-  // The phone's bottom navigation (mockups/Library.dc.html): the shelf, and the document being read when one
-  // is loaded. Settings arrives with its screen (U6); a nav item for a screen that does not exist is not drawn.
+  // The phone's bottom navigation (mockups/Library.dc.html): the shelf, the document being read when one is
+  // loaded, and Settings.
   const path = $derived(page.url.pathname);
 </script>
 
@@ -28,6 +28,15 @@
       Reading
     </a>
   {/if}
+  <a href={resolve('/settings')} aria-current={path === '/settings' ? 'page' : undefined}>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path
+        d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3"
+      />
+    </svg>
+    Settings
+  </a>
 </nav>
 
 <style>

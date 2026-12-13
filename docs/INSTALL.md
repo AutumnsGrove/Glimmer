@@ -128,8 +128,8 @@ VESPER_TOKEN_<CONSUMER>=
 ```
 
 Each slice adds a variable to `docker-compose.yml` in the same commit that first reads it, so the
-container holds exactly what the binary uses. Today that is `VESPER_TTS_URL`, `VESPER_TTS_KEY` and
-`VESPER_OPENROUTER_KEY`:
+container holds exactly what the binary uses. Today that is `VESPER_TTS_URL`, `VESPER_TTS_KEY`,
+`VESPER_OPENROUTER_KEY` and `VESPER_SIGNAL_DIR`:
 
 - `VESPER_TTS_URL` is the voice boxes in the order they are tried, one address or several separated by
   commas, for example `https://autumns-macbook-air-2.taild95077.ts.net:8880,https://mini.taild95077.ts.net:8880`.
@@ -140,6 +140,9 @@ container holds exactly what the binary uses. Today that is `VESPER_TTS_URL`, `V
   about $0.05 an audio-hour. Unset or empty, it is not in the chain and nothing is ever sent to it. A chapter
   past that size is requested in parts, which the player plays in order, so the limit is per request rather
   than per chapter; a single sentence longer than the budget is refused with a message saying so.
+- `VESPER_SIGNAL_DIR` is the folder shared with the update watcher (`D20`, `D42`). `docker-compose.yml` sets it
+  to `/update-signal` and mounts the host's `~/Vesper/update-signal` there, writable while the rest of the
+  container stays read-only. It is not a `.env` secret; leave it alone unless the install moved.
 
 `doctor` reports each entry as `present`, `empty` or `missing`, and never a value. A missing
 `VESPER_TTS_URL` is a warning (the library opens and reads, but nothing can be narrated); a variable that

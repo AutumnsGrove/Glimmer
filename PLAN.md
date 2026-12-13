@@ -488,7 +488,7 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | 3 | Data layer | schema, migrations, `snapshot` subcommand, `doctor` | done |
 | 4 | Meridian | tile, control target, observed unit, two post-boot checks, `homelab/docs/vesper.md` | done |
 | 5 | Backups | nightly R2, prune, restore drill | done |
-| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader, bookmarks (D37), annotations (S7, D38, D39) and the laptop shelf with delete (D40) done; the mini player and the phone's bottom navigation are done (D41); next, per the 2026-12-13 remote-day queue, is the settings screen and the audit |
+| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader, bookmarks (D37), annotations (S7, D38, D39) and the laptop shelf with delete (D40) done; the mini player and the phone's bottom navigation are done (D41); the Settings screen and the app side of the update handshake are done (D42); next, per the 2026-12-13 remote-day queue, is the audit |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md and epub done; url lands as a hand-written `x/net/html` pass after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | done: add, list and resume across devices; bookmarks (D37); the laptop's cover shelf, detail panel and measured delete dialog (U3, D40) |
 | S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `VESPER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue editor, re-narrate a chapter, the failover drill and parts for chapters past the fallback's context are left |
@@ -1117,3 +1117,29 @@ draws neither. Both are drawn in `mockups/Library.dc.html` and the still is re-r
 handlers are the player's own; a seek forward or back is fifteen seconds, the transport's own step. Nothing
 here touches the chapter-growth rules: the newest recording is still taken up only when the loaded file is
 drained or a seek lands past its end (#47, #53), and `audio.ts` and its tests are unchanged.
+
+**D42 — The app asks for an update, and never performs one.** Settled 2026-12-13, in the build of U6, which is
+the app's half of D20.
+
+*What the app may do.* It writes one of two files into the folder `VESPER_SIGNAL_DIR` names: `check` (look up
+the newest digest) or `requested` containing the single word `latest` (move to it), always to a temporary name
+and then a rename, and only after the screen has asked. It reads the three files the host watcher leaves:
+`available.json`, `result` and `heartbeat`. It never calls GHCR, never touches Docker, never changes what the
+box runs, and never writes anything else into the folder. The container stays read-only; `./update-signal` is
+the one writable mount, added in the same commit that first reads the variable.
+
+*The endpoints.* `GET /api/v1/system` reports the build stamp and whether the folder is configured;
+`GET /api/v1/system/update` reports the parsed answer, the last result, whether a request is waiting, and the
+watcher as `alive` or `silent`, where silent means the heartbeat is older than thirty minutes because the tick
+is every ten. `POST .../check` and `POST .../apply` answer `202`, `409` while a request waits, and `503` with
+what to do when the folder is missing or unset. Control characters are stripped from anything read from those
+files before it becomes JSON, because one raw tab made `result` invalid on the real box once (AGENTS.md).
+
+*The screen.* Settings shows the build, the update state and the two buttons, the voice chain with each entry's
+state and cost and never a machine name, and the library's look through the Appearance sheet. The phone's
+bottom navigation gains Settings now that the screen exists. `mockups/Settings.dc.html` is the board, and the
+Library board's navigation gains the third item, both stills re-rendered.
+
+*Deploying is still the operator's.* Merging this does not update the potato. Its compose file has to gain the
+`update-signal` mount, so the box needs a `git pull` in `~/Vesper` before its next update; the watcher changes
+the image and not the compose file, and that pull is Autumn's step.

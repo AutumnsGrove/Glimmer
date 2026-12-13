@@ -24,6 +24,7 @@ import (
 	"github.com/AutumnsGrove/vesper/internal/narrate"
 	"github.com/AutumnsGrove/vesper/internal/serve"
 	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/vesper/internal/update"
 	"github.com/AutumnsGrove/vesper/internal/version"
 	"github.com/AutumnsGrove/vesper/internal/voice"
 )
@@ -194,6 +195,9 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 		logger.Info("the paid fallback is in the chain, for when both voice boxes are asleep")
 	}
 	svc := narrate.New(narrate.Config{Store: db, Speaker: chain, DataDir: dataDir, Logger: logger})
+	// The update handshake is the app's half of D20: a folder shared with the host watcher, empty on a
+	// checkout, mounted at /update-signal in the container (D42).
+	signalDir := strings.TrimSpace(os.Getenv("VESPER_SIGNAL_DIR"))
 
 	// The workers stop with the server, whichever of the two ends first, and the database is not closed until
 	// they have: a job writing its progress into a closed database is a lost update and a noisy log.
@@ -206,7 +210,10 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 	err = serve.Run(ctx, addr, serve.Options{
 		Version: version.Version,
 		Logger:  logger,
-		API:     &serve.API{Store: db, Narrate: svc, Voices: chain, Logger: logger, Fetch: fetch.New()},
+		API: &serve.API{
+			Store: db, Narrate: svc, Voices: chain, Logger: logger, Fetch: fetch.New(),
+			Signal: update.New(signalDir),
+		},
 	})
 	stopWork()
 	<-workers

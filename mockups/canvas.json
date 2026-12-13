@@ -115,6 +115,13 @@
    "w": 1440,
    "h": 900,
    "title": "Marks on a laptop"
+  },
+  "Settings.dc.html": {
+   "x": 4230,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Settings, phone"
   }
  },
  "order": [
@@ -132,6 +139,7 @@
   "Annotate.dc.html",
   "Note.dc.html",
   "Marks.dc.html",
+  "Settings.dc.html",
   "AnnotateLaptop.dc.html"
  ],
  "notes": {

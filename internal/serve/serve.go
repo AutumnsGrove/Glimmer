@@ -53,6 +53,7 @@ func New(opts Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /healthz", Healthz(opts.Version))
 	if opts.API != nil {
+		opts.API.Version = opts.Version
 		opts.API.register(mux)
 	}
 	mux.Handle("/", spa(build))
