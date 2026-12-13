@@ -152,7 +152,9 @@ func (s *Store) RequeueRunning(ctx context.Context) (int, error) {
 
 // Job returns one job.
 func (s *Store) Job(ctx context.Context, id string) (Job, error) {
-	j, err := scanJob(s.db.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE id = ?`, id))
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	j, err := scanJob(s.readDB().QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, ErrNotFound
 	}
@@ -164,7 +166,9 @@ func (s *Store) Job(ctx context.Context, id string) (Job, error) {
 
 // JobsForDocument lists a document's jobs, newest first.
 func (s *Store) JobsForDocument(ctx context.Context, docID string) ([]Job, error) {
-	rows, err := s.db.QueryContext(ctx,
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	rows, err := s.readDB().QueryContext(ctx,
 		`SELECT `+jobColumns+` FROM jobs WHERE doc_id = ? ORDER BY created_at DESC, id`, docID)
 	if err != nil {
 		return nil, fmt.Errorf("list jobs of %s: %w", docID, err)
