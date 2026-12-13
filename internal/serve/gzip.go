@@ -2,8 +2,10 @@ package serve
 
 import (
 	"compress/gzip"
+	"io"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -24,9 +26,22 @@ func gzipJSON(next http.Handler) http.Handler {
 func acceptsGzip(r *http.Request) bool {
 	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
 		coding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if strings.EqualFold(strings.TrimSpace(coding), "gzip") && !strings.Contains(strings.ReplaceAll(params, " ", ""), "q=0") {
-			return true
+		if !strings.EqualFold(strings.TrimSpace(coding), "gzip") {
+			continue
 		}
+		// A coding with no q is accepted; with one, it is accepted unless the value is zero. The name is
+		// case-insensitive and the value is a number, so "q=0.5" is a yes and "Q=0.0" is a no.
+		accepted := true
+		for _, param := range strings.Split(params, ";") {
+			name, value, ok := strings.Cut(strings.TrimSpace(param), "=")
+			if !ok || !strings.EqualFold(strings.TrimSpace(name), "q") {
+				continue
+			}
+			if q, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil && q <= 0 {
+				accepted = false
+			}
+		}
+		return accepted
 	}
 	return false
 }
@@ -62,6 +77,22 @@ func (g *gzipWriter) Write(p []byte) (int, error) {
 		return g.gz.Write(p)
 	}
 	return g.ResponseWriter.Write(p)
+}
+
+// ReadFrom keeps the kernel's file-to-socket copy for what is not compressed. http.ServeContent copies an
+// audio file with io.CopyN, which reaches sendfile only through the underlying writer's ReadFrom; a wrapper
+// without one would send every recording through user space.
+func (g *gzipWriter) ReadFrom(r io.Reader) (int64, error) {
+	if !g.wroteHeader {
+		g.WriteHeader(http.StatusOK)
+	}
+	if g.gz != nil {
+		return io.Copy(g.gz, struct{ io.Reader }{r})
+	}
+	if rf, ok := g.ResponseWriter.(io.ReaderFrom); ok {
+		return rf.ReadFrom(r)
+	}
+	return io.Copy(g.ResponseWriter, struct{ io.Reader }{r})
 }
 
 // Flush keeps streaming responses working; the compressed stream is flushed along with the underlying one.

@@ -40,7 +40,7 @@ func TestGzipJSONCompresses(t *testing.T) {
 }
 
 func TestGzipSkipsWhenNotAskedOrNotJSON(t *testing.T) {
-	for _, c := range []struct{ path, ae string }{{"/j", ""}, {"/j", "gzip;q=0"}, {"/audio", "gzip"}} {
+	for _, c := range []struct{ path, ae string }{{"/j", ""}, {"/j", "gzip;q=0"}, {"/j", "gzip; Q=0.0"}, {"/audio", "gzip"}} {
 		req := httptest.NewRequestWithContext(context.Background(), "GET", c.path, nil)
 		req.Header.Set("Accept-Encoding", c.ae)
 		rec := httptest.NewRecorder()
@@ -48,5 +48,22 @@ func TestGzipSkipsWhenNotAskedOrNotJSON(t *testing.T) {
 		if rec.Header().Get("Content-Encoding") != "" {
 			t.Errorf("%v: unexpected encoding", c)
 		}
+	}
+}
+
+func TestGzipTakesAPartialQuality(t *testing.T) {
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/j", nil)
+	req.Header.Set("Accept-Encoding", "gzip;q=0.5")
+	rec := httptest.NewRecorder()
+	gzipTestHandler().ServeHTTP(rec, req)
+	if rec.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("q=0.5 is a yes, got %v", rec.Header())
+	}
+}
+
+func TestGzipKeepsReadFromForUncompressedCopies(t *testing.T) {
+	var w http.ResponseWriter = &gzipWriter{ResponseWriter: httptest.NewRecorder()}
+	if _, ok := w.(io.ReaderFrom); !ok {
+		t.Fatal("the wrapper must implement io.ReaderFrom so sendfile still applies")
 	}
 }
