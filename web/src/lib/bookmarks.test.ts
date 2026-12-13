@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Bookmark, Chapter } from './api.ts';
-import { chapterHeading, formatClock, markGroups, onSentence, placeOf } from './bookmarks.ts';
+import {
+  chapterHeading,
+  formatClock,
+  markGroups,
+  onSentence,
+  placeOf,
+  writeSettled,
+} from './bookmarks.ts';
 import type { Word } from './timeline.ts';
 
 const b = (over: Partial<Bookmark>): Bookmark => ({
@@ -124,5 +131,19 @@ describe('markGroups', () => {
   it('leaves out a chapter the document does not have', () => {
     const groups = markGroups([b({ chapter: 9 })], chapters, new Map());
     assert.deepEqual(groups, []);
+  });
+});
+
+describe('writeSettled', () => {
+  const list = [b({ id: 'a', chunk: 3 }), b({ id: 'z', chunk: 7 })];
+
+  it('reads a failed add as landed when the fresh list has that sentence', () => {
+    assert.equal(writeSettled({ kind: 'add', chunk: 3 }, list), true);
+    assert.equal(writeSettled({ kind: 'add', chunk: 4 }, list), false);
+  });
+
+  it('reads a failed remove as landed when the fresh list no longer has that id', () => {
+    assert.equal(writeSettled({ kind: 'remove', id: 'gone' }, list), true);
+    assert.equal(writeSettled({ kind: 'remove', id: 'a' }, list), false);
   });
 });

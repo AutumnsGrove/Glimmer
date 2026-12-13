@@ -5,6 +5,7 @@
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { api, messageOf, type Bookmark } from './api.ts';
+import { writeSettled, type FailedWrite } from './bookmarks.ts';
 import type { Word } from './timeline.ts';
 
 class Marks {
@@ -18,6 +19,9 @@ class Marks {
   readError = $state('');
   writeError = $state('');
   readonly error = $derived(this.readError || this.writeError);
+  // What the last failed write was trying to do. A read that shows its intended result means the write
+  // actually landed and only its answer was lost, so the message is stale rather than wrong.
+  #failed: FailedWrite | null = null;
   // Read timings, per chapter. Missing means "not read yet", not "no timing": a mark in a chapter whose
   // timeline cannot be read keeps its sentence and loses only its clock.
   timings = $state.raw<Map<number, readonly Word[]>>(new SvelteMap());
@@ -40,8 +44,13 @@ class Marks {
       if (this.docId !== id) return;
       this.list = bookmarks;
       // A read that succeeded is the newest word on the list: an older read failure is no longer worth
-      // showing. A write failure is a different question and is left for the next write to clear.
+      // showing. A write failure is a different question: it is cleared only when this read already shows
+      // the result the write was after, which is what a lost answer looks like.
       this.readError = '';
+      if (this.#failed && writeSettled(this.#failed, bookmarks)) {
+        this.writeError = '';
+        this.#failed = null;
+      }
     } catch (e) {
       if (this.docId === id) this.readError = messageOf(e);
     } finally {
@@ -83,12 +92,16 @@ class Marks {
     const id = this.docId;
     if (!id) return undefined;
     this.writeError = '';
+    this.#failed = null;
     try {
       const made = await api.addBookmark(id, chunk, word);
       if (this.docId === id) this.list = [...this.list, made];
       return made;
     } catch (e) {
-      if (this.docId === id) this.writeError = messageOf(e);
+      if (this.docId === id) {
+        this.writeError = messageOf(e);
+        this.#failed = { kind: 'add', chunk };
+      }
       return undefined;
     }
   }
@@ -97,11 +110,15 @@ class Marks {
     const doc = this.docId;
     if (!doc) return;
     this.writeError = '';
+    this.#failed = null;
     try {
       await api.deleteBookmark(id);
       if (this.docId === doc) this.list = this.list.filter((b) => b.id !== id);
     } catch (e) {
-      if (this.docId === doc) this.writeError = messageOf(e);
+      if (this.docId === doc) {
+        this.writeError = messageOf(e);
+        this.#failed = { kind: 'remove', id };
+      }
     }
   }
 
@@ -111,6 +128,7 @@ class Marks {
     this.ready = false;
     this.readError = '';
     this.writeError = '';
+    this.#failed = null;
     this.timings = new SvelteMap();
   }
 }

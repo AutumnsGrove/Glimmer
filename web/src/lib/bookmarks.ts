@@ -47,6 +47,19 @@ export function onSentence(bookmarks: readonly Bookmark[], chunk: number): Bookm
   return bookmarks.find((b) => b.chunk === chunk);
 }
 
+/** What a write that failed was trying to do. */
+export type FailedWrite = { kind: 'add'; chunk: number } | { kind: 'remove'; id: string };
+
+/**
+ * Whether a fresh read already shows what a failed write was after. If it does, the write landed and only its
+ * answer was lost, so the message is stale rather than a write that did not happen.
+ */
+export function writeSettled(failed: FailedWrite, bookmarks: readonly Bookmark[]): boolean {
+  return failed.kind === 'add'
+    ? bookmarks.some((b) => b.chunk === failed.chunk)
+    : !bookmarks.some((b) => b.id === failed.id);
+}
+
 export interface Place {
   chunk: number;
   /** The word's index inside its sentence, which is what `progress` and a bookmark both store. */

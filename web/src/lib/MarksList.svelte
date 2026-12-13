@@ -69,8 +69,12 @@
 
   {#if marks.error}
     <p class="note error" role="alert">{marks.error}</p>
-  {:else if empty}
-    <p class="note">Nothing marked yet. The bookmark button in the header keeps your place.</p>
+  {/if}
+
+  {#if empty}
+    {#if !marks.error}
+      <p class="note">Nothing marked yet. The bookmark button in the header keeps your place.</p>
+    {/if}
   {:else}
     <div class="groups">
       {#each groups as group (group.chapter)}
