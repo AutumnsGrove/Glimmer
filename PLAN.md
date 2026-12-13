@@ -488,7 +488,7 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | 3 | Data layer | schema, migrations, `snapshot` subcommand, `doctor` | done |
 | 4 | Meridian | tile, control target, observed unit, two post-boot checks, `homelab/docs/vesper.md` | done |
 | 5 | Backups | nightly R2, prune, restore drill | done |
-| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader for the iPad and the laptop, and bookmarks (D37) done; next, per the 2026-12-13 remote-day queue, is annotations (S7), then the library on a laptop with delete, the mini player and the settings screen |
+| S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | backend done (`docs/API.md`); reading pane, transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader for the iPad and the laptop, and bookmarks (D37) done; next, per the 2026-12-13 remote-day queue, is the library on a laptop with delete, the mini player, the settings screen and the audit; bookmarks (D37) and annotations (S7, D38, D39) are done |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md and epub done; url lands as a hand-written `x/net/html` pass after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | add, list and resume across devices were there; bookmarks are done (D37); the laptop's detail panel and deleting are next (U3) |
 | S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `VESPER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue editor, re-narrate a chapter, the failover drill and parts for chapters past the fallback's context are left |
@@ -512,7 +512,7 @@ no D-number is spent. Each has an issue with the feasibility notes (#58, #59, #6
 
 | # | Stage | What it is | Status |
 |---|---|---|---|
-| S7 | Annotations | Select text, get a custom chip menu (highlight, note, copy), keep the result as offset ranges in the one text string, export a book's annotations as Markdown for her Obsidian vault | the API, the store, the Markdown export and D38 are done (U4b); the reader's selection, chip menu, edit menu and note sheet are U4c, next; mockups in `mockups/Annotate`, `Note`, `Marks`, `AnnotateLaptop` |
+| S7 | Annotations | Select text, get a custom chip menu (highlight, note, copy), keep the result as offset ranges in the one text string, export a book's annotations as Markdown for her Obsidian vault | done: the API, store and Markdown export (D38), and the reader's selection, floating menu, edit menu, note sheet, highlighted text and the marks list with its kinds (D39); mockups in `mockups/Annotate`, `Note`, `Marks`, `AnnotateLaptop` |
 | S8 | Silent reading | A "read silently" mode in the same pane: audio and highlight off, an optional paged layout with an animated page turn that respects reduced motion | idea (#59) |
 | S9 | Cast | Several voices in one book. A cast of characters, each with a voice, and a map of which lines each one speaks. A spike measures Jev first | spike done (`docs/spikes/2026-12-13-cast.md`): Jev read 88 to 100% of speakers on two chapters (97% on both with the whole chapter as the state) and flagged its misses; design next (#60) |
 
@@ -1051,3 +1051,28 @@ order, a `vesper` comment carrying each id, and a quote line escaped so the docu
 a heading or a list. There is no sync into the vault and no second store; an Obsidian vault is a file she
 imports, not a thing the app writes to. That is deliberate, and it is what S6's bearer-token door can carry
 later.
+
+**D39 — A selection is bytes, and a highlight is drawn over the runs.** Settled 2026-12-13, in the build of
+U4c. Selecting text and marking it had two choices to make, and both are settled by the one coordinate space.
+
+*Selection to offsets.* Every run the reader draws carries its byte range in the document (`data-o` and
+`data-e`), so a browser selection becomes two byte offsets without a second coordinate space. A run that is a
+word snaps its endpoint to that word's edges, so a highlight in narrated text is word-aligned and a word span
+is never split; a run that is not a word (un-narrated text, the punctuation between words) maps exactly, which
+is how the un-narrated part of a chapter keeps its precision. The UTF-16 to UTF-8 conversion is
+`indexToByte` beside `byteToIndex` in `web/src/lib/timeline.ts`, the one place the plan allows it. The same
+byte range is what the API stores and what the export writes, so a highlight never needs a second position.
+
+*Drawing.* Highlights are laid over the run list at render time: the matching runs are wrapped, tinted at 26
+percent and given a 2 px underline in their own color, with a note glyph after the last run. The CSS Custom
+Highlight API was not used: it would need a second drawing path for an older iPad, and wrapping needs none. A
+word run is never split, so `data-w` still marks the current word and a tap still seeks. Tapping a highlight
+opens the edit menu instead of seeking; a selection opens the three-control menu, and `H` and `N` do the same
+from the keyboard. A mark is a tint and a line, never the color alone.
+
+*The rest.* The last-used mark color is remembered for the tab in `sessionStorage`, not on the server, because
+it is how she is marking right now rather than how her books look; it is separate from the pill color. Overlap
+is allowed: the later-starting highlight draws over an earlier one, and the list is ordered by position, then
+id. Remove and Delete are confirmed. The marks list is one list with a kind on each row, filtered by All,
+Bookmarks, Highlights and Notes, where Notes is the highlights that have one, and the Markdown export is the
+only way out.
