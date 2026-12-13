@@ -13,6 +13,22 @@ export interface Progress {
 }
 
 /** A place in a document worth coming back to: a sentence and a word within it (D37). */
+export type MarkColor = 'sky' | 'rose' | 'green' | 'violet';
+
+/** A highlight: a byte range of the document and an optional note (D38). */
+export interface Annotation {
+  id: string;
+  start: number;
+  end: number;
+  quote: string;
+  note: string;
+  color: MarkColor;
+  /** True when a reparse has moved the text under this range (#42). Never dropped, never hidden. */
+  stale: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Bookmark {
   id: string;
   chunk: number;
@@ -135,6 +151,20 @@ export interface ChapterNarration {
   spent_micro_usd: number;
 }
 
+async function text(path: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1${path}`);
+  } catch {
+    throw new ApiError(0, 'Vesper cannot be reached. Check your connection and try again.');
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.error ?? `The service answered ${res.status}.`);
+  }
+  return res.text();
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -232,4 +262,12 @@ export const api = {
   addBookmark: (id: string, chunk: number, word: number) =>
     call<Bookmark>('POST', `/documents/${id}/bookmarks`, { chunk, word }),
   deleteBookmark: (bookmarkId: string) => call<void>('DELETE', `/bookmarks/${bookmarkId}`),
+  getAnnotations: (id: string) =>
+    call<{ annotations: Annotation[] }>('GET', `/documents/${id}/annotations`),
+  addAnnotation: (id: string, start: number, end: number, color: MarkColor, note = '') =>
+    call<Annotation>('POST', `/documents/${id}/annotations`, { start, end, color, note }),
+  patchAnnotation: (annotationId: string, patch: { color?: MarkColor; note?: string }) =>
+    call<Annotation>('PATCH', `/annotations/${annotationId}`, patch),
+  deleteAnnotation: (annotationId: string) => call<void>('DELETE', `/annotations/${annotationId}`),
+  annotationsMarkdown: (id: string) => text(`/documents/${id}/annotations.md`),
 };
