@@ -152,6 +152,9 @@ export interface Timeline {
   chunks: number;
   narrated: number;
   ready: boolean;
+  /** The document-wide index of the chapter's first speakable sentence, or -1 for a chapter with nothing to
+   *  read. It is what places a position in a chapter nothing has recorded yet (#48). */
+  first_chunk: number;
   duration_ms: number;
   audio: string | null;
   audio_bytes: number;
@@ -303,6 +306,8 @@ export const api = {
   narrate: (id: string, opts: { voice?: string; model?: string; chapter?: number } = {}) =>
     call<{ job: Job; created: boolean }>('POST', `/documents/${id}/narrate`, opts),
   getJob: (id: string) => call<Job>('GET', `/jobs/${id}`),
+  // What is narrating a document: queued and running only, newest first (#48).
+  activeJobs: (id: string) => call<{ jobs: Job[] }>('GET', `/documents/${id}/jobs`),
   // A stop lands between sentences: every sentence already recorded stays, so asking again reuses it.
   cancelJob: (id: string) => call<{ job: Job }>('POST', `/jobs/${id}/cancel`),
   getTimeline: (id: string, chapter = 0, voice?: string, withText = false) =>

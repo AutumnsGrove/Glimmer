@@ -110,6 +110,7 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/documents/{id}/appearance", a.getDocAppearance)
 	mux.HandleFunc("PUT /api/v1/documents/{id}/appearance", a.putDocAppearance)
 	mux.HandleFunc("DELETE /api/v1/documents/{id}/appearance", a.deleteDocAppearance)
+	mux.HandleFunc("GET /api/v1/documents/{id}/jobs", a.documentJobs)
 	mux.HandleFunc("GET /api/v1/jobs/{id}", a.getJob)
 	mux.HandleFunc("POST /api/v1/jobs/{id}/cancel", a.cancelJob)
 	mux.HandleFunc("GET /api/v1/voices", a.voices)
@@ -639,6 +640,30 @@ func (a *API) narrate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, map[string]any{"job": jobView(job), "created": created})
 }
 
+// documentJobs lists what is narrating for a document: the queue and the run, and nothing that has ended. A
+// player asks this when it opens a book, so a page that was reloaded finds the narration it was following (#48).
+func (a *API) documentJobs(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	jobs, err := a.Store.ActiveJobsForDocument(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	// An empty list and a document that does not exist are different answers, so the second is checked rather
+	// than reported as "nothing is narrating" forever.
+	if len(jobs) == 0 {
+		if _, err := a.Store.Document(r.Context(), id); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
+	out := make([]jobJSON, 0, len(jobs))
+	for _, j := range jobs {
+		out = append(out, jobView(j))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": out})
+}
+
 func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 	job, err := a.Store.Job(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -716,6 +741,7 @@ func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
 		"voice":       spec.Voice,
 		"chunks":      tl.Chunks,
 		"narrated":    tl.Narrated,
+		"first_chunk": tl.FirstChunk,
 		"ready":       tl.Ready(),
 		"duration_ms": tl.DurationMS,
 		"audio":       audio,

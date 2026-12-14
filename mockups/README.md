@@ -40,6 +40,7 @@ the first one re-rendered without it.
 | `Note.dc.html` | phone, the note sheet: the quote, the note, the color, delete, cancel, save | `previews/note-phone.png` |
 | `Marks.dc.html` | phone, the Marks list: bookmarks, highlights and notes by chapter, with export | `previews/marks-phone.png` |
 | `Book.dc.html` | phone, the Book tab: what the recording adds up to, and the two things she can ask of the whole book | `previews/book-phone.png` |
+| `BookNarrating.dc.html` | phone, the same tab while a whole-book job runs: its count, its bar and its Stop | `previews/book-narrating.png` |
 | `Settings.dc.html` | phone, the build, updates, voice boxes and appearance | `previews/settings-phone.png` |
 | `AnnotateLaptop.dc.html` | laptop, the rail's Marks tab, the edit menu on an existing note, the bookmark button, two new keys | `previews/annotate-laptop.png` |
 
@@ -88,7 +89,9 @@ the first one re-rendered without it.
   money. "Re-narrate chapter N" is the chapter on screen and takes one tap, because one chapter is not a
   decision. While a job runs the first of those becomes "Stop narrating", which asks nothing: stopping is the
   safe direction. Neither action is a one-item menu pretending to be one, and the tab has room for the
-  whole-book voice pass when that lands.
+  whole-book voice pass when that lands. While anything is recording, the actions are replaced by one row per
+  running job (what it covers, how far it has got, a bar, a Stop each), because the queue runs two and a
+  whole-book job used to run with no sign of it anywhere (`BookNarrating.dc.html`, #48).
 - **The header.** A phone's header has the bookmark toggle, Aa and More, as before; More opens the sheet, whose
   tabs are Contents, Marks and Book, the same trio as the laptop rail. The laptop pane's header has the
   bookmark toggle beside Focus and Aa. The bookmark toggle is the one new control the bookmark slice builds,

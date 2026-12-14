@@ -5,8 +5,14 @@
   // because the phone's bar and the laptop's panel both show it.
   let { player }: { player: Player } = $props();
 
-  const narrating = $derived(player.job?.state === 'queued' || player.job?.state === 'running');
-  const waitingForVoice = $derived(player.job?.state === 'queued' && !!player.job.retry_at);
+  // The job covering the chapter on screen or the whole book. A job for another chapter is not this one: the
+  // transport must not report it, and Listen has to stay available for the page she is on (#91 review).
+  const job = $derived(player.job);
+  const narrating = $derived(!!job && (job.state === 'queued' || job.state === 'running'));
+  const waitingForVoice = $derived(job?.state === 'queued' && !!job.retry_at);
+  // A job that covers more than the chapter on screen says so with its own counts: `narrated` of `chunks` is this
+  // chapter, and a whole book's progress is not.
+  const book = $derived(player.jobs.find((j) => j.chapter === null) ?? null);
 </script>
 
 {#if narrating}
@@ -17,6 +23,9 @@
       {:else}
         Getting the first sentences ready.
       {/if}
+    {:else if book}
+      Recording the rest of the book, {book.done.toLocaleString('en-US')} of
+      {book.total.toLocaleString('en-US')} sentences.
     {:else if player.waiting}
       Waiting for the next sentences to be read.
     {:else}

@@ -1068,3 +1068,85 @@ func TestStoppingAFinishedJobIsRefusedRatherThanForgotten(t *testing.T) {
 		t.Errorf("a finished job after a refused stop = %v, want it left done", after["state"])
 	}
 }
+
+func TestADocumentsJobsAreTheOnesStillRunning(t *testing.T) {
+	w := newWorldWith(t, false)
+	id := w.twoChapters(t)
+
+	// Nothing narrating yet: an empty list, not an error, because that is the normal answer.
+	rec := w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/jobs", "")
+	wantStatus(t, rec, http.StatusOK)
+	if jobs := decodeBody[struct {
+		Jobs []map[string]any `json:"jobs"`
+	}](t, rec).Jobs; len(jobs) != 0 {
+		t.Errorf("jobs = %v, want none", jobs)
+	}
+	rec = w.do(t, http.MethodGet, "/api/v1/documents/ffffffffffffffff/jobs", "")
+	wantStatus(t, rec, http.StatusNotFound)
+
+	// A whole-book job and a chapter job, the latter newer: a player adopts the first one it is given.
+	for _, body := range []string{"", `{"chapter":1}`} {
+		rec = w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/narrate", body)
+		wantStatus(t, rec, http.StatusAccepted)
+	}
+	rec = w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/jobs", "")
+	wantStatus(t, rec, http.StatusOK)
+	jobs := decodeBody[struct {
+		Jobs []map[string]any `json:"jobs"`
+	}](t, rec).Jobs
+	if len(jobs) != 2 {
+		t.Fatalf("jobs = %v, want both", jobs)
+	}
+	// Both requests land in the same millisecond, so which is "newest" is the id, not the order they were made
+	// in. The store test covers newest-first with times that differ; here the set is what matters.
+	var whole, chapter string
+	for _, j := range jobs {
+		if j["chapter"] == nil {
+			whole = j["id"].(string)
+		} else if j["chapter"] == float64(1) {
+			chapter = j["id"].(string)
+		}
+	}
+	if whole == "" || chapter == "" {
+		t.Fatalf("jobs = %v, want a whole-book job and a chapter 1 job", jobs)
+	}
+
+	// A job that has finished is not in the answer: the list is what is still to come.
+	rec = w.do(t, http.MethodPost, "/api/v1/jobs/"+whole+"/cancel", "")
+	wantStatus(t, rec, http.StatusOK)
+	rec = w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/jobs", "")
+	wantStatus(t, rec, http.StatusOK)
+	if left := decodeBody[struct {
+		Jobs []map[string]any `json:"jobs"`
+	}](t, rec).Jobs; len(left) != 1 || left[0]["id"] == whole {
+		t.Errorf("jobs after a stop = %v, want only the chapter job", left)
+	}
+}
+
+func TestATimelineSaysWhereAnUnrecordedChapterStarts(t *testing.T) {
+	w := newWorldWith(t, false)
+	id := w.twoChapters(t)
+
+	// Nothing is recorded, so there are no words to point at; the chapter's first sentence is what a client
+	// needs to remember that she is here (#48).
+	rec := w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/timeline?chapter=1", "")
+	wantStatus(t, rec, http.StatusOK)
+	tl := decodeBody[struct {
+		Chunks     int   `json:"chunks"`
+		FirstChunk int   `json:"first_chunk"`
+		Words      []any `json:"words"`
+	}](t, rec)
+	if len(tl.Words) != 0 {
+		t.Fatalf("words = %v, want none before anything is recorded", tl.Words)
+	}
+	// Chapter 1 is "Beta one. Beta two. Beta three.", whose first sentence is the third chunk of the document.
+	if tl.FirstChunk != 2 {
+		t.Errorf("first_chunk = %d, want 2, the index of the chapter's first sentence", tl.FirstChunk)
+	}
+	// And a position saved there answers with the chapter it belongs to, which is what makes the write useful.
+	rec = w.do(t, http.MethodPut, "/api/v1/documents/"+id+"/progress", `{"chunk":2,"word":0}`)
+	wantStatus(t, rec, http.StatusOK)
+	if pos := decodeBody[map[string]any](t, rec); pos["chapter"] != float64(1) {
+		t.Errorf("saved position = %v, want it in chapter 1", pos)
+	}
+}

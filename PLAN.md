@@ -1125,6 +1125,31 @@ handlers are the player's own; a seek forward or back is fifteen seconds, the tr
 here touches the chapter-growth rules: the newest recording is still taken up only when the loaded file is
 drained or a seek lands past its end (#47, #53), and `audio.ts` and its tests are unchanged.
 
+**D43 — A job belongs to the document, and the player adopts what is running.** Settled 2026-12-14, in the
+build of #48.
+
+*Why it changed.* The player used to hold one job, assigned by whatever started it and dropped by a chapter
+change or a reload. That made a running narration invisible: after a refresh nothing knew a job existed, so a
+book quietly kept recording while the screen said it had stopped, and a whole-book job started from the contents
+list had nowhere to show how far it had got. It also made the stop unreliable, because the job it reached was
+whichever one the player happened to hold.
+
+*The shape.* A job belongs to the document. `GET /api/v1/documents/{id}/jobs` answers with the ones still to
+come, `queued` and `running`, newest first, and the player asks it when a book opens and once a second while
+anything is. The list is the truth: the job a control acts on is derived from it (this chapter's, else a
+whole-book one, else the newest) rather than assigned, so no second action can take the first one's controls
+away. One timer per document, not one per job, and a job that has gone is asked about once so a failure can say
+why. A background re-read of the chapter is not an alarm: it retries on the next tick rather than reporting a
+failed poll as the box being unreachable.
+
+*Where it shows.* The book tab lists every running job with its own count and a Stop each, because the queue
+runs two; the transport says "recording the rest of the book, 40 of 300 sentences" for a job that covers more
+than the chapter on screen. Two widths, one component.
+
+*The position.* A chapter she opens is where she is, even before a word plays, so a reload reopens it rather than
+wherever the last played word was. A chapter a *link* named does not move her position, which is D41's exception
+read the other way: following someone else's link is not settling into a page.
+
 **D42 — The app asks for an update, and never performs one.** Settled 2026-12-13, in the build of U6, which is
 the app's half of D20.
 

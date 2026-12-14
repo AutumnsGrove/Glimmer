@@ -79,6 +79,13 @@ not have, or the eighth failed attempt. `done` and `total` count speakable sente
 repeats counts once for each place it appears, so a finished job always reads `done` of `total`. A line of
 asterisks has nothing to say and is not counted.
 
+`GET /api/v1/documents/{id}/jobs` lists what is narrating for that document, newest first:
+`{"jobs": [{"id", "document", "state", "model", "voice", "chapter", "attempts", "done", "total", ...}]}`. It is
+only what is still to come, `queued` or `running`, because a player asks it to find the narration it was
+following and to draw its progress (#48). A document with nothing under way answers `{"jobs": []}`, and a
+document that does not exist is `404`. A job that has finished is not in the answer, so a client that needs to
+know how one ended asks `GET /jobs/{id}` for it.
+
 `POST /api/v1/jobs/{id}/cancel` stops a job that has not finished and answers `200` with `{"job": {...}}`, its
 state `cancelled` and its `finished_at` set. It stops between sentences, never mid-render, and every sentence
 already recorded stays in the vault: the audio is a cache, so asking for the same narration again reuses all of
@@ -101,11 +108,15 @@ right one without knowing where each chapter's sentences begin; `PUT .../progres
 
 ```json
 {"chapter": {"idx": 0, "title": "...", "level": 1, "start": 0, "end": 70},
- "model": "kokoro-82m", "voice": "af_heart", "chunks": 3, "narrated": 3, "ready": true,
+ "model": "kokoro-82m", "voice": "af_heart", "chunks": 3, "narrated": 3, "ready": true, "first_chunk": 0,
  "duration_ms": 2600, "audio": "/audio/assembly/<hash>", "audio_bytes": 71,
  "parts": [],
  "words": [[0, 3, 0, 200, 0, 0], [4, 8, 200, 400, 0, 1]]}
 ```
+
+`first_chunk` is the document-wide index of the chapter's first speakable sentence, or `-1` for a chapter with
+nothing to read. It is what a client needs to save a reading position in a chapter that has not been recorded
+yet, where `words` is empty because there is no audio to time.
 
 Each word is `[start, end, start_ms, end_ms, chunk, index]`: byte offsets into the document text, milliseconds
 into the chapter audio, and the sentence number and the word's place in it, which is what `progress` takes.

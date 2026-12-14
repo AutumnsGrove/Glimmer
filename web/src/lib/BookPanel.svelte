@@ -31,7 +31,7 @@
   const voiceName = $derived(voiceInfo(player.voice).name);
   const totals = $derived(bookTotals(narration));
   const left = $derived(leftToRecord(narration));
-  const running = $derived(player.job?.state === 'queued' || player.job?.state === 'running');
+  const running = $derived(player.jobs.length > 0);
   const current = $derived(narration[player.chapter]);
   const recorded = $derived(
     totals.durationMs > 0 ? formatDuration(totals.durationMs) : 'Nothing yet',
@@ -48,6 +48,11 @@
     wasRunning = running;
   });
 
+  /** One job's line: what it covers, how far it has got, and whether it is waiting on a voice. */
+  function jobCover(job: { chapter: number | null }): string {
+    return job.chapter === null ? 'The whole book' : `Chapter ${job.chapter + 1}`;
+  }
+
   /**
    * The rest of a book is hours of synthesis and possibly money, so it is asked for rather than done on one tap.
    * Stopping is the safe direction and needs no question.
@@ -62,10 +67,10 @@
     await reload();
   }
 
-  async function stop() {
+  async function stop(id: string) {
     busy = true;
     try {
-      await player.stop();
+      await player.stop(id);
       await reload();
     } finally {
       busy = false;
@@ -113,10 +118,37 @@
     </dl>
   {/if}
 
+  {#if running}
+    <!-- What is actually happening, which used to be nothing at all: a whole-book job ran with no sign of it in
+         the reader (#48). One row per job, because the queue runs two. -->
+    <ul class="jobs">
+      {#each player.jobs as job (job.id)}
+        <li>
+          <div class="what">
+            <p class="cover">{jobCover(job)}</p>
+            <p class="how">
+              {#if job.state === 'queued' && job.retry_at}
+                Waiting for a voice
+              {:else if job.state === 'queued'}
+                Queued
+              {:else}
+                {job.done.toLocaleString('en-US')} of {job.total.toLocaleString('en-US')} sentences
+              {/if}
+            </p>
+            <div class="bar" aria-hidden="true">
+              <span
+                style={`width: ${job.total > 0 ? Math.round((job.done / job.total) * 100) : 0}%`}
+              ></span>
+            </div>
+          </div>
+          <button class="stop" disabled={busy} onclick={() => void stop(job.id)}>Stop</button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
   <div class="acts">
-    {#if running}
-      <button class="stop" disabled={busy} onclick={() => void stop()}>Stop narrating</button>
-    {:else if hasUnnarrated(narration)}
+    {#if !running && hasUnnarrated(narration)}
       <button class="primary" onclick={rest}>Narrate the rest in {voiceName}</button>
     {/if}
 
@@ -175,6 +207,72 @@
   .acts {
     display: grid;
     gap: 0.5rem;
+  }
+
+  .jobs {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .jobs li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--panel-2, transparent);
+  }
+
+  .what {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cover {
+    margin: 0;
+    font-family: var(--ui);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .how {
+    margin: 0.125rem 0 0;
+    font-size: 0.75rem;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The same four-pixel line the shelf draws for how much of a book has been read. */
+  .bar {
+    height: 0.25rem;
+    margin-top: 0.5rem;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+  }
+
+  .bar span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--pill);
+  }
+
+  .jobs .stop {
+    flex: none;
+    min-height: var(--target);
+    padding: 0 1rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--ui);
+    font-size: 0.875rem;
+    font-weight: 600;
   }
 
   button {
