@@ -7,10 +7,11 @@ each word as the audio plays. You read and listen at the same time, which is the
 reading possible on a bad attention day.
 
 **Status:** S1, the player, is done: the reading pane, the transport, resume, and every screen at 390, 1024
-and 1440. S2, ingest, is in hand: txt, md and epub land in Go, and the url pass lands next. S3, the library,
-and S7, annotations, are done. S4, the voice box, has both boxes in the chain and the catalogue editor and
-re-narrate left. S5, the vault, and S6, a consumer, have not started. S8 is an idea, and S9's spike is done with
-its design next. The plan is still the source of truth for **what** and **why**.
+and 1440. S3, the library, and S7, annotations, are done. S2, ingest, has txt, md, epub and the url pass in
+Go; only OmniParser's golden fixtures are uncollected. S4, the voice box, has both boxes in the chain, the
+paid fallback and parts for long chapters; the catalogue editor, re-narrate a chapter and the failover
+drill are left. S5, the vault, and S6, a consumer, have not started. S8 is an idea, and S9's spike is done
+with its design next. The plan is still the source of truth for **what** and **why**.
 **Repo:** [github.com/AutumnsGrove/vesper](https://github.com/AutumnsGrove/vesper), public, MIT
 **Port:** 8900, reserved 2026-12-07. Loopback only; `tailscale serve` is the only way in.
 **Box doc:** [homelab/docs/vesper.md](https://github.com/AutumnsGrove/homelab/blob/main/docs/vesper.md)
@@ -489,9 +490,9 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | 4 | Meridian | tile, control target, observed unit, two post-boot checks, `homelab/docs/vesper.md` | done |
 | 5 | Backups | nightly R2, prune, restore drill | done |
 | S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | done: the backend (`docs/API.md`), the reading pane and transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader, bookmarks (D37), annotations (S7, D38, D39), the laptop shelf with delete (D40), the mini player and the phone's bottom navigation (D41), Settings and the app side of the update handshake (D42), and the audit: every screen and sheet at 390, 1024 and 1440, axe with no serious or critical violations, the 44 px sweep, 320 px and 200% text with no overflow, and visible focus rings |
-| S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md and epub done; url lands as a hand-written `x/net/html` pass after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
+| S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md, epub and url done; url is a hand-written `x/net/html` pass, chosen after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | done: add, list and resume across devices; bookmarks (D37); the laptop's cover shelf, detail panel and measured delete dialog (U3, D40) |
-| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `VESPER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue editor, re-narrate a chapter, the failover drill and parts for chapters past the fallback's context are left |
+| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `VESPER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the parts for chapters past the fallback's context are in (D15, D35: migration 0005, shipped parts with one timeline); the catalogue editor, re-narrate a chapter and the failover drill are left |
 | S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started |
 | S6 | A consumer | Harbor gets audio through the same v1 API. Surface deliberately undecided | not started |
 | R | Release | `v1.0.0` on a green main, notes, digest | not started |
