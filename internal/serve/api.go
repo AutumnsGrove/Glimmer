@@ -93,6 +93,7 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/documents", a.listDocuments)
 	mux.HandleFunc("GET /api/v1/documents/{id}", a.getDocument)
 	mux.HandleFunc("DELETE /api/v1/documents/{id}", a.deleteDocument)
+	mux.HandleFunc("POST /api/v1/documents/{id}/reparse", a.reparse)
 	mux.HandleFunc("POST /api/v1/documents/{id}/narrate", a.narrate)
 	mux.HandleFunc("GET /api/v1/documents/{id}/timeline", a.timeline)
 	mux.HandleFunc("GET /api/v1/documents/{id}/narration", a.docNarration)
@@ -218,6 +219,12 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, narrate.ErrMixedFormats):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, store.ErrNoSource):
+		writeError(w, http.StatusConflict, "this document has no saved file to read again; upload the file again to replace it")
+	case errors.Is(err, store.ErrBusy):
+		writeError(w, http.StatusConflict, "this document is being recorded; stop the recording, or wait for it, then read it again")
+	case errors.Is(err, store.ErrTextTaken):
+		writeError(w, http.StatusConflict, "another document in the library already has exactly that text, so this one cannot become it")
 	case errors.Is(err, store.ErrJobEnded):
 		// The request was for a job that has already finished, which is a state the client can see rather than a
 		// failure: it asks again with a fresh job or not at all.
@@ -550,6 +557,90 @@ func (a *API) deleteDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	a.log().Info("document deleted", "doc", id, "login", Identity(r.Context()), "words", foot.Words)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// reparse reads the document's kept file again with the parser as it is now and replaces the chapters and
+// sentences in place (#42, D48). Without ?confirm=1 it parses and changes nothing, and says what would change.
+func (a *API) reparse(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	doc, err := a.Store.Document(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	raw, err := a.Store.Source(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	parsed, err := ingest.Reparse(doc.SourceKind, raw)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	nd, err := narrate.FromDocAs(parsed, id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	chapters, err := a.Store.Chapters(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	foot, err := a.Store.Footprint(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	pair := func(before, after int) map[string]int { return map[string]int{"before": before, "after": after} }
+	if r.URL.Query().Get("confirm") != "1" {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "nothing was changed: this reads the saved file again and replaces the chapters and sentences. " +
+				"Your place, bookmarks and highlights are moved to where their words are now, and the recordings are kept. " +
+				"Repeat the request with ?confirm=1 to go ahead.",
+			"would_change": map[string]any{
+				"text_changed": doc.Text != nd.Text,
+				"chapters":     pair(len(chapters), len(nd.Chapters)),
+				"chunks":       pair(foot.Chunks, len(nd.Chunks)),
+				"words":        pair(foot.Words, nd.WordCount),
+			},
+		})
+		return
+	}
+	rep, err := a.Store.Reparse(r.Context(), id, nd)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.log().Info("document read again", "doc", id, "login", Identity(r.Context()), "chapters", rep.NewChapters,
+		"chunks", rep.NewChunks, "position", rep.Position)
+	mark := func(m store.Remapped) map[string]int {
+		return map[string]int{"kept": m.Kept, "moved": m.Moved, "stale": m.Stale}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"text_changed":  rep.TextChanged,
+		"chapters":      pair(rep.OldChapters, rep.NewChapters),
+		"chunks":        pair(rep.OldChunks, rep.NewChunks),
+		"words":         pair(rep.OldWords, rep.NewWords),
+		"chunks_reused": rep.ChunksReused,
+		"position":      rep.Position,
+		"bookmarks":     mark(rep.Bookmarks),
+		"annotations":   mark(rep.Annotations),
+		"message":       reparseMessage(rep),
+	})
+}
+
+// reparseMessage says in a sentence what became of her place, which is the one thing a reparse can get wrong
+// where she would notice.
+func reparseMessage(rep store.ReparseReport) string {
+	switch rep.Position {
+	case store.PlaceChapter:
+		return "The sentence you were on is gone from the new reading, so you are at the start of its chapter."
+	case store.PlaceMoved:
+		return "Your place moved with its words."
+	}
+	return ""
 }
 
 // ---- narration ------------------------------------------------------------------------------------------

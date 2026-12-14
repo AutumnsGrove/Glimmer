@@ -123,30 +123,38 @@ func (s *Store) AddDocument(ctx context.Context, nd NewDocument, now time.Time) 
 		nd.ID, nd.Title, nd.SourceKind, nd.SourceRef, nd.Text, nd.TextHash, nd.WordCount, Stamp(now)); err != nil {
 		return "", false, fmt.Errorf("insert document: %w", err)
 	}
-	chapterIDs := make([]string, len(nd.Chapters))
-	for i, c := range nd.Chapters {
-		chapterIDs[i] = c.ID
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO chapters (id, doc_id, idx, title, level, start_off, end_off) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			c.ID, nd.ID, c.Idx, c.Title, c.Level, c.Start, c.End); err != nil {
-			return "", false, fmt.Errorf("insert chapter %d: %w", c.Idx, err)
-		}
-	}
-	for _, c := range nd.Chunks {
-		if c.ChapterIdx < 0 || c.ChapterIdx >= len(chapterIDs) {
-			return "", false, fmt.Errorf("chunk %d names chapter %d, which does not exist", c.Idx, c.ChapterIdx)
-		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO chunks (id, doc_id, chapter_id, idx, start_off, end_off, text) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			c.ID, nd.ID, chapterIDs[c.ChapterIdx], c.Idx, c.Start, c.End, c.Text); err != nil {
-			return "", false, fmt.Errorf("insert chunk %d: %w", c.Idx, err)
-		}
+	if err := insertParts(ctx, tx, nd); err != nil {
+		return "", false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return "", false, fmt.Errorf("commit document: %w", err)
 	}
 	committed = true
 	return nd.ID, true, nil
+}
+
+// insertParts writes a document's chapters and then its chunks, which name their chapter by index.
+func insertParts(ctx context.Context, tx *sql.Tx, nd NewDocument) error {
+	chapterIDs := make([]string, len(nd.Chapters))
+	for i, c := range nd.Chapters {
+		chapterIDs[i] = c.ID
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO chapters (id, doc_id, idx, title, level, start_off, end_off) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			c.ID, nd.ID, c.Idx, c.Title, c.Level, c.Start, c.End); err != nil {
+			return fmt.Errorf("insert chapter %d: %w", c.Idx, err)
+		}
+	}
+	for _, c := range nd.Chunks {
+		if c.ChapterIdx < 0 || c.ChapterIdx >= len(chapterIDs) {
+			return fmt.Errorf("chunk %d names chapter %d, which does not exist", c.Idx, c.ChapterIdx)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO chunks (id, doc_id, chapter_id, idx, start_off, end_off, text) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			c.ID, nd.ID, chapterIDs[c.ChapterIdx], c.Idx, c.Start, c.End, c.Text); err != nil {
+			return fmt.Errorf("insert chunk %d: %w", c.Idx, err)
+		}
+	}
+	return nil
 }
 
 // Document returns one document with its text.

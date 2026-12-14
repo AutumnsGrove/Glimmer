@@ -141,3 +141,33 @@ func fromText(src Source) Doc {
 		Chapters: []Chapter{{Title: src.Name, Text: src.Text, Level: 1}},
 	}
 }
+
+// Reparse reads a document's kept source again with the parser as it is now. kind is the document's source
+// kind, which is how the format is known when the upload's name is not: an epub is an epub, a page is a page.
+// A paste has no source and no kind it can be read as, so it is refused here rather than guessed at; the
+// caller has already said so before it gets this far.
+func Reparse(kind string, raw []byte) (Doc, error) {
+	if len(raw) > MaxUpload {
+		return Doc{}, fmt.Errorf("%w: %d bytes", ErrTooLarge, len(raw))
+	}
+	var (
+		doc Doc
+		err error
+	)
+	switch kind {
+	case "epub":
+		doc, err = ReadEPUB(raw)
+	case "md":
+		doc, err = ReadMarkdown(raw, "")
+	case "txt":
+		doc, err = ReadText(raw, "")
+	case "url":
+		doc, err = ReadPage(raw, "", "")
+	default:
+		return Doc{}, fmt.Errorf("%w: a %q document has no file to read again", ErrUnsupported, kind)
+	}
+	if err == nil {
+		doc.Raw = raw
+	}
+	return doc, err
+}

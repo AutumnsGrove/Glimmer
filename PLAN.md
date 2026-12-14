@@ -1150,6 +1150,18 @@ than the chapter on screen. Two widths, one component.
 wherever the last played word was. A chapter a *link* named does not move her position, which is D41's exception
 read the other way: following someone else's link is not settling into a page.
 
+**D48 — A reparse is an explicit replace, and the words decide where her marks go.** Settled 2026-12-14, in the build of #42's second half.
+
+*The choice.* `POST /api/v1/documents/{id}/reparse` reads the file D47 kept with the parser as it is today and replaces the chapters and sentences of the same row, in one transaction. It is not a new document, so D11 stands: the id stays, and it is the hash of the old text, not the new, while the row stores the new text's hash. Chapter and sentence ids are built from the row's id (`FromDocAs`) so nothing that points at them moves. The title, source kind, creation date and saved file stay; the title changes only if it was empty.
+
+*Her marks.* Everything of hers that hung on a sentence is read before the old sentences go and written back after the new ones exist, by the words and never by the old offsets, because a parser fix can move every offset. A place or bookmark looks for its whole sentence (nearest occurrence wins when a sentence repeats), then for the first word at or after it that survives with the few words after it, then falls back to the start of the chapter with the same title. The answer says `kept`, `moved` or `chapter`, and a `chapter` fallback is told to her in a sentence. A highlight is found by its quote, nearest first; one whose words are gone keeps its old offsets and reads as stale, which `annotations` already does on every read. Nothing is dropped.
+
+*Audio.* Segments are keyed by text and voice, so a sentence the new parse shares with the old one costs nothing to narrate again; a changed sentence costs one recording. A paid whole-chapter rendition does not carry over, because it hangs on the chapter row; it is spent money, and the report cannot promise it.
+
+*What stops it.* No saved file is a `409` that says to upload the file again; a text-only re-chunk could not recover an epub's chapters, so there is none. A queued or running recording is a `409`, because the sentences it is for are about to change. A new text equal to another document's is a `409`. Without `?confirm=1` it only parses and reports what would change, as delete does.
+
+*Judge call: no snapshot.* The runbook asks for a snapshot first. The replace is one transaction, so a failure of any kind leaves the old document whole, and a test pins that; a `VACUUM INTO` of the whole library before each reparse would add seconds and a second copy of every book for a guarantee the transaction already gives. The nightly snapshot is still the answer to "the parser was wrong and I want the old text".
+
 **D47 — What she uploaded is kept, and it is hers, not a cache.** Settled 2026-12-14, in the build of #42's first half.
 
 *The choice.* A reparse needs the original bytes, and the text in the database is already a reading of them. So an
