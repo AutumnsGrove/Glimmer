@@ -162,11 +162,15 @@ export class Player {
           this.load(this.latest, true);
           return;
         case 'wait':
-          // With a job still running, wait for the next piece. With no job behind it the chapter is a recorded
+          // With a job covering this chapter, wait for the next piece. With none the chapter is a recorded
           // prefix somebody left half done, so ask for the rest rather than sit on it: the transport offers no
           // Listen button once there is any audio.
+          //
+          // The test is the job, not the poll timer: the timer belongs to the document and runs while any job
+          // does, so a job on another chapter used to leave this chapter waiting for audio nothing was
+          // recording (review, #91).
           this.waiting = true;
-          if (!this.poll && this.chunks > 0) void this.narrate();
+          if (!this.job && this.chunks > 0) void this.narrate();
           return;
         case 'next-chapter': {
           // A chapter finished: carry on into the next, narrating it first if it has nothing yet.
@@ -398,12 +402,17 @@ export class Player {
   async stop(id = this.job?.id ?? this.jobs[0]?.id) {
     if (!id) return;
     this.error = '';
-    // Set before the request: the end of the file can arrive while the cancel is in flight, and a chapter that
-    // starts itself again in that window is exactly the spending a stop exists to prevent.
-    this.stopped = true;
-    this.playWhenReady = false;
-    this.waiting = false;
-    this.audio.pause();
+    // Stopping the job that covers the page she is hearing ends the listen: playback pauses, and nothing asks for
+    // more until she asks again. The stop flag is set before the request, because the end of the file can arrive
+    // while the cancel is in flight. Stopping a job for another chapter does neither: that chapter's audio keeps
+    // playing, and `take-up` still picks up whatever the covering job records (review, #91).
+    const covering = id === this.job?.id;
+    if (covering) {
+      this.stopped = true;
+      this.playWhenReady = false;
+      this.waiting = false;
+      this.audio.pause();
+    }
     try {
       const { job: stopped } = await api.cancelJob(id);
       if (this.destroyed) return;
