@@ -16,7 +16,7 @@ import (
 const queueBudget = 2 * time.Second
 
 // seedOneDocument writes a document and a chapter directly, so the reads below have something to find.
-func seedOneDocument(t *testing.T, ctx context.Context, s *Store) {
+func seedOneDocument(ctx context.Context, t *testing.T, s *Store) {
 	t.Helper()
 	if _, err := s.db.ExecContext(ctx,
 		`INSERT INTO docs (id, source_kind, text, text_hash, word_count, created_at)
@@ -36,7 +36,7 @@ func seedOneDocument(t *testing.T, ctx context.Context, s *Store) {
 func TestAReadAnswersWhileTheWriterIsBusy(t *testing.T) {
 	ctx := context.Background()
 	s := openInternal(t)
-	seedOneDocument(t, ctx, s)
+	seedOneDocument(ctx, t, s)
 
 	held, err := s.db.Conn(ctx)
 	if err != nil {
@@ -61,7 +61,7 @@ func TestAReadAnswersWhileTheWriterIsBusy(t *testing.T) {
 func TestAWriteAnswersWhileAReadIsOpen(t *testing.T) {
 	ctx := context.Background()
 	s := openInternal(t)
-	seedOneDocument(t, ctx, s)
+	seedOneDocument(ctx, t, s)
 
 	reader, err := s.readDB().Conn(ctx)
 	if err != nil {
@@ -106,7 +106,7 @@ func TestTheReaderPoolIsNotOneConnection(t *testing.T) {
 func TestTheReaderPoolCannotWrite(t *testing.T) {
 	ctx := context.Background()
 	s := openInternal(t)
-	seedOneDocument(t, ctx, s)
+	seedOneDocument(ctx, t, s)
 
 	_, err := s.readDB().ExecContext(ctx,
 		`UPDATE docs SET title = 'clobbered' WHERE id = 'd1'`)
@@ -138,12 +138,12 @@ func TestAReadWithoutADeadlineStillGetsOne(t *testing.T) {
 	defer mineCancel()
 	kept, keptCancel := readCtx(mine)
 	defer keptCancel()
-	if deadline, _ := kept.Deadline(); !deadline.Equal(mustDeadline(t, mine)) {
+	if deadline, _ := kept.Deadline(); !deadline.Equal(mustDeadline(mine, t)) {
 		t.Errorf("readCtx replaced the caller's deadline with %s", deadline)
 	}
 }
 
-func mustDeadline(t *testing.T, ctx context.Context) time.Time {
+func mustDeadline(ctx context.Context, t *testing.T) time.Time {
 	t.Helper()
 	deadline, ok := ctx.Deadline()
 	if !ok {

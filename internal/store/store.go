@@ -40,6 +40,11 @@ const readPoolSize = 4
 // below a request anyone would sit through.
 const readTimeout = 10 * time.Second
 
+// checkTimeout is doctor's bound on PRAGMA quick_check, which is not a read like the others: it walks the whole
+// file, so a library of any size takes its time and a healthy one must not be called damaged because it hit a
+// request's ceiling. Long enough to finish a real database, short enough that a wedged doctor still says so.
+const checkTimeout = 5 * time.Minute
+
 // Name is the database file inside the data directory. The update watcher names the same file when it
 // decides whether there is anything to snapshot, so this and deploy/watcher/update.sh move together.
 const Name = "vesper.db"
@@ -121,13 +126,13 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 	db.SetConnMaxLifetime(0)
 
 	s := &Store{db: db, path: path}
-	if err := s.migrate(ctx); err != nil {
+	if err = s.migrate(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	// sqlite creates the file with the process umask, which on the box is whatever the shell had. The
 	// library is private, so the mode is set rather than inherited.
-	if err := os.Chmod(path, FileMode); err != nil {
+	if err = os.Chmod(path, FileMode); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("set mode on %s: %w", path, err)
 	}
@@ -279,11 +284,12 @@ func (s *Store) JournalMode(ctx context.Context) (string, error) {
 	return mode, nil
 }
 
-// QuickCheck is SQLite's own structural check. It is cheap and it is the one thing that knows whether the
-// file is a database at all, so doctor runs it rather than trusting that opening succeeded. It reads from the
-// pool: a check is the last thing that should hold the writer.
+// QuickCheck is SQLite's own structural check. It is the one thing that knows whether the file is a database
+// at all, so doctor runs it rather than trusting that opening succeeded. It reads from the pool, because a
+// check is the last thing that should hold the writer, and it gets checkTimeout rather than a read's ceiling:
+// it is slow on a large library by nature, and a slow healthy one must not be reported as damaged.
 func (s *Store) QuickCheck(ctx context.Context) error {
-	ctx, cancel := readCtx(ctx)
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	var result string
 	if err := s.readDB().QueryRowContext(ctx, "PRAGMA quick_check").Scan(&result); err != nil {
