@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import X from '@lucide/svelte/icons/x';
   import BookPanel from './BookPanel.svelte';
   import ContentsList from './ContentsList.svelte';
   import MarksList from './MarksList.svelte';
@@ -55,9 +57,7 @@
         aria-controls="panel-marks"
         onclick={() => choose('marks')}
       >
-        {#if tab === 'marks'}<svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12.5l4.5 4.5L19 7.5" />
-          </svg>{/if}
+        {#if tab === 'marks'}<Check />{/if}
         Marks
       </button>
       <button
@@ -67,14 +67,12 @@
         aria-controls="panel-book"
         onclick={() => choose('book')}
       >
-        {#if tab === 'book'}<svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12.5l4.5 4.5L19 7.5" />
-          </svg>{/if}
+        {#if tab === 'book'}<Check />{/if}
         Book
       </button>
     </div>
     <button class="close" aria-label="Close" onclick={() => dialog?.close()}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      <X />
     </button>
   </header>
 
@@ -182,7 +180,7 @@
     color: var(--pill-ink);
   }
 
-  .tabs svg {
+  .tabs :global(svg) {
     width: 0.9375rem;
     height: 0.9375rem;
     fill: none;
@@ -202,7 +200,7 @@
     background: transparent;
   }
 
-  .close svg {
+  .close :global(svg) {
     width: 1.375rem;
     height: 1.375rem;
     fill: none;

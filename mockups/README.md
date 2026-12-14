@@ -109,6 +109,9 @@ the first one re-rendered without it.
   same dialog the library's delete uses. That dialog is not part of these boards.
 - **Not drawn here.** The on-screen keyboard (the note sheet lifts above it), selection handles' hit areas
   beyond the system's own, and what a mark looks like on text the narration has not reached (it is the same).
+- **Icons.** The glyphs drawn on these boards are placeholders. The app uses Lucide (`@lucide/svelte`, bundled at
+  build time, D51), so where a board's drawing and the built icon differ, the built icon is the spec. The map is in
+  D51. The skip buttons keep their "15" as text over the icon.
 
 ## Not drawn yet
 

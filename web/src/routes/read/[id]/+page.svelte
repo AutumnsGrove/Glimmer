@@ -1,4 +1,9 @@
 <script lang="ts">
+  import Bookmark from '@lucide/svelte/icons/bookmark';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import Focus from '@lucide/svelte/icons/focus';
+  import TextAlignStart from '@lucide/svelte/icons/text-align-start';
+  import X from '@lucide/svelte/icons/x';
   import { onMount, untrack } from 'svelte';
   import { replaceState } from '$app/navigation';
   import { resolve } from '$app/paths';
@@ -340,7 +345,7 @@
           bookmarks.writeError = '';
         }}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        <X />
       </button>
     </div>
   {/if}
@@ -359,7 +364,7 @@
         {/if}
       {:else}
         <a class="back" href={resolve('/')} aria-label="Back to the library">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          <ChevronLeft />
         </a>
         <div class="heading">
           {#if !focus.active}
@@ -371,7 +376,7 @@
              only Marks entry point, for bookmarks and highlights alike. -->
         {#if !focus.active && player.doc && (player.doc.chapters.length > 1 || bookmarks.list.length > 0 || annotations.list.length > 0 || bookmarks.error || annotations.error)}
           <button class="contents" aria-label="Contents and marks" onclick={() => contents?.open()}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
+            <TextAlignStart />
           </button>
         {/if}
       {/if}
@@ -383,9 +388,7 @@
         aria-label={focus.active ? 'Leave focus' : 'Focus mode'}
         onclick={() => focus.toggle()}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="2.6" /><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" />
-        </svg>
+        <Focus />
         {#if focus.active}<span>Leave focus</span>{/if}
       </button>
       {#if !focus.active}
@@ -396,7 +399,7 @@
           disabled={!place || !bookmarks.ready}
           onclick={toggleBookmark}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z" /></svg>
+          <Bookmark />
         </button>
         <button class="aa" aria-label="Appearance" onclick={() => sheet?.showModal()}>Aa</button>
       {/if}
@@ -512,7 +515,7 @@
     margin-left: -0.75rem;
   }
 
-  .back svg {
+  .back :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -532,7 +535,7 @@
     background: transparent;
   }
 
-  .contents svg {
+  .contents :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -581,7 +584,7 @@
     opacity: 0.4;
   }
 
-  .mark svg {
+  .mark :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -592,7 +595,7 @@
   }
 
   /* Filled, not just tinted, so the pressed state is not carried by color alone. */
-  .mark[aria-pressed='true'] svg {
+  .mark[aria-pressed='true'] :global(svg) {
     fill: var(--pill);
     stroke: var(--pill);
   }
@@ -608,7 +611,7 @@
     color: inherit;
   }
 
-  .mode svg {
+  .mode :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -712,7 +715,7 @@
     color: var(--text-2);
   }
 
-  .write-error svg {
+  .write-error :global(svg) {
     width: 1.1rem;
     height: 1.1rem;
     fill: none;

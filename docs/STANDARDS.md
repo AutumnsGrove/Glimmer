@@ -58,6 +58,9 @@ standard here is wrong, change it in the same pull request that proves it wrong.
   exists to get someone into it.
 - **No third-party font, icon, script or stylesheet at runtime.** Bundled or absent. The CSP in
   `web/vite.config.ts` and `scripts/check-no-external.mjs` both enforce it.
+- **Icons are Lucide.** Import each one from `@lucide/svelte/icons/<name>`, never an inline `<svg>` and never the
+  package root, so the build ships only the ones in use (D51). A scoped `svg` selector does not reach a child
+  component, so style one with `.parent :global(svg)`.
 - **Bundled fonts, never fetched.** Atkinson Hyperlegible (reading and titles), Lexend (the interface) and
   Asimovian (an occasional accent) come from `@fontsource` packages and are imported in
   `src/routes/+layout.svelte`, Latin subsets only. Vite fingerprints the woff2 files into the build, so the

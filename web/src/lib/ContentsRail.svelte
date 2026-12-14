@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import Library from '@lucide/svelte/icons/library';
   import { resolve } from '$app/paths';
   import BookPanel from './BookPanel.svelte';
   import Cover from './Cover.svelte';
@@ -42,9 +44,7 @@
   <div class="brand">
     <span class="word">Vesper</span>
     <a class="back" href={resolve('/')} aria-label="Back to the library">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M5 4v16M10 4v16M15 5.5l4 14.5" />
-      </svg>
+      <Library />
     </a>
   </div>
 
@@ -75,9 +75,7 @@
       aria-controls="rail-panel-marks"
       onclick={() => choose('marks')}
     >
-      {#if tab === 'marks'}<svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>{/if}
+      {#if tab === 'marks'}<Check />{/if}
       Marks
     </button>
     <button
@@ -87,9 +85,7 @@
       aria-controls="rail-panel-book"
       onclick={() => choose('book')}
     >
-      {#if tab === 'book'}<svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>{/if}
+      {#if tab === 'book'}<Check />{/if}
       Book
     </button>
   </div>
@@ -163,7 +159,7 @@
     color: var(--text);
   }
 
-  .back svg {
+  .back :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -229,7 +225,7 @@
     color: var(--pill-ink);
   }
 
-  .tabs svg {
+  .tabs :global(svg) {
     width: 0.9375rem;
     height: 0.9375rem;
     fill: none;

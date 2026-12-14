@@ -1,4 +1,8 @@
 <script lang="ts">
+  import Pause from '@lucide/svelte/icons/pause';
+  import Play from '@lucide/svelte/icons/play';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+  import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import type { Player } from './player.svelte.ts';
 
   let { player }: { player: Player } = $props();
@@ -8,11 +12,7 @@
 
 <div class="controls">
   <button class="round" onclick={() => player.skip(-SKIP_MS)} aria-label="Back 15 seconds">
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 5a7 7 0 1 1-6.7 9" />
-      <path d="M12 1.5 7.5 5 12 8.5" />
-      <text x="12" y="16" text-anchor="middle">15</text>
-    </svg>
+    <RotateCcw /><span class="n" aria-hidden="true">15</span>
   </button>
   <button
     class="play"
@@ -20,19 +20,13 @@
     aria-label={player.playing ? 'Pause' : 'Play'}
   >
     {#if player.playing}
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
-      </svg>
+      <Pause />
     {:else}
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+      <Play />
     {/if}
   </button>
   <button class="round" onclick={() => player.skip(SKIP_MS)} aria-label="Forward 15 seconds">
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 5a7 7 0 1 0 6.7 9" />
-      <path d="M12 1.5 16.5 5 12 8.5" />
-      <text x="12" y="16" text-anchor="middle">15</text>
-    </svg>
+    <RotateCw /><span class="n" aria-hidden="true">15</span>
   </button>
 </div>
 
@@ -55,7 +49,7 @@
     background: transparent;
   }
 
-  .round svg {
+  .round :global(svg) {
     width: 1.75rem;
     height: 1.75rem;
     fill: none;
@@ -65,12 +59,18 @@
     stroke-linejoin: round;
   }
 
-  .round text {
-    fill: var(--text);
-    stroke: none;
-    font-size: 7px;
-    font-weight: 600;
+  /* Lucide has no turn arrow with a number in it, so the 15 sits over the icon in the same grid cell. */
+  .round > :global(*) {
+    grid-area: 1 / 1;
+  }
+
+  .n {
+    margin-top: 0.1rem;
+    color: var(--text);
     font-family: var(--ui);
+    font-size: 0.5625rem;
+    font-weight: 600;
+    line-height: 1;
   }
 
   .play {
@@ -83,9 +83,10 @@
     background: var(--pill);
   }
 
-  .play svg {
+  .play :global(svg) {
     width: 2rem;
     height: 2rem;
     fill: var(--pill-ink);
+    stroke: var(--pill-ink);
   }
 </style>

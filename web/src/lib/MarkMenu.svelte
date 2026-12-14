@@ -1,4 +1,9 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Highlighter from '@lucide/svelte/icons/highlighter';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import type { MarkColor } from '#lib/api.ts';
   import { MARK_COLORS, MARK_HEX, MARK_NAME } from '#lib/markstyle.ts';
 
@@ -38,16 +43,14 @@
 >
   {#if mode === 'new'}
     <button onclick={onhighlight} aria-label="Highlight">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 20h5" /><path d="M13.5 5.5l5 5-8 8H6v-4.5z" /><path d="M12 7l5 5" />
-      </svg>
+      <Highlighter />
       <span class="dot" style="--dot: {MARK_HEX[color]}"></span>
       Highlight
     </button>
   {/if}
 
   <button onclick={onnote} aria-label="Note">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H11l-4 4v-4H5z" /></svg>
+    <MessageSquare />
     Note
   </button>
 
@@ -61,26 +64,20 @@
       >
         <span class="dot" style="--dot: {MARK_HEX[c]}"></span>
         {#if c === color}
-          <svg class="check" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12.5l4.5 4.5L19 7.5" />
-          </svg>
+          <Check class="check" />
         {/if}
       </button>
     {/each}
   {/if}
 
   <button onclick={oncopy} aria-label="Copy">
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="8" y="8" width="11" height="12" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h8" />
-    </svg>
+    <Copy />
     Copy
   </button>
 
   {#if mode === 'edit'}
     <button class="remove" onclick={onremove} aria-label="Remove">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13" />
-      </svg>
+      <Trash2 />
       Remove
     </button>
   {/if}
@@ -134,7 +131,7 @@
     color: var(--danger);
   }
 
-  svg {
+  .menu :global(svg) {
     width: 1.25rem;
     height: 1.25rem;
     flex: none;
@@ -145,7 +142,7 @@
     stroke-linejoin: round;
   }
 
-  .color .check {
+  .color :global(.check) {
     position: absolute;
     width: 0.875rem;
     height: 0.875rem;

@@ -1150,6 +1150,16 @@ than the chapter on screen. Two widths, one component.
 wherever the last played word was. A chapter a *link* named does not move her position, which is D41's exception
 read the other way: following someone else's link is not settling into a page.
 
+**D51 — The icons are Lucide, bundled at build time, and the boards' hand-drawn glyphs are placeholders.** Settled 2026-12-14, on Autumn's say that the app's icons looked homemade.
+
+*The choice.* Every inline `<svg>` in the app (about 45, copied between 16 components, each with its own path data and stroke) is now a Lucide icon imported one by one from `@lucide/svelte` (ISC licence, a devDependency like the `@fontsource` fonts). Vite tree-shakes them into the embedded build: nothing is fetched at runtime, so the rule in `docs/STANDARDS.md` §5 (no third-party icon at runtime, bundled or absent) holds, and `scripts/check-no-external.mjs` still passes. The cost is about 12 KB on the uncompressed build.
+
+*The map.* close X; selected Check; back ChevronLeft; shelf and Library Library; Reading BookOpenText; Settings Settings; search Search; add Plus; row menu Ellipsis; play and pause Play and Pause; skip RotateCcw and RotateCw with a 15 set over them; bookmark Bookmark; note MessageSquare; highlight Highlighter; copy Copy; save Download; remove Trash2; contents TextAlignStart; focus Focus.
+
+*What stayed.* The skip number is a text span over the icon, because Lucide has no turn arrow with a number in it. The cover and the `Aa` button are type, not icons. Sizes and stroke widths are still set per place by CSS, so the 44 px targets are untouched.
+
+*The boards.* `mockups/*.dc.html` still draw the old glyphs. They are exported canvases, and redrawing 40 of them by hand would fake a fidelity the build does not need; `mockups/README.md` says so, and names Lucide as the icon set the boards stand for. The next time a board is re-exported it should use Lucide's own paths.
+
 **D50 — Search inside a book is a derived index over the sentences, and it cannot go stale.** Settled 2026-12-14, in the build of #70's server half.
 
 *The choice.* FTS5, as #70 asked, over the `chunks` table: an external-content virtual table (`chunks_fts`, migration 0011) that stores no text of its own, kept by triggers on insert, update and delete of the sentences it describes. FTS5 is in the `modernc.org/sqlite` build with `CGO_ENABLED=0`; a store test fails with that sentence if it is ever not. The unit is the sentence because that is what a position, a bookmark and a link already address (D25, D37, D46), so a hit opens the way they do and there is no second coordinate space.
