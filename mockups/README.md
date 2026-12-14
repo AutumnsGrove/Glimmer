@@ -102,7 +102,9 @@ the first one re-rendered without it.
   other chapter row does: the reader carries `?chapter=3`, so a chapter can be linked to, bookmarked or pasted
   into a note. The address bar keeps it true as she moves between chapters, without a history entry per chapter,
   which is what makes the URL of a book worth copying. Junk in the query, or an index the book does not have,
-  falls back to where she left off. Rows are 44 px targets.
+  falls back to where she left off. Rows are 44 px targets. The address also names the sentence she is on
+  (`&chunk=146`, and `&word=2` for a word in it), and a link carrying one opens on that word without playing and
+  without moving her saved position (D46). A `chunk` with no `chapter` is looked for in her saved chapter only.
 - **Confirmation.** Remove (the edit menu) and Delete (the note sheet) are destructive, so each asks first, with the
   same dialog the library's delete uses. That dialog is not part of these boards.
 - **Not drawn here.** The on-screen keyboard (the note sheet lifts above it), selection handles' hit areas
