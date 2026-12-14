@@ -16,18 +16,28 @@
   let nav = $state<HTMLElement | null>(null);
 
   /**
-   * The recorded state is read when the list appears, not kept: it changes while a job runs.
+   * The recorded state is read when the list appears, and again when a job the player was following ends: the
+   * rail keeps this list on screen, so otherwise every row would still say "Not narrated" after a book recorded.
    */
   export async function reload() {
+    if (!player.doc) return;
     failed = false;
     try {
-      narration = (await api.getNarration(player.doc!.id)).chapters;
+      narration = (await api.getNarration(player.doc.id)).chapters;
     } catch {
       failed = true;
     }
   }
 
   const chapters = $derived(player.doc?.chapters ?? []);
+
+  // Not `$state`: the effect writes it, and a value it both reads and writes would keep waking itself.
+  let wasRunning = false;
+  $effect(() => {
+    const running = player.job?.state === 'queued' || player.job?.state === 'running';
+    if (wasRunning && !running) void reload();
+    wasRunning = running;
+  });
 
   function go(idx: number) {
     onnavigate?.();

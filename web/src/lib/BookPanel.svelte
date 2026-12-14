@@ -17,11 +17,12 @@
   let ask = $state<Confirm>();
   let busy = $state(false);
 
-  /** Read when the tab appears, not kept: the numbers move while a job runs. */
+  /** Read when the tab appears, and again whenever the job it is watching stops running. */
   export async function reload() {
+    if (!player.doc) return;
     failed = false;
     try {
-      narration = (await api.getNarration(player.doc!.id)).chapters;
+      narration = (await api.getNarration(player.doc.id)).chapters;
     } catch {
       failed = true;
     }
@@ -36,6 +37,16 @@
     totals.durationMs > 0 ? formatDuration(totals.durationMs) : 'Nothing yet',
   );
   const paid = $derived(formatMoney(totals.spentMicroUSD));
+
+  // The phone's sheet is read again every time it opens, but the laptop's rail stays on screen, so the tab
+  // watches the job it started: when that job stops running, the figures and the primary row are read again.
+  // Otherwise a finished book keeps offering "Narrate the rest" and the confirm leads to a job that does nothing.
+  // Not `$state`: the effect writes it, and a value it both reads and writes would keep waking itself.
+  let wasRunning = false;
+  $effect(() => {
+    if (wasRunning && !running) void reload();
+    wasRunning = running;
+  });
 
   /**
    * The rest of a book is hours of synthesis and possibly money, so it is asked for rather than done on one tap.
@@ -109,7 +120,10 @@
       <button class="primary" onclick={rest}>Narrate the rest in {voiceName}</button>
     {/if}
 
-    <button class="second" disabled={busy || !player.doc} onclick={() => void record()}>
+    <!-- Disabled while a job runs, and not only for tidiness: this row would become the job the player
+         follows, and the Stop above it is driven by that one field, so pressing it would then stop the
+         chapter and leave the whole book running with no way to stop it. -->
+    <button class="second" disabled={busy || !player.doc || running} onclick={() => void record()}>
       {chapterComplete(current) ? 'Re-narrate' : 'Record'} chapter {player.chapter + 1} in {voiceName}
     </button>
   </div>
