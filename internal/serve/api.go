@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/AutumnsGrove/vesper/internal/appearance"
@@ -222,6 +221,8 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, narrate.ErrMixedFormats):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, store.ErrTooManyTerms):
+		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, store.ErrNoSource):
 		writeError(w, http.StatusConflict, "this document has no saved file to read again; upload the file again to replace it")
 	case errors.Is(err, store.ErrBusy):
@@ -971,7 +972,7 @@ func (a *API) searchDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len(query) > maxSearchQuery {
+	if utf8.RuneCountInString(query) > maxSearchQuery {
 		writeError(w, http.StatusBadRequest, "that search is too long; use a few words")
 		return
 	}
@@ -989,41 +990,14 @@ func (a *API) searchDocument(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	first := firstSearchWord(query)
 	out := make([]hitJSON, 0, len(hits))
 	for _, h := range hits {
 		out = append(out, hitJSON{
-			Chunk: h.ChunkIdx, Chapter: h.ChapterIdx, Word: wordOfFirstMatch(h.Text, first),
+			Chunk: h.ChunkIdx, Chapter: h.ChapterIdx, Word: h.Word,
 			Start: h.Start, End: h.End, Text: clip(h.Text, snippetRunes),
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"query": query, "hits": out, "more": more})
-}
-
-// firstSearchWord is the first word of a query, lowercased and without quotes, which is where a hit lands.
-func firstSearchWord(query string) string {
-	for _, f := range strings.Fields(strings.ReplaceAll(query, `"`, " ")) {
-		if w := strings.ToLower(strings.TrimFunc(f, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })); w != "" {
-			return w
-		}
-	}
-	return ""
-}
-
-// wordOfFirstMatch is the index of the first word of the sentence that begins with word, ignoring case and the
-// punctuation around it, or 0 when none does (a match folded by accent, say): a hit then opens at the sentence's
-// start, which is still the right sentence.
-func wordOfFirstMatch(sentence, word string) int {
-	if word == "" {
-		return 0
-	}
-	for i, f := range strings.Fields(sentence) {
-		f = strings.ToLower(strings.TrimFunc(f, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }))
-		if strings.HasPrefix(f, word) {
-			return i
-		}
-	}
-	return 0
 }
 
 // clip shortens a long sentence to n runes with an ellipsis. A sentence is the unit of a hit, and a long one

@@ -60,6 +60,7 @@ func TestSearchRefusesWhatItCannotAnswer(t *testing.T) {
 	}{
 		"a missing document": {"/api/v1/documents/0123456789abcdee/search?q=x", http.StatusNotFound},
 		"a long query":       {"/api/v1/documents/" + id + "/search?q=" + strings.Repeat("a", 201), http.StatusBadRequest},
+		"too many words":     {"/api/v1/documents/" + id + "/search?q=" + url.QueryEscape("a b c d e f g h i j k l m"), http.StatusBadRequest},
 		"a bad limit":        {"/api/v1/documents/" + id + "/search?q=a&limit=0", http.StatusBadRequest},
 		"a word limit":       {"/api/v1/documents/" + id + "/search?q=a&limit=many", http.StatusBadRequest},
 	} {
@@ -72,5 +73,17 @@ func TestSearchRefusesWhatItCannotAnswer(t *testing.T) {
 		if _, code := w.search(t, id, q, ""); code != http.StatusOK {
 			t.Errorf("q=%q answered %d, want 200", q, code)
 		}
+	}
+}
+
+// The bound is in characters, not bytes: an accented query under it is not too long.
+func TestSearchCountsCharactersNotBytes(t *testing.T) {
+	w := newWorld(t)
+	id := w.twoChapters(t)
+	if _, code := w.search(t, id, strings.Repeat("\u00e9", 150), ""); code != http.StatusOK { // 300 bytes, 150 characters
+		t.Errorf("150 accented characters answered %d, want 200", code)
+	}
+	if _, code := w.search(t, id, strings.Repeat("\u00e9", 201), ""); code != http.StatusBadRequest {
+		t.Errorf("201 characters answered %d, want 400", code)
 	}
 }

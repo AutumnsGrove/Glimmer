@@ -1,6 +1,8 @@
 package store_test
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/AutumnsGrove/vesper/internal/store"
@@ -173,8 +175,61 @@ func TestMatchExpr(t *testing.T) {
 		"well-known":        `"well-known"*`,
 		"---":               "",
 	} {
-		if got := store.MatchExpr(q); got != want {
-			t.Errorf("MatchExpr(%q) = %s, want %s", q, got, want)
+		if got, err := store.MatchExpr(q); err != nil || got != want {
+			t.Errorf("MatchExpr(%q) = %s, %v, want %s", q, got, err, want)
+		}
+	}
+}
+
+// A query over the term limit is refused, not shortened: a shortened one would return sentences that lack a word
+// the reader typed, and would mark an earlier word as the one still being typed.
+func TestSearchRefusesTooManyTermsInsteadOfDroppingSome(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, searchDoc("a", "a b c d e f g h i j k l m."), t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Search(ctx, "d-a", "a b c d e f g h i j k l", 5); err != nil { // twelve
+		t.Errorf("twelve terms = %v, want it answered", err)
+	}
+	if _, _, err := s.Search(ctx, "d-a", "a b c d e f g h i j k l m", 5); !errors.Is(err, store.ErrTooManyTerms) {
+		t.Errorf("thirteen terms = %v, want ErrTooManyTerms", err)
+	}
+	if _, err := store.MatchExpr(strings.Repeat("w ", 13)); !errors.Is(err, store.ErrTooManyTerms) {
+		t.Errorf("MatchExpr of thirteen = %v, want ErrTooManyTerms", err)
+	}
+}
+
+// The word a hit opens at is the first word of the sentence that is the first thing typed, as the index sees
+// it: whole for an earlier term, a prefix only for the one still being typed, and blind to accents and to which
+// apostrophe the book uses.
+func TestAHitOpensAtTheWordThatWasTyped(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, searchDoc("a",
+		"There the cat sat.", "The cat\u2019s hat was red.", "Un caf\u00e9 au lait."), t0); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		q        string
+		sentence int
+		word     int
+	}{
+		{"the cat", 0, 1},   // not "There", which only shares a prefix with the whole word "the"
+		{"cat's", 1, 1},     // typed with a straight apostrophe, printed with a curly one
+		{"cafe", 2, 1},      // accents fold
+		{"caf", 2, 1},       // the last term is a prefix
+		{`"the cat"`, 0, 1}, // a phrase opens at its first word
+	} {
+		hits := find(t, s, "d-a", c.q)
+		var got *store.Hit
+		for i := range hits {
+			if hits[i].ChunkIdx == c.sentence {
+				got = &hits[i]
+			}
+		}
+		if got == nil || got.Word != c.word {
+			t.Errorf("%q: hit in sentence %d = %+v, want word %d", c.q, c.sentence, got, c.word)
 		}
 	}
 }
