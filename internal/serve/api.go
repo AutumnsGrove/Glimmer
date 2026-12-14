@@ -541,8 +541,12 @@ func (a *API) deleteDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.Store.DeleteDocument(r.Context(), id); err != nil {
-		a.fail(w, r, err)
-		return
+		if !errors.Is(err, store.ErrSourceLeft) {
+			a.fail(w, r, err)
+			return
+		}
+		// The document is gone, which is what was asked. The leftover file is for the log, not for a failure.
+		a.log().Warn("document deleted, its saved file was left", "doc", id, "error", err)
 	}
 	a.log().Info("document deleted", "doc", id, "login", Identity(r.Context()), "words", foot.Words)
 	w.WriteHeader(http.StatusNoContent)

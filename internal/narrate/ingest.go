@@ -66,6 +66,7 @@ func FromDoc(doc ingest.Doc) (store.NewDocument, error) {
 			ID: id, Title: title, SourceKind: source, Text: body, TextHash: hash,
 			WordCount: len(strings.Fields(body)),
 		},
+		Source:   keptSource(doc.Raw),
 		Chapters: make([]store.Chapter, 0, len(spans)),
 	}
 
@@ -114,4 +115,13 @@ func Speakable(chunkText string) bool {
 	return strings.ContainsFunc(text.Speak(chunkText).Text, func(r rune) bool {
 		return unicode.IsLetter(r) || unicode.IsDigit(r)
 	})
+}
+
+// keptSource is what the store is asked to keep of what a document was made from: the bytes, unless there are
+// none (a paste) or more than a file may be (the upload cap already refuses that, so this never decides alone).
+func keptSource(raw []byte) []byte {
+	if len(raw) == 0 || len(raw) > store.MaxSourceBytes {
+		return nil
+	}
+	return raw
 }

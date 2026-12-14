@@ -41,6 +41,11 @@ type Doc struct {
 	Source   string // the store's SourceKind: "paste", "epub", "md", "txt", "url"
 	Chapters []Chapter
 
+	// Raw is the bytes the document was made from, for the server to keep (#42): the file as it was uploaded, or
+	// the page as it was fetched. Empty for a paste, which has no source but its own text. It is not part of
+	// the document: nothing is derived from it after the parse.
+	Raw []byte
+
 	// Stats is diagnostics for the log line, never part of the document: how the chapter list was found and
 	// how many of its entries actually fired. A book read wrongly shows up here before anywhere else.
 	Stats Stats
@@ -115,7 +120,11 @@ func Ingest(ctx context.Context, src Source, f fetch.Fetcher) (Doc, error) {
 	case src.URL != "":
 		return ReadURL(ctx, src.URL, f)
 	case len(src.Data) > 0:
-		return fromFile(src)
+		doc, err := fromFile(src)
+		if err == nil {
+			doc.Raw = src.Data
+		}
+		return doc, err
 	}
 	// Everything else is text, including no text at all: an empty paste is a request with nothing in it, and
 	// the document builder refuses it as empty rather than this saying the format is unsupported.

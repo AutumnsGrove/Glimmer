@@ -13,9 +13,17 @@ it are D22 in `PLAN.md`.
 |---|---|---|---|
 | The text, chapters, positions, bookmarks | `data/vesper.db` | **yes**, a `VACUUM INTO` snapshot per day | Nothing can rebuild it |
 | Audio segments | `data/audio/<xx>/<hash>.mp3` | **yes**, one-way to `<remote>/audio/` | A segment cost money or Mac-minutes to render |
+| The files she uploaded | `data/sources/<doc-id>` | **no, not yet** | Not a cache: the epub, markdown or text file a book was made from, or the page a link fetched. The nightly job does not copy it (see below) |
 | Assemblies (chapter MP3s) | `data/assemblies/` | no | A byte concatenation of segments, rebuilt in milliseconds |
 | `data/backups/nightly.db` | the box | no | It is the upload's own staging file |
 | `data/backups/pre-update.db` | the box | no | The update watcher's rollback copy, replaced on every update |
+
+`data/sources/` is the one directory under `data/` that is neither rebuildable nor in the nightly job. It is kept so a
+parse can be corrected later without uploading the file again (`PLAN.md` D47), and deleting a document deletes its
+file. Today it lives on the box only; whether those files, up to 25 MiB each, should also leave it is a decision for
+the owner of the bucket, because they are other people's books and would outlive the document that was deleted
+here. Until then a lost disk loses them, and a reparse of a document whose file is gone is refused with a sentence
+that says to upload it again. The text itself is safe: it is in the database.
 
 Audio is a **vault**: it is kept indefinitely and never pruned, locally or remotely. The database keeps
 **30 daily snapshots** and drops the rest, which is what `PLAN.md` means by "30 days of document versions".

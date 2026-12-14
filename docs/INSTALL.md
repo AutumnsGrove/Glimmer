@@ -15,6 +15,7 @@ pushes it to GHCR; the potato pulls a finished digest (AGENTS.md, `docs/CI.md`).
 | `ghcr.io/autumnsgrove/vesper` | the image, two architectures, `:latest` and `:r<count>.<sha>` |
 | `~/Vesper` | the checkout the installer runs from, and where `data/`, `update-signal/` and `.env` live |
 | `~/Vesper/data/vesper.db` | the library: SQLite, WAL, mode `0600`, mounted at `/data` in the container |
+| `~/Vesper/data/sources/` | the files that books were made from, one per document, mode `0600`: kept so a parse can be corrected without uploading again (`docs/BACKUP.md` says it is not in the nightly backup) |
 | `vesper-update.path`, `vesper-tick.timer` | the host's update watcher, outside every container (`docs/UPDATE.md`) |
 | `127.0.0.1:8900` | the only listener, on the host's loopback |
 | `tailscale serve` | the only way in from the tailnet |
