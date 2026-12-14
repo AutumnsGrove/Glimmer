@@ -64,11 +64,16 @@ type Service struct {
 
 	wake   chan struct{}
 	flight flight
+	// cancels is the stop switch of every job this process is running, so a cancel stops the job at its next
+	// sentence instead of mid-render. A job no worker here holds (queued, or left running by a previous
+	// process) is stopped by its state alone, because ClaimJob only takes queued jobs.
+	cancels map[string]context.CancelFunc
+	mu      sync.Mutex
 }
 
 // New returns a Service. Run starts its workers.
 func New(cfg Config) *Service {
-	return &Service{Config: cfg, wake: make(chan struct{}, Concurrency)}
+	return &Service{Config: cfg, wake: make(chan struct{}, Concurrency), cancels: map[string]context.CancelFunc{}}
 }
 
 func (s *Service) now() time.Time {
@@ -161,7 +166,7 @@ func (s *Service) work(ctx context.Context) {
 			}
 		}
 		if err == nil && ok {
-			s.finish(ctx, job, s.run(ctx, job))
+			s.handle(ctx, job)
 			continue
 		}
 		select {
@@ -172,9 +177,60 @@ func (s *Service) work(ctx context.Context) {
 	}
 }
 
+// handle runs one claimed job under its own context, so a cancel stops this job and nothing else, and records
+// how it ended.
+func (s *Service) handle(ctx context.Context, job store.Job) {
+	jobCtx, stop := context.WithCancel(ctx)
+	s.track(job.ID, stop)
+	defer func() {
+		s.untrack(job.ID)
+		stop()
+	}()
+
+	// A cancel that landed between the claim and the switch being registered has already written the state, and
+	// nothing would stop the run below, so the state is re-read once before any sentence is spent.
+	if current, err := s.Store.Job(jobCtx, job.ID); err == nil && current.State != store.JobRunning {
+		s.log().Info("narration was stopped before it started", "job", job.ID, "state", current.State)
+		return
+	}
+
+	s.finish(ctx, jobCtx, job, s.run(jobCtx, job))
+}
+
+func (s *Service) track(id string, stop context.CancelFunc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cancels[id] = stop
+}
+
+func (s *Service) untrack(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.cancels, id)
+}
+
+// Cancel stops a job she asked to stop, between sentences rather than mid-render. The state is written first,
+// which is what stops a job no worker of this process is holding; the context is what stops one that is.
+//
+// A stopped job is not a failed one: nothing is retried, the attempt counter is left alone, and every sentence
+// already recorded stays in the vault, so asking for the same narration again spends nothing on them.
+func (s *Service) Cancel(ctx context.Context, id string) (store.Job, error) {
+	job, err := s.Store.CancelJob(ctx, id, s.now())
+	if err != nil {
+		return job, err
+	}
+	s.mu.Lock()
+	stop := s.cancels[id]
+	s.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
+	return job, nil
+}
+
 // finish records how a run ended. A cancelled context leaves the job running on purpose: the next start
 // requeues it, and nothing it finished is lost.
-func (s *Service) finish(ctx context.Context, job store.Job, err error) {
+func (s *Service) finish(ctx, jobCtx context.Context, job store.Job, err error) {
 	// The shutdown that stopped the run must not stop the note about it.
 	record := context.WithoutCancel(ctx)
 	switch {
@@ -185,6 +241,9 @@ func (s *Service) finish(ctx context.Context, job store.Job, err error) {
 		s.log().Info("narration finished", "job", job.ID, "doc", job.DocID)
 	case ctx.Err() != nil:
 		s.log().Info("narration interrupted", "job", job.ID)
+	case jobCtx.Err() != nil:
+		// Her stop, already recorded by Cancel, and not a failure to retry.
+		s.log().Info("narration stopped", "job", job.ID, "doc", job.DocID)
 	case errors.Is(err, voice.ErrRejected) || errors.Is(err, ErrInvalid) || job.Attempts >= maxAttempts:
 		if recErr := s.Store.FailJob(record, job.ID, err.Error(), time.Time{}, s.now()); recErr != nil {
 			s.log().Error("could not record failure", "job", job.ID, "error", recErr)
@@ -272,7 +331,7 @@ func (s *Service) run(ctx context.Context, job store.Job) error {
 		if _, ok := have[ids[i]]; ok {
 			continue
 		}
-		err := s.flight.do(ids[i], func() error { return s.render(ctx, k, spec, segSpec, ids[i]) })
+		err := s.flight.do(ctx, ids[i], func() error { return s.render(ctx, k, spec, segSpec, ids[i]) })
 		if err == nil {
 			done = i + 1
 			if progressErr := s.Store.SetJobProgress(ctx, job.ID, done, total); progressErr != nil {
@@ -391,27 +450,36 @@ type call struct {
 	err  error
 }
 
-func (f *flight) do(key string, fn func() error) error {
-	f.mu.Lock()
-	if f.calls == nil {
-		f.calls = map[string]*call{}
-	}
-	if c, ok := f.calls[key]; ok {
+func (f *flight) do(ctx context.Context, key string, fn func() error) error {
+	for {
+		f.mu.Lock()
+		if f.calls == nil {
+			f.calls = map[string]*call{}
+		}
+		if c, ok := f.calls[key]; ok {
+			f.mu.Unlock()
+			<-c.done
+			// The call this one waited on can have been cancelled for its own reason, by her stop or by a
+			// shutdown, and that says nothing about this caller, whose context is alive. It goes round again
+			// rather than returning the outcome, so that it takes its turn as an equal: running the function
+			// here would leave the key unwatched and let a third caller render the same sentence alongside it.
+			if c.err != nil && ctx.Err() == nil && errors.Is(c.err, context.Canceled) {
+				continue
+			}
+			return c.err
+		}
+		c := &call{done: make(chan struct{})}
+		f.calls[key] = c
 		f.mu.Unlock()
-		<-c.done
+
+		c.err = fn()
+
+		f.mu.Lock()
+		delete(f.calls, key)
+		f.mu.Unlock()
+		close(c.done)
 		return c.err
 	}
-	c := &call{done: make(chan struct{})}
-	f.calls[key] = c
-	f.mu.Unlock()
-
-	c.err = fn()
-
-	f.mu.Lock()
-	delete(f.calls, key)
-	f.mu.Unlock()
-	close(c.done)
-	return c.err
 }
 
 // Narrate queues a narration of a document, or returns the job already waiting or running for the same

@@ -44,7 +44,7 @@ export function takesUpNow(el: AtPlayback, playing: boolean, asked: boolean): bo
  * set by a poll that arrived while the older file was still playing, so a file that ends is not necessarily the
  * whole chapter, whatever the server says about the chapter.
  */
-export type AfterEnd = 'part' | 'take-up' | 'wait' | 'next-chapter';
+export type AfterEnd = 'part' | 'take-up' | 'wait' | 'next-chapter' | 'stopped';
 
 export interface Ending {
   /** The part playing, from zero, and how many files the chapter has. */
@@ -54,9 +54,14 @@ export interface Ending {
   newer: boolean;
   /** The server says every sentence of the chapter is recorded. */
   ready: boolean;
+  /** She stopped the narration, so nothing asks for more of the book until she asks again. */
+  stopped: boolean;
 }
 
 export function afterFileEnds(e: Ending): AfterEnd {
+  // A stop decides everything below it. Out of audio after a stop is the end of the listen, not a reason to ask
+  // for more: this is the one place that would otherwise start a fresh job seconds after she stopped one.
+  if (e.stopped) return 'stopped';
   // A chapter recorded in parts is not finished because one part ran out: the next one is on the same clock.
   if (e.parts > 1 && e.part + 1 < e.parts) return 'part';
   // What was recorded since this file was loaded is unheard and belongs to the chapter, so take it up before

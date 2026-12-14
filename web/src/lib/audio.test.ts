@@ -48,7 +48,7 @@ describe('takesUpNow', () => {
 });
 
 describe('afterFileEnds', () => {
-  const ending = { part: 0, parts: 1, newer: false, ready: false };
+  const ending = { part: 0, parts: 1, newer: false, ready: false, stopped: false };
 
   it('moves into the next part before anything else', () => {
     assert.equal(afterFileEnds({ ...ending, part: 0, parts: 3, newer: true }), 'part');
@@ -65,6 +65,19 @@ describe('afterFileEnds', () => {
 
   it('carries on into the next chapter only when this file is the whole chapter', () => {
     assert.equal(afterFileEnds({ ...ending, ready: true }), 'next-chapter');
+  });
+
+  it('asks for nothing after a stop, whatever the chapter looked like when the file ran out', () => {
+    // The regression this guards: a stop left the audio playing, the file ran out, and `wait` or
+    // `next-chapter` started a fresh job seconds later, which is the spending a stop exists to prevent.
+    for (const rest of [
+      {},
+      { newer: true, ready: true },
+      { parts: 3, part: 0, newer: true },
+      { ready: true },
+    ]) {
+      assert.equal(afterFileEnds({ ...ending, ...rest, stopped: true }), 'stopped');
+    }
   });
 });
 

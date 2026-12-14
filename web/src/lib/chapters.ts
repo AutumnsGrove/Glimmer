@@ -34,6 +34,25 @@ export function hasUnnarrated(list: readonly ChapterNarration[]): boolean {
   return list.some((n) => n.chunks > 0 && n.narrated < n.chunks);
 }
 
+/**
+ * What is left to record, for the confirm that comes before asking for it: the chapters with something missing,
+ * and the sentences inside them. A whole book is hours of synthesis and possibly money, so the number she is
+ * agreeing to is the number on the button's dialog rather than a guess.
+ */
+export function leftToRecord(list: readonly ChapterNarration[]): {
+  chapters: number;
+  sentences: number;
+} {
+  let chapters = 0;
+  let sentences = 0;
+  for (const n of list) {
+    if (n.chunks <= 0 || n.narrated >= n.chunks) continue;
+    chapters++;
+    sentences += n.chunks - n.narrated;
+  }
+  return { chapters, sentences };
+}
+
 /** The chapter after this one, or null at the end of the book. */
 export function nextChapter(count: number, idx: number): number | null {
   return idx + 1 < count ? idx + 1 : null;

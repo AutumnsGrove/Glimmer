@@ -132,7 +132,7 @@ export interface Doc {
 export interface Job {
   id: string;
   document: string;
-  state: 'queued' | 'running' | 'done' | 'failed';
+  state: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
   model: string;
   voice: string;
   chapter: number | null;
@@ -303,6 +303,8 @@ export const api = {
   narrate: (id: string, opts: { voice?: string; model?: string; chapter?: number } = {}) =>
     call<{ job: Job; created: boolean }>('POST', `/documents/${id}/narrate`, opts),
   getJob: (id: string) => call<Job>('GET', `/jobs/${id}`),
+  // A stop lands between sentences: every sentence already recorded stays, so asking again reuses it.
+  cancelJob: (id: string) => call<{ job: Job }>('POST', `/jobs/${id}/cancel`),
   getTimeline: (id: string, chapter = 0, voice?: string, withText = false) =>
     call<Timeline>(
       'GET',

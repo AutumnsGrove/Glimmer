@@ -68,7 +68,7 @@ a chapter that does not exist; `404` for a document that does not.
 `GET /api/v1/jobs/{id}`:
 
 ```json
-{"id": "...", "document": "...", "state": "queued|running|done|failed", "model": "kokoro-82m",
+{"id": "...", "document": "...", "state": "queued|running|done|failed|cancelled", "model": "kokoro-82m",
  "voice": "af_heart", "chapter": null, "attempts": 1, "done": 3, "total": 3, "last_error": "",
  "created_at": "...", "finished_at": null, "retry_at": null}
 ```
@@ -78,6 +78,16 @@ again then (growing waits, eight attempts). `failed` is final and `last_error` s
 not have, or the eighth failed attempt. `done` and `total` count speakable sentences, and a sentence that
 repeats counts once for each place it appears, so a finished job always reads `done` of `total`. A line of
 asterisks has nothing to say and is not counted.
+
+`POST /api/v1/jobs/{id}/cancel` stops a job that has not finished and answers `200` with `{"job": {...}}`, its
+state `cancelled` and its `finished_at` set. It stops between sentences, never mid-render, and every sentence
+already recorded stays in the vault: the audio is a cache, so asking for the same narration again reuses all of
+it and spends nothing on those sentences. `done` keeps the count it reached, which is how far a stopped job got.
+
+A stopped job is not a failed one. It is not retried, it does not increment `attempts`, and `last_error` is left
+empty, because nothing was refused and something was deliberately stopped. Asking twice is `200` with the same
+job, so a client that lost an answer can simply ask again. It is `409` for a job that has already finished and
+`404` for one that does not exist.
 
 `GET /api/v1/documents/{id}/narration` says how far each chapter is recorded in the document's voice, for a
 contents list: `{"model", "voice", "chapters": [{"idx", "chunks", "narrated", "duration_ms", "spent_micro_usd"}]}`. A chapter's spend is what the provider charged for its recording, in millionths of a dollar, zero when a box narrated it (D36). It is separate

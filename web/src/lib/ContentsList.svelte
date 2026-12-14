@@ -6,8 +6,10 @@
     chapterState,
     chapterTitle,
     hasUnnarrated,
+    leftToRecord,
   } from '#lib/chapters.ts';
   import { voiceInfo } from '#lib/voices.ts';
+  import Confirm from './Confirm.svelte';
   import type { Player } from './player.svelte.ts';
 
   // One contents list for the phone's sheet and the laptop's rail: same chapters, same wording for how far
@@ -21,8 +23,12 @@
   let narration = $state<ChapterNarration[]>([]);
   let failed = $state(false);
   let nav = $state<HTMLElement | null>(null);
+  let ask = $state<Confirm>();
+  let stopping = $state(false);
 
-  /** The recorded state is read when the list appears, not kept: it changes while a job runs. */
+  /**
+   * The recorded state is read when the list appears, not kept: it changes while a job runs.
+   */
   export async function reload() {
     failed = false;
     try {
@@ -34,15 +40,35 @@
 
   const chapters = $derived(player.doc?.chapters ?? []);
   const voiceName = $derived(voiceInfo(player.voice).name);
+  const running = $derived(player.job?.state === 'queued' || player.job?.state === 'running');
+  const left = $derived(leftToRecord(narration));
 
   function go(idx: number) {
     onnavigate?.();
     void player.openChapter(idx);
   }
 
+  /**
+   * The rest of a book is hours of synthesis and possibly money, so it is asked for rather than done on one tap.
+   * The dialog says how much is left, counted from the chapter list this component already reads.
+   */
   function rest() {
+    ask?.showModal();
+  }
+
+  function confirmed() {
     onnavigate?.();
     void player.narrateRest();
+  }
+
+  async function stop() {
+    stopping = true;
+    try {
+      await player.stop();
+      await reload();
+    } finally {
+      stopping = false;
+    }
   }
 
   // A long book's rail only shows a window of chapters, so the one being read is brought into the middle of
@@ -82,10 +108,24 @@
     <p class="note" role="alert">
       How far each chapter is recorded could not be read. The chapters still open.
     </p>
+  {/if}
+
+  {#if running}
+    <button class="rest stop" disabled={stopping} onclick={() => void stop()}>
+      Stop narrating
+    </button>
   {:else if hasUnnarrated(narration)}
     <button class="rest" onclick={rest}>Narrate the rest in {voiceName}</button>
   {/if}
 </nav>
+
+<Confirm
+  bind:this={ask}
+  title="Narrate the rest?"
+  body={`${left.chapters} ${left.chapters === 1 ? 'chapter' : 'chapters'} and ${left.sentences.toLocaleString('en-US')} ${left.sentences === 1 ? 'sentence' : 'sentences'} left, in ${voiceName}. It runs in the background and can take hours.`}
+  confirmLabel="Narrate"
+  onconfirm={confirmed}
+/>
 
 <style>
   nav {
@@ -167,6 +207,12 @@
     border-radius: 999px;
     background: transparent;
     font-weight: 600;
+  }
+
+  /* Stopping is the safe direction: the same row, without the weight that invites a tap. */
+  .stop {
+    color: var(--text-2);
+    font-weight: 500;
   }
 
   /* The rail: the chapter being read is a raised row, and its state sits under the title. Rows are padded

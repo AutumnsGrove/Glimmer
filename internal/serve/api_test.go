@@ -82,7 +82,11 @@ type world struct {
 }
 
 // newWorld builds the whole stack behind the handler, with the workers running.
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T) *world { return newWorldWith(t, true) }
+
+// newWorldWith builds the whole stack behind the handler. Without workers nothing narrates: that is the state a
+// box is in before its workers start, and the only state in which a queued job stays queued.
+func newWorldWith(t *testing.T, workers bool) *world {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "data")
 	db, err := store.Open(t.Context(), dir)
@@ -95,10 +99,12 @@ func newWorld(t *testing.T) *world {
 	chain := voice.NewChain([]voice.Driver{box}, voice.Options{})
 	svc := narrate.New(narrate.Config{Store: db, Speaker: chain, DataDir: dir})
 
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() { defer close(done); _ = svc.Run(ctx) }()
-	t.Cleanup(func() { cancel(); <-done })
+	if workers {
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); _ = svc.Run(ctx) }()
+		t.Cleanup(func() { cancel(); <-done })
+	}
 
 	api := &API{Store: db, Narrate: svc, Voices: chain}
 	return &world{handler: New(Options{Version: testStamp, Static: testBuild(), API: api}), store: db, box: box, api: api, dir: dir}
@@ -990,5 +996,75 @@ func TestDeletingADocumentDeletesItsBookmarks(t *testing.T) {
 	}
 	if err := w.store.DeleteBookmark(t.Context(), b.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("bookmark survived its document: %v", err)
+	}
+}
+
+func TestStoppingAQueuedJobEndsItAndTheNextAskIsANewJob(t *testing.T) {
+	w := newWorldWith(t, false)
+	id := w.twoChapters(t)
+
+	rec := w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/narrate", "")
+	wantStatus(t, rec, http.StatusAccepted)
+	started := decodeBody[struct {
+		Job map[string]any `json:"job"`
+	}](t, rec).Job
+	jobID := started["id"].(string)
+	if started["state"] != "queued" {
+		t.Fatalf("a job with no worker = %v, want it queued", started)
+	}
+
+	rec = w.do(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/cancel", "")
+	wantStatus(t, rec, http.StatusOK)
+	stopped := decodeBody[struct {
+		Job map[string]any `json:"job"`
+	}](t, rec).Job
+	if stopped["state"] != "cancelled" {
+		t.Errorf("stopped job = %v, want it cancelled", stopped)
+	}
+	if stopped["last_error"] != "" {
+		t.Errorf("stopped job's reason = %v, want none: stopping is not failing", stopped["last_error"])
+	}
+	if stopped["finished_at"] == nil {
+		t.Error("stopped job has no finish time")
+	}
+	// A whole-book job has no chapter, which is how a client knows what was stopped.
+	if stopped["chapter"] != nil {
+		t.Errorf("cancelled job's chapter = %v, want null for a whole-book job", stopped["chapter"])
+	}
+
+	rec = w.do(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/cancel", "")
+	wantStatus(t, rec, http.StatusOK)
+	if again := decodeBody[struct {
+		Job map[string]any `json:"job"`
+	}](t, rec).Job; again["state"] != "cancelled" {
+		t.Errorf("the second stop = %v, want the same cancelled job", again)
+	}
+
+	// The same request again is a new job, because the stopped one is finished as far as the queue is concerned.
+	rec = w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/narrate", "")
+	wantStatus(t, rec, http.StatusAccepted)
+	if fresh := decodeBody[struct {
+		Job map[string]any `json:"job"`
+	}](t, rec).Job; fresh["id"] == jobID {
+		t.Error("asking again returned the stopped job")
+	}
+
+	rec = w.do(t, http.MethodPost, "/api/v1/jobs/0123456789abcdef/cancel", "")
+	wantStatus(t, rec, http.StatusNotFound)
+}
+
+func TestStoppingAFinishedJobIsRefusedRatherThanForgotten(t *testing.T) {
+	w := newWorld(t)
+	id := w.paste(t, sampleText)["id"].(string)
+	done := w.narrateAndWait(t, id, "")
+
+	rec := w.do(t, http.MethodPost, "/api/v1/jobs/"+done["id"].(string)+"/cancel", "")
+
+	wantStatus(t, rec, http.StatusConflict)
+	if got := decodeBody[map[string]string](t, rec)["error"]; !strings.Contains(got, "already finished") {
+		t.Errorf("refusal = %q, want it to say the narration has already finished", got)
+	}
+	if after := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/jobs/"+done["id"].(string), "")); after["state"] != "done" {
+		t.Errorf("a finished job after a refused stop = %v, want it left done", after["state"])
 	}
 }
