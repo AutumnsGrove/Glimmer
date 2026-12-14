@@ -1150,6 +1150,14 @@ than the chapter on screen. Two widths, one component.
 wherever the last played word was. A chapter a *link* named does not move her position, which is D41's exception
 read the other way: following someone else's link is not settling into a page.
 
+**D49 — A document knows its author, from the file and nothing else.** Settled 2026-12-14, in the build of #87's offline half.
+
+*The choice.* An epub's package file names its creator and the parser already read it, then threw it away. It is now `docs.author` (migration 0010), carried by `FromDoc`, listed and returned by the API, and drawn as the line under a title on the shelf, which is where `mockups/Library.dc.html` already puts it; the search box finds an author as it finds a title. It is catalogue data on the row, never part of the text, the hash or an offset.
+
+*What it is not.* No network and no new outbound host: this is not the Open Library idea in #87, which stays its own decision. No cover image either: the drawn cover stays, and an image from the file would need a bounded, sniffed, same-origin endpoint of its own. A paste, a link and a book that names nobody have an empty author and the row shows nothing rather than a guess.
+
+*Books already on the shelf.* They have no author until they are read again: a reparse (D48) takes the new parse's author, and one that finds none leaves what the row had.
+
 **D48 — A reparse is an explicit replace, and the words decide where her marks go.** Settled 2026-12-14, in the build of #42's second half.
 
 *The choice.* `POST /api/v1/documents/{id}/reparse` reads the file D47 kept with the parser as it is today and replaces the chapters and sentences of the same row, in one transaction. It is not a new document, so D11 stands: the id stays, and it is the hash of the old text, not the new, while the row stores the new text's hash. Chapter and sentence ids are built from the row's id (`FromDocAs`) so nothing that points at them moves. The title, source kind, creation date and saved file stay; the title changes only if it was empty.

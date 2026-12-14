@@ -63,8 +63,8 @@ func (s *Store) Reparse(ctx context.Context, id string, nd NewDocument, now time
 	defer func() { _ = tx.Rollback() }()
 
 	var old Document
-	err = tx.QueryRowContext(ctx, `SELECT title, source_ref, text, word_count FROM docs WHERE id = ?`, id).
-		Scan(&old.Title, &old.SourceRef, &old.Text, &old.WordCount)
+	err = tx.QueryRowContext(ctx, `SELECT title, author, source_ref, text, word_count FROM docs WHERE id = ?`, id).
+		Scan(&old.Title, &old.Author, &old.SourceRef, &old.Text, &old.WordCount)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ReparseReport{}, ErrNotFound
 	}
@@ -121,8 +121,13 @@ func (s *Store) Reparse(ctx context.Context, id string, nd NewDocument, now time
 	if strings.TrimSpace(title) == "" {
 		title = nd.Title
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE docs SET title = ?, text = ?, text_hash = ?, word_count = ? WHERE id = ?`,
-		title, nd.Text, nd.TextHash, nd.WordCount, id); err != nil {
+	// A source that names an author gives the row one; one that names nobody leaves what the row had.
+	author := strings.TrimSpace(nd.Author)
+	if author == "" {
+		author = old.Author
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE docs SET title = ?, author = ?, text = ?, text_hash = ?, word_count = ? WHERE id = ?`,
+		title, author, nd.Text, nd.TextHash, nd.WordCount, id); err != nil {
 		return ReparseReport{}, fmt.Errorf("update %s: %w", id, err)
 	}
 	if err := insertParts(ctx, tx, nd); err != nil {

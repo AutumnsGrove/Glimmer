@@ -30,8 +30,10 @@ func parseStamp(s string) time.Time {
 
 // Document is a row of docs. Text is the one canonical string every offset in the system points into.
 type Document struct {
-	ID         string
-	Title      string
+	ID    string
+	Title string
+	// Author is who the source says wrote it: an epub's creator. Empty when it names nobody.
+	Author     string
 	SourceKind string
 	SourceRef  string
 	Text       string
@@ -126,9 +128,9 @@ func (s *Store) AddDocument(ctx context.Context, nd NewDocument, now time.Time) 
 	}
 
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO docs (id, title, source_kind, source_ref, text, text_hash, word_count, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		nd.ID, nd.Title, nd.SourceKind, nd.SourceRef, nd.Text, nd.TextHash, nd.WordCount, Stamp(now)); err != nil {
+		`INSERT INTO docs (id, title, author, source_kind, source_ref, text, text_hash, word_count, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		nd.ID, nd.Title, nd.Author, nd.SourceKind, nd.SourceRef, nd.Text, nd.TextHash, nd.WordCount, Stamp(now)); err != nil {
 		return "", false, fmt.Errorf("insert document: %w", err)
 	}
 	if err := insertParts(ctx, tx, nd); err != nil {
@@ -228,8 +230,8 @@ func (s *Store) Document(ctx context.Context, id string) (Document, error) {
 	var d Document
 	var created string
 	err := s.readDB().QueryRowContext(ctx,
-		`SELECT id, title, source_kind, source_ref, text, text_hash, word_count, created_at FROM docs WHERE id = ?`, id).
-		Scan(&d.ID, &d.Title, &d.SourceKind, &d.SourceRef, &d.Text, &d.TextHash, &d.WordCount, &created)
+		`SELECT id, title, author, source_kind, source_ref, text, text_hash, word_count, created_at FROM docs WHERE id = ?`, id).
+		Scan(&d.ID, &d.Title, &d.Author, &d.SourceKind, &d.SourceRef, &d.Text, &d.TextHash, &d.WordCount, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Document{}, ErrNotFound
 	}
@@ -260,6 +262,7 @@ func (s *Store) DocumentExists(ctx context.Context, id string) error {
 type Summary struct {
 	ID        string
 	Title     string
+	Author    string
 	WordCount int
 	Chapters  int
 	// Source is how the document arrived ("paste" today).
@@ -276,7 +279,7 @@ type Summary struct {
 func (s *Store) Documents(ctx context.Context, limit int, afterTime time.Time, afterID string) ([]Summary, error) {
 	ctx, cancel := readCtx(ctx)
 	defer cancel()
-	query := `SELECT d.id, d.title, d.word_count, d.created_at, d.source_kind,
+	query := `SELECT d.id, d.title, d.author, d.word_count, d.created_at, d.source_kind,
 	                 (SELECT COUNT(*) FROM chapters c WHERE c.doc_id = d.id),
 	                 (SELECT COUNT(*) FROM chunks k WHERE k.doc_id = d.id)
 	          FROM docs d `
@@ -297,7 +300,7 @@ func (s *Store) Documents(ctx context.Context, limit int, afterTime time.Time, a
 	for rows.Next() {
 		var sm Summary
 		var created string
-		if err := rows.Scan(&sm.ID, &sm.Title, &sm.WordCount, &created, &sm.Source, &sm.Chapters, &sm.Chunks); err != nil {
+		if err := rows.Scan(&sm.ID, &sm.Title, &sm.Author, &sm.WordCount, &created, &sm.Source, &sm.Chapters, &sm.Chunks); err != nil {
 			return nil, fmt.Errorf("read document row: %w", err)
 		}
 		sm.CreatedAt = parseStamp(created)

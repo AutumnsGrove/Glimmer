@@ -11,6 +11,7 @@ import {
   formatDuration,
   isFinished,
   isReading,
+  byline,
   metaLine,
   narrationStatus,
   readFraction,
@@ -23,6 +24,7 @@ function doc(over: Partial<DocumentSummary> = {}): DocumentSummary {
   return {
     id: 'a',
     title: 'Notes',
+    author: '',
     source: 'paste',
     word_count: 1200,
     chapters: 1,
@@ -241,5 +243,28 @@ describe('what is recording', () => {
   it('asks again only while something is recording', () => {
     assert.equal(anyRecording(recordingByDoc([])), false);
     assert.equal(anyRecording(recordingByDoc([job()])), true);
+  });
+});
+
+describe('author', () => {
+  it('is the line under a title, and is nothing when the source names nobody', () => {
+    assert.equal(byline(doc({ author: 'Dan Simmons' })), 'Dan Simmons');
+    assert.equal(byline(doc({ author: '  ' })), '');
+    assert.equal(byline(doc()), '');
+  });
+
+  it('is found by the search box beside the title', () => {
+    const docs = [
+      doc({ id: '1', title: 'Hyperion', author: 'Dan Simmons' }),
+      doc({ id: '2', title: 'Notes' }),
+    ];
+    assert.deepEqual(
+      visible(docs, 'all', 'simmons').map((d) => d.id),
+      ['1'],
+    );
+    assert.deepEqual(
+      visible(docs, 'all', 'notes').map((d) => d.id),
+      ['2'],
+    );
   });
 });

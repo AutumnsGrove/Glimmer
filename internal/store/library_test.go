@@ -956,3 +956,51 @@ func TestActiveJobsOfTheLibraryAreEveryBooksAndNewestFirst(t *testing.T) {
 		t.Errorf("a quiet library = %v, %v; want none", none, err)
 	}
 }
+
+func TestAnAuthorIsKeptListedAndFilledInByAReparse(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	nd := withSource("a", []byte("file"))
+	nd.Author = "Dan Simmons"
+	if _, _, err := s.AddDocument(ctx, nd, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.AddDocument(ctx, withSource("b", []byte("file")), t0); err != nil { // names nobody
+		t.Fatal(err)
+	}
+	got, err := s.Document(ctx, "d-a")
+	if err != nil || got.Author != "Dan Simmons" {
+		t.Fatalf("document = %+v, %v; want the author kept", got, err)
+	}
+	list, err := s.Documents(ctx, 10, time.Time{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]string{}
+	for _, sm := range list {
+		byID[sm.ID] = sm.Author
+	}
+	if byID["d-a"] != "Dan Simmons" || byID["d-b"] != "" {
+		t.Errorf("list authors = %v, want Dan Simmons and none", byID)
+	}
+
+	// A reparse that finds an author gives the row one, and one that names nobody leaves what it had.
+	again := func(name, author string) store.NewDocument {
+		nd := reparsed(name, "Uno.", "hash-"+name+"-"+author,
+			[]store.Chapter{{ID: "d-" + name + ":c0", Idx: 0, Title: "A", Level: 1, Start: 0, End: 4}},
+			[]store.Chunk{{ID: "d-" + name + ":0", Idx: 0, ChapterIdx: 0, Start: 0, End: 4, Text: "Uno."}})
+		nd.Author = author
+		return nd
+	}
+	if _, err := s.Reparse(ctx, "d-b", again("b", "Ursula Le Guin"), t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Reparse(ctx, "d-a", again("a", ""), t0); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"d-a": "Dan Simmons", "d-b": "Ursula Le Guin"} {
+		if d, _ := s.Document(ctx, id); d.Author != want {
+			t.Errorf("%s author after a reparse = %q, want %q", id, d.Author, want)
+		}
+	}
+}

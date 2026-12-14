@@ -96,6 +96,8 @@ export interface Chapter {
 export interface DocumentSummary {
   id: string;
   title: string;
+  /** Who the source says wrote it (an epub's creator); empty when it names nobody. */
+  author: string;
   source: string;
   word_count: number;
   chapters: number;

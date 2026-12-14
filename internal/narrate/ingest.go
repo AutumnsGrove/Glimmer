@@ -73,7 +73,7 @@ func fromDoc(doc ingest.Doc, as string) (store.NewDocument, error) {
 	}
 	nd := store.NewDocument{
 		Document: store.Document{
-			ID: id, Title: title, SourceKind: source, Text: body, TextHash: hash,
+			ID: id, Title: title, Author: strings.TrimSpace(doc.Author), SourceKind: source, Text: body, TextHash: hash,
 			WordCount: len(strings.Fields(body)),
 		},
 		Source:   keptSource(doc.Raw),
