@@ -79,6 +79,13 @@ not have, or the eighth failed attempt. `done` and `total` count speakable sente
 repeats counts once for each place it appears, so a finished job always reads `done` of `total`. A line of
 asterisks has nothing to say and is not counted.
 
+`GET /api/v1/documents/{id}/jobs` lists what is narrating for that document, newest first:
+`{"jobs": [{"id", "document", "state", "model", "voice", "chapter", "attempts", "done", "total", ...}]}`. It is
+only what is still to come, `queued` or `running`, because a player asks it to find the narration it was
+following and to draw its progress (#48). A document with nothing under way answers `{"jobs": []}`, and a
+document that does not exist is `404`. A job that has finished is not in the answer, so a client that needs to
+know how one ended asks `GET /jobs/{id}` for it.
+
 `POST /api/v1/jobs/{id}/cancel` stops a job that has not finished and answers `200` with `{"job": {...}}`, its
 state `cancelled` and its `finished_at` set. It stops between sentences, never mid-render, and every sentence
 already recorded stays in the vault: the audio is a cache, so asking for the same narration again reuses all of

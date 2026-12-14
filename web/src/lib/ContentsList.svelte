@@ -34,7 +34,7 @@
   // Not `$state`: the effect writes it, and a value it both reads and writes would keep waking itself.
   let wasRunning = false;
   $effect(() => {
-    const running = player.job?.state === 'queued' || player.job?.state === 'running';
+    const running = player.jobs.length > 0;
     if (wasRunning && !running) void reload();
     wasRunning = running;
   });

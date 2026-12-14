@@ -39,7 +39,11 @@ export class Player {
   doc = $state.raw<Doc | null>(null);
   words = $state.raw<Word[]>([]);
   paragraphs = $state.raw<Paragraph[]>([]);
-  job = $state.raw<Job | null>(null);
+  /**
+   * Every job narrating this document, newest first, as the server has it. A job belongs to the document, not to
+   * the chapter on screen, so moving to another chapter or reloading the page does not lose sight of one (#48).
+   */
+  jobs = $state.raw<Job[]>([]);
 
   loading = $state(true);
   error = $state('');
@@ -205,7 +209,7 @@ export class Player {
     // chapter still moves, and does not start playing: the link asked where to open, not to listen.
     if (adoptionFor(this.id, id) === 'keep' && this.doc) {
       if (chapter !== null && chapter !== this.chapter && chapter < this.doc.chapters.length)
-        await this.openChapter(chapter);
+        await this.openChapter(chapter, false, false);
       return;
     }
     // Opening another document saves the one playing before the swap.
@@ -231,6 +235,9 @@ export class Player {
       // Before the audio loads, so the load starts where the listener left off and does not start at zero.
       this.restore(timeline.words);
       this.apply(timeline, false);
+      // A job for this document may already be running, from this tab before a reload or from another device:
+      // adopting it is what makes progress visible and the stop reachable after a reload (#48).
+      void this.refreshJobs();
     } catch (e) {
       if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     } finally {
@@ -251,9 +258,8 @@ export class Player {
         chapter: this.chapter,
       });
       if (this.destroyed || epoch !== this.epoch) return;
-      this.job = job;
       this.playWhenReady = true;
-      this.watch();
+      this.follow(job);
     } catch (e) {
       if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     }
@@ -278,10 +284,9 @@ export class Player {
       });
       if (this.destroyed || epoch !== this.epoch) return;
       this.switchingTo = voice;
-      this.job = job;
       // Carry on only if she was listening: choosing a voice while paused must not start the audio.
       this.playWhenReady = this.playing;
-      this.watch();
+      this.follow(job);
     } catch (e) {
       if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     }
@@ -290,23 +295,24 @@ export class Player {
   /**
    * Moves to another chapter: its own timeline, its own audio. With `play`, it starts as soon as there is
    * something to hear, and narrates the chapter first if nobody has. Without it, it waits for a tap.
+   *
+   * `remember` is false for a chapter a link named: a link she followed is not a page she has settled into, and
+   * the shelf's Resume should still take her back to her own place. Anything she opens in the reader is.
    */
-  async openChapter(n: number, play = false) {
+  async openChapter(n: number, play = false, remember = true) {
     const count = this.doc?.chapters.length ?? 0;
     if (n === this.chapter || n < 0 || n >= count) return;
     const epoch = ++this.epoch;
     this.stopped = false;
     this.chapter = n;
     this.updateSession();
-    // Everything of the old chapter goes: its audio, its words, its job and the poll watching it.
-    if (this.poll) clearTimeout(this.poll);
-    this.poll = null;
+    // Everything of the old chapter goes: its audio and its words. The jobs and the poll stay, because a job
+    // belongs to the document and may cover this chapter too (#48).
     this.audio.pause();
     this.audio.removeAttribute('src');
     this.audio.load();
     this.src = '';
     this.latest = '';
-    this.job = null;
     this.switchingTo = null;
     this.hasAudio = false;
     this.ready = false;
@@ -327,6 +333,7 @@ export class Player {
       const timeline = await api.getTimeline(this.id, n, this.voice, true);
       if (this.destroyed || epoch !== this.epoch) return;
       this.apply(timeline, play);
+      if (remember) this.rememberChapter(timeline.words);
       // Not `narrated === 0`: a chapter that is only partly recorded — a job that stopped midway, or a
       // "narrate the rest" still running — plays its prefix and then ends, and nothing would ask for more.
       // A chapter with nothing speakable in it has no audio to end, and narrate() would be refused, so it is
@@ -346,8 +353,7 @@ export class Player {
     try {
       const { job } = await api.narrate(id, { voice: this.voice || undefined });
       if (this.destroyed || epoch !== this.epoch) return;
-      this.job = job;
-      this.watch();
+      this.follow(job);
     } catch (e) {
       if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     }
@@ -370,36 +376,40 @@ export class Player {
         chapter: this.chapter,
       });
       if (this.destroyed || epoch !== this.epoch) return;
-      this.job = job;
-      this.watch();
+      this.follow(job);
     } catch (e) {
       if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
     }
   }
 
   /**
-   * Stops the job this player is following, between sentences, and stops listening to it: playback pauses and
+   * Stops a job narrating this document, between sentences, and stops listening to it: playback pauses and
    * nothing asks for more of this book until she asks again. Nothing is discarded: the sentences already
    * recorded stay in the vault, so asking again reuses them and spends nothing on them (D10).
    *
    * The flag is set before the request, because the end of the file can arrive while it is in flight, and a
    * chapter that starts itself again in that window is exactly the spending a stop exists to prevent.
    */
-  async stop() {
-    const job = this.job;
-    if (!job || (job.state !== 'queued' && job.state !== 'running')) return;
+  async stop(id = this.job?.id) {
+    if (!id) return;
     this.error = '';
+    // Set before the request: the end of the file can arrive while the cancel is in flight, and a chapter that
+    // starts itself again in that window is exactly the spending a stop exists to prevent.
     this.stopped = true;
     this.playWhenReady = false;
     this.waiting = false;
     this.audio.pause();
     try {
-      const { job: stopped } = await api.cancelJob(job.id);
-      // A cancel that lands after another document was opened says nothing about the one on screen.
-      if (this.job?.id !== stopped.id) return;
-      // The job keeps its `cancelled` state rather than being forgotten, so the transport can say the book was
-      // stopped instead of looking as though it never started. The stop flag above is what holds the line.
-      this.job = stopped;
+      const { job: stopped } = await api.cancelJob(id);
+      if (this.destroyed) return;
+      // Out of the list at once, so Stop cannot be pressed twice, and the chapter is read again for whatever it
+      // had recorded. The poll would find the same thing a second later.
+      this.jobs = this.jobs.filter((j) => j.id !== stopped.id);
+      if (this.jobs.length === 0 && this.poll) {
+        clearTimeout(this.poll);
+        this.poll = null;
+      }
+      if (!this.ready) await this.reloadTimeline();
     } catch (e) {
       this.error = messageOf(e);
     }
@@ -491,7 +501,7 @@ export class Player {
     this.text = '';
     this.textStart = 0;
     this.map = new Uint32Array(1);
-    this.job = null;
+    this.jobs = [];
     this.stopped = false;
     this.chapter = 0;
     this.current = -1;
@@ -599,6 +609,20 @@ export class Player {
     if (url === this.src) return;
     if (takesUpNow(this.audio, this.playing, asked)) this.load(url, autoplay);
   }
+  /**
+   * The job that touches what she is hearing: the one for the chapter on screen, else a whole-book job, else the
+   * newest. Derived from `jobs` rather than assigned, so starting one job cannot quietly take the stop control
+   * away from another (the bug review found in slice 2).
+   */
+  get job(): Job | null {
+    return (
+      this.jobs.find((j) => j.chapter === this.chapter) ??
+      this.jobs.find((j) => j.chapter === null) ??
+      this.jobs[0] ??
+      null
+    );
+  }
+
   /** The text of the chapter on screen, with the timeline's words in it. */
   private layout(words: Word[]) {
     return buildLayout(this.text, words, this.map, undefined, this.textStart);
@@ -616,8 +640,9 @@ export class Player {
       at = wordAtPosition(t.words, here[CHUNK], here[INDEX]);
       if (at < 0) at = firstWordOfChunk(t.words, here[CHUNK]);
     }
-    // Not there yet. A finished job that still does not reach her (nothing speakable) takes over anyway.
-    if (at < 0 && this.job?.state !== 'done') return false;
+    // Not there yet. Nothing still recording, and a timeline that does not reach her (nothing speakable), takes
+    // over anyway.
+    if (at < 0 && this.jobs.length > 0) return false;
     this.voice = this.switchingTo!;
     this.switchingTo = null;
     // A new voice is a new set of timings even when there are as many words as before.
@@ -667,6 +692,20 @@ export class Player {
     );
   }
 
+  /**
+   * A chapter she opened is where she is, even before a word has played. Without this a reload reopens wherever
+   * the last *played* word was, which is how a job on chapter 4 came back as the Prologue (#48).
+   */
+  private rememberChapter(words: readonly Word[]) {
+    const w = words[0];
+    if (!w || this.current >= 0 || !this.id) return;
+    const key = `${w[CHUNK]}:${w[INDEX]}`;
+    if (key === this.lastSaved) return;
+    this.lastSaved = key;
+    // A convenience, like every save: a failure must never interrupt the reader.
+    api.saveProgress(this.id, w[CHUNK], w[INDEX]).catch(() => (this.lastSaved = ''));
+  }
+
   /** Where the listener left off, as a pending seek that the first audio load applies. */
   private restore(words: readonly Word[]) {
     const p = this.doc?.progress;
@@ -678,48 +717,107 @@ export class Player {
     this.positionMs = this.resumeMs;
   }
 
-  /** Polls the job and refreshes the timeline whenever more sentences are ready. */
-  private watch() {
+  /**
+   * Polls what is narrating the document: one timer for the document rather than one per job, because that is
+   * the question the transport and the book tab both ask. It keeps asking while anything is, and stops when
+   * nothing is.
+   */
+  private pollJobs() {
     if (this.poll) clearTimeout(this.poll);
-    const epoch = this.epoch;
+    const id = this.id;
     const step = async () => {
       this.poll = null;
-      // Checked on the way in and again on the way out: a poll already in flight when the route is left
-      // would otherwise re-arm the timer and keep asking for a page nobody is on until the job ends.
+      // Checked on the way in and again on the way out: a poll already in flight when the route is left would
+      // otherwise re-arm the timer and keep asking for a page nobody is on.
       if (this.destroyed) return;
+      let jobs: Job[];
       try {
-        const job = await api.getJob(this.job!.id);
-        if (this.destroyed || epoch !== this.epoch) return;
-        const grew = job.done !== this.job!.done || job.state === 'done';
-        this.job = job;
-        if (grew) {
-          const timeline = await api.getTimeline(
-            this.id,
-            this.chapter,
-            this.switchingTo ?? this.voice,
-            // Asked for again if the chapter's text never arrived, so one failed request does not leave it blank.
-            this.text === '',
-          );
-          if (this.destroyed || epoch !== this.epoch) return;
-          this.apply(timeline, true);
-        }
-        if (job.state === 'queued' || job.state === 'running')
-          this.poll = setTimeout(step, POLL_MS);
-        else if (job.state === 'failed') {
-          this.switchingTo = null;
-          this.error = job.last_error || 'Narration failed. Try again.';
-        }
-      } catch (e) {
-        // A poll that failed leaves no job to follow, so a voice that was waiting to take over never will. Clear
-        // it, or the chip keeps promising it and `setVoice` refuses to try the same one again. A request from a
-        // superseded document says nothing about this one, so it is dropped first.
-        if (epoch === this.epoch) {
-          this.switchingTo = null;
-          if (!this.destroyed) this.error = messageOf(e);
-        }
+        jobs = (await api.activeJobs(id)).jobs;
+      } catch {
+        // A list that could not be read says nothing about the audio, and the next tick asks again.
+        if (!this.destroyed && id === this.id) this.poll = setTimeout(step, POLL_MS);
+        return;
       }
+      if (this.destroyed || id !== this.id) return;
+      await this.adopt(jobs);
     };
     this.poll = setTimeout(step, 0);
+  }
+
+  /**
+   * Takes the document's active jobs as the truth. A job that has gone is asked about once, so a failure can say
+   * why and a stop can be told apart from it; a chapter short of ready is read again when what is recording it
+   * moved, or when the last job went.
+   */
+  private async adopt(jobs: Job[]) {
+    const had = this.jobs;
+    this.jobs = jobs;
+
+    for (const old of had) {
+      if (jobs.some((j) => j.id === old.id)) continue;
+      try {
+        const ended = await api.getJob(old.id);
+        if (this.destroyed) return;
+        if (ended.state === 'failed') {
+          this.switchingTo = null;
+          this.error = ended.last_error || 'Narration failed. Try again.';
+        }
+      } catch {
+        // Gone from the record too: there is nothing left to say about it.
+      }
+    }
+
+    // The chapter on screen gains audio while a job covers it, and it may gain its last sentences as that job
+    // goes. Read again only when something covering it actually moved: a chapter that is already whole, or that
+    // nothing is recording, is not fetched once a second for nothing.
+    const covers = (j: Job) => j.chapter === this.chapter || j.chapter === null;
+    const moved =
+      jobs.some((j) => covers(j) && had.find((h) => h.id === j.id)?.done !== j.done) ||
+      had.some((h) => covers(h) && !jobs.some((j) => j.id === h.id));
+    if (!this.ready && moved) await this.reloadTimeline();
+
+    if (this.jobs.length > 0) this.pollJobs();
+  }
+
+  /**
+   * Reads the chapter on screen again, after something recorded more of it. A failure is not shown: this is
+   * background work behind a chapter she can already read, the next tick asks again, and a banner saying the
+   * box was unreachable because one poll in a burst failed is the kind of alarm #48 exists to remove.
+   */
+  private async reloadTimeline(): Promise<void> {
+    const epoch = this.epoch;
+    try {
+      const timeline = await api.getTimeline(
+        this.id,
+        this.chapter,
+        this.switchingTo ?? this.voice,
+        // Asked for again if the chapter's text never arrived, so one failed request does not leave it blank.
+        this.text === '',
+      );
+      if (this.destroyed || epoch !== this.epoch) return;
+      this.apply(timeline, true);
+    } catch {
+      // Retried by the next poll.
+    }
+  }
+
+  /** Asks the server what is narrating this document, once: the poll asks the same question on a timer. */
+  private async refreshJobs() {
+    if (!this.id) return;
+    try {
+      const { jobs } = await api.activeJobs(this.id);
+      if (this.destroyed) return;
+      await this.adopt(jobs);
+    } catch {
+      // Nothing to say: the transport simply will not know about a job it could not ask about, and the audio is
+      // unaffected.
+    }
+  }
+
+  /** A job just started or was just adopted: it leads the list at once, so the controls react before the poll. */
+  private follow(job: Job) {
+    this.jobs = [job, ...this.jobs.filter((j) => j.id !== job.id)];
+    this.pollJobs();
   }
 
   /** Keeps the screen from dimming while audio plays. Best effort: not every browser has it. */

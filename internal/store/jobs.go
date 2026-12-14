@@ -204,10 +204,25 @@ func (s *Store) Job(ctx context.Context, id string) (Job, error) {
 
 // JobsForDocument lists a document's jobs, newest first.
 func (s *Store) JobsForDocument(ctx context.Context, docID string) ([]Job, error) {
+	return s.jobsFor(ctx, docID, false)
+}
+
+// ActiveJobsForDocument lists the jobs a document has waiting or running, newest first. It is what a player asks
+// for when it opens a book, so a page that was reloaded finds the narration it was following (#48).
+func (s *Store) ActiveJobsForDocument(ctx context.Context, docID string) ([]Job, error) {
+	return s.jobsFor(ctx, docID, true)
+}
+
+func (s *Store) jobsFor(ctx context.Context, docID string, active bool) ([]Job, error) {
 	ctx, cancel := readCtx(ctx)
 	defer cancel()
-	rows, err := s.readDB().QueryContext(ctx,
-		`SELECT `+jobColumns+` FROM jobs WHERE doc_id = ? ORDER BY created_at DESC, id`, docID)
+	query := `SELECT ` + jobColumns + ` FROM jobs WHERE doc_id = ?`
+	args := []any{docID}
+	if active {
+		query += ` AND state IN (?, ?)`
+		args = append(args, JobQueued, JobRunning)
+	}
+	rows, err := s.readDB().QueryContext(ctx, query+` ORDER BY created_at DESC, id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list jobs of %s: %w", docID, err)
 	}

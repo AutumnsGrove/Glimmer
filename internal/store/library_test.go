@@ -871,3 +871,48 @@ func TestStoppingAJobClearsTheReasonAnEarlierAttemptLeft(t *testing.T) {
 		t.Errorf("stopped job = %+v, want cancelled with no reason", stopped)
 	}
 }
+
+func TestActiveJobsAreOnlyTheOnesStillToCome(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	// Queens first, so the oldest is the one the queue hands out and the one this test finishes.
+	for i, id := range []string{"queued", "running", "finished"} {
+		if _, _, err := s.EnqueueJob(ctx, id, "d-a", id, 1, t0.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claimed, ok, err := s.ClaimJob(ctx, t0.Add(time.Hour))
+	if err != nil || !ok {
+		t.Fatalf("claim = %v, %v", ok, err)
+	}
+	if err = s.FinishJob(ctx, claimed.ID, t0); err != nil {
+		t.Fatal(err)
+	}
+
+	active, err := s.ActiveJobsForDocument(ctx, "d-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var ids []string
+	for _, j := range active {
+		ids = append(ids, j.ID)
+	}
+	if len(active) != 2 || slices.Contains(ids, claimed.ID) {
+		t.Fatalf("active jobs = %v, want the two still waiting and not the finished one", ids)
+	}
+	// Newest first, so a player that adopts the first one adopts the most recent request.
+	if !slices.Equal(ids, []string{"finished", "running"}) {
+		t.Errorf("active jobs = %v, want newest first: finished, running", ids)
+	}
+	// The full list still has all three, which is what created_at review and the document's voice read.
+	if all, err := s.JobsForDocument(ctx, "d-a"); err != nil || len(all) != 3 {
+		t.Errorf("all jobs = %d, %v; want 3", len(all), err)
+	}
+	if none, err := s.ActiveJobsForDocument(ctx, "d-nobody"); err != nil || len(none) != 0 {
+		t.Errorf("a document nobody narrated = %v, %v; want none", none, err)
+	}
+}
