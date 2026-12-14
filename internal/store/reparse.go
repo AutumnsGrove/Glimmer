@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -54,7 +55,7 @@ type Remapped struct {
 //
 // The kept source is not read here: the caller has parsed it, and nd carries the result. nd's chapter and
 // chunk ids must be built from id, not from the new text's own hash.
-func (s *Store) Reparse(ctx context.Context, id string, nd NewDocument) (ReparseReport, error) {
+func (s *Store) Reparse(ctx context.Context, id string, nd NewDocument, now time.Time) (ReparseReport, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return ReparseReport{}, fmt.Errorf("begin reparse of %s: %w", id, err)
@@ -93,6 +94,19 @@ func (s *Store) Reparse(ctx context.Context, id string, nd NewDocument) (Reparse
 	before, err := readMarks(ctx, tx, id)
 	if err != nil {
 		return ReparseReport{}, err
+	}
+
+	// What the paid recordings cost is written down before their chapters go, because the rows that say so hang
+	// on them. The audio is cut for the old text, so it is not carried; the money was spent all the same.
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO retired_spend (doc_id, chapter_idx, cost_micros, retired_at)
+		 SELECT c.doc_id, c.idx, SUM(r.cost_micros), ? FROM renditions r JOIN chapters c ON c.id = r.chapter_id
+		 WHERE c.doc_id = ? GROUP BY c.idx HAVING SUM(r.cost_micros) > 0`, Stamp(now), id); err != nil {
+		return ReparseReport{}, fmt.Errorf("keep what the recordings of %s cost: %w", id, err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE retired_spend SET chapter_idx = MIN(chapter_idx, ?) WHERE doc_id = ?`,
+		max(len(nd.Chapters)-1, 0), id); err != nil {
+		return ReparseReport{}, fmt.Errorf("place what the recordings of %s cost: %w", id, err)
 	}
 
 	// Chunks and chapters go, and with them by cascade the position, the bookmarks, the assemblies and the

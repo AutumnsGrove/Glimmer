@@ -597,7 +597,7 @@ func (a *API) reparse(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("confirm") != "1" {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error": "nothing was changed: this reads the saved file again and replaces the chapters and sentences. " +
-				"Your place, bookmarks and highlights are moved to where their words are now, and the recordings are kept. " +
+				"Your place, bookmarks and highlights are moved to where their words are now, and a sentence that is unchanged keeps its recording. A whole-chapter recording from the paid voice is not carried over, but what it cost still counts. " +
 				"Repeat the request with ?confirm=1 to go ahead.",
 			"would_change": map[string]any{
 				"text_changed": doc.Text != nd.Text,
@@ -608,7 +608,7 @@ func (a *API) reparse(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	rep, err := a.Store.Reparse(r.Context(), id, nd)
+	rep, err := a.Store.Reparse(r.Context(), id, nd, a.now())
 	if err != nil {
 		a.fail(w, r, err)
 		return

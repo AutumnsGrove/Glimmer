@@ -203,11 +203,15 @@ func (s *Store) SpentBy(ctx context.Context, docIDs []string) (map[string]int, e
 			args = append(args, id)
 		}
 		marks := "?" + strings.Repeat(",?", len(part)-1)
-		const query = `SELECT c.doc_id, SUM(r.cost_micros)
-		               FROM renditions r JOIN chapters c ON c.id = r.chapter_id
-		               WHERE c.doc_id IN (`
+		// What a reparse retired counts too: the money was spent on a recording whose chapter was replaced.
+		const query = `SELECT doc_id, SUM(micros) FROM (
+		                   SELECT c.doc_id AS doc_id, r.cost_micros AS micros
+		                   FROM renditions r JOIN chapters c ON c.id = r.chapter_id WHERE c.doc_id IN (`
+		const middle = `)
+		                   UNION ALL
+		                   SELECT doc_id, cost_micros FROM retired_spend WHERE doc_id IN (`
 		//nolint:gosec // only "?" placeholders are joined in; every value is bound
-		rows, err := s.readDB().QueryContext(ctx, query+marks+`) GROUP BY c.doc_id`, args...)
+		rows, err := s.readDB().QueryContext(ctx, query+marks+middle+marks+`)) GROUP BY doc_id`, append(args, args...)...)
 		if err != nil {
 			return nil, fmt.Errorf("read what narration cost: %w", err)
 		}
@@ -234,9 +238,11 @@ func (s *Store) SpentByChapter(ctx context.Context, docID string) (map[int]int, 
 	ctx, cancel := readCtx(ctx)
 	defer cancel()
 	rows, err := s.readDB().QueryContext(ctx,
-		`SELECT c.idx, SUM(r.cost_micros)
-		 FROM renditions r JOIN chapters c ON c.id = r.chapter_id
-		 WHERE c.doc_id = ? GROUP BY c.idx`, docID)
+		`SELECT idx, SUM(micros) FROM (
+		     SELECT c.idx AS idx, r.cost_micros AS micros
+		     FROM renditions r JOIN chapters c ON c.id = r.chapter_id WHERE c.doc_id = ?
+		     UNION ALL
+		     SELECT chapter_idx, cost_micros FROM retired_spend WHERE doc_id = ?) GROUP BY idx`, docID, docID)
 	if err != nil {
 		return nil, fmt.Errorf("read what each chapter of %s cost: %w", docID, err)
 	}
