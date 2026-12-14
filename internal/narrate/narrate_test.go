@@ -862,3 +862,33 @@ func TestAWaitingCallerDoesNotInheritACancellation(t *testing.T) {
 		t.Errorf("the third caller got %v after running the call %d times, want it to share the retry's outcome", thirdErr, third.Load())
 	}
 }
+
+func TestRealFailuresStillFailAJobForGoodAtTheEighthAttempt(t *testing.T) {
+	// The start-up grace lives in the voice chain (#57), so the service's own count is untouched. This pins
+	// that: a job that really failed eight times is failed for good, and one that failed seven is still waiting.
+	r := newRig(t)
+	doc := r.add(t, story)
+	job, _, err := r.svc.Narrate(t.Context(), doc.ID, defaultSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		claimed, ok, err := r.store.ClaimJob(t.Context(), time.Now().Add(time.Duration(attempt)*24*time.Hour))
+		if err != nil || !ok || claimed.ID != job.ID || claimed.Attempts != attempt {
+			t.Fatalf("claim %d = %+v, %v, %v; want this job on attempt %d", attempt, claimed, ok, err, attempt)
+		}
+		r.svc.finish(t.Context(), t.Context(), claimed, errors.New("the box refused to speak"))
+
+		after, err := r.store.Job(t.Context(), job.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := store.JobQueued
+		if attempt == maxAttempts {
+			want = store.JobFailed
+		}
+		if after.State != want {
+			t.Fatalf("after attempt %d the job is %q, want %q", attempt, after.State, want)
+		}
+	}
+}
