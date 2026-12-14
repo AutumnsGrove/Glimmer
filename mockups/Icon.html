@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Glimmer, the icon</title>
+    <style>
+      /* A discussion board for #99, not part of the app: it opens straight in a browser, with no canvas
+         runtime and nothing fetched. Type is the system stack so the file works offline. */
+      :root {
+        --bg: #0c0a11;
+        --bg-2: #08070b;
+        --line: #221d2c;
+        --text: #efeaf6;
+        --text-2: #b3abc4;
+        --text-3: #7c7690;
+        --gold: #f5b94e;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg-2);
+        color: var(--text);
+        font: 15px/1.65 system-ui, -apple-system, 'Segoe UI', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main { max-width: 1080px; margin: 0 auto; padding: 64px 32px 120px; }
+      header { border-bottom: 1px solid var(--line); padding-bottom: 32px; margin-bottom: 8px; }
+      .eyebrow { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); }
+      h1 { font-size: 40px; line-height: 1.15; margin: 12px 0 8px; letter-spacing: -0.02em; }
+      .lede { max-width: 62ch; color: var(--text-2); margin: 0; }
+      section { border-bottom: 1px solid var(--line); padding: 40px 0; }
+      section:last-of-type { border-bottom: 0; }
+      h2 { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-3); margin: 0 0 24px; font-weight: 600; }
+      p { max-width: 66ch; color: var(--text-2); margin: 0 0 12px; }
+      .row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-end; }
+      figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+      figcaption { font-size: 12px; color: var(--text-3); letter-spacing: 0.03em; }
+      .tile { border-radius: 22.4%; overflow: hidden; }
+      .round { border-radius: 50%; overflow: hidden; }
+      .squircle { border-radius: 26%; overflow: hidden; }
+      .home { display: flex; gap: 26px; align-items: flex-start; padding: 26px 30px 30px; border-radius: 22px; }
+      .home.dark { background: #262133; }
+      .home.light { background: #cfc8d8; }
+      .home div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      .home span { font-size: 11px; color: var(--text-2); }
+      .home.light span { color: #3c3547; }
+      .star figcaption { text-decoration: line-through; }
+      .swatches { display: flex; gap: 22px; flex-wrap: wrap; }
+      .swatch { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-3); }
+      .swatch i { width: 22px; height: 22px; border-radius: 6px; display: block; border: 1px solid #ffffff14; }
+      code { font: 13px ui-monospace, 'SF Mono', Menlo, monospace; color: var(--gold); }
+      ul { color: var(--text-2); max-width: 66ch; padding-left: 20px; }
+      li { margin-bottom: 6px; }
+      .note { border-left: 2px solid var(--gold); padding-left: 16px; color: var(--text-2); }
+      svg { display: block; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="eyebrow">Home Screen icon · #99</div>
+        <h1>Glimmer</h1>
+        <p class="lede">
+          A cream open book, and a glimmer of gold drifting up over it. Three dots low over the pages, an
+          asterisk and a star between, a sparkle at the crown, laid out unevenly so they read as dust
+          catching the light rather than a grid. The stars are Lucide's own shapes, the family the app
+          draws every icon from.
+        </p>
+      </header>
+
+      <section>
+        <h2>The master</h2>
+        <div class="row">
+          <figure>
+            <span data-mark data-size="360"></span>
+            <figcaption>512 square, full bleed, drawn natively at 512 so nothing is upscaled</figcaption>
+          </figure>
+          <figure>
+            <span data-mark data-size="360" data-maskable></span>
+            <figcaption>the maskable master: the same art at 84%, inside the safe circle</figcaption>
+          </figure>
+        </div>
+        <p style="margin-top: 28px">
+          Six sparks, three low, two between, one at the crown: three dots over the pages, Lucide's
+          asterisk and star in the middle, and its four-point sparkle on top. The corners of the low row sit
+          clear of the pages, and nothing lines up exactly, so it drifts instead of stacking.
+        </p>
+      </section>
+
+      <section>
+        <h2>At size</h2>
+        <div class="row">
+          <figure><span data-mark data-size="192"></span><figcaption>192</figcaption></figure>
+          <figure><span data-mark data-size="120"></span><figcaption>120</figcaption></figure>
+          <figure><span data-mark data-size="60"></span><figcaption>60, a Home Screen tile</figcaption></figure>
+          <figure><span data-mark data-size="32"></span><figcaption>32, the tab</figcaption></figure>
+          <figure class="star"><span data-retired></span><figcaption>the evening star, retired</figcaption></figure>
+        </div>
+        <p style="margin-top: 28px">
+          The sparks are sized so they still read as stars at 60, where the book is small: the sparkle at
+          the crown and the star are the two you see. At 32 they collapse into a warm smudge
+          above the fold and the book carries the mark. The evening star is retired,
+          along with the dashed text and the highlighted word: there is no lettering in this file, so a
+          rename never touches it.
+        </p>
+      </section>
+
+      <section>
+        <h2>On a Home Screen</h2>
+        <div class="row">
+          <div class="home dark">
+            <div><span class="tile" data-mark data-size="60"></span><span>Glimmer</span></div>
+          </div>
+          <div class="home light">
+            <div><span class="tile" data-mark data-size="60"></span><span>Glimmer</span></div>
+          </div>
+        </div>
+        <p style="margin-top: 24px">
+          The field is opaque and near-black, so it does not punch a hole in a dark wallpaper and the cream
+          book does not glare on a light one. The rounded corners are the launcher's mask, not part of the
+          file.
+        </p>
+      </section>
+
+      <section>
+        <h2>Under a mask</h2>
+        <div class="row">
+          <figure><span class="round" data-mark data-size="180" data-maskable></span><figcaption>circle</figcaption></figure>
+          <figure><span class="tile" data-mark data-size="180" data-maskable></span><figcaption>iOS squircle</figcaption></figure>
+          <figure><span class="squircle" data-mark data-size="180" data-maskable></span><figcaption>Android, rounded</figcaption></figure>
+        </div>
+        <p style="margin-top: 24px">
+          Only the maskable files are cropped to a launcher's own shape, which is why they ship as their own
+          entries rather than one file marked <code>any maskable</code>.
+        </p>
+      </section>
+
+      <section>
+        <h2>The colours</h2>
+        <div class="swatches">
+          <span class="swatch"><i style="background:#0c0a11"></i> field</span>
+          <span class="swatch"><i style="background:#e9dfc6"></i> paper</span>
+          <span class="swatch"><i style="background:#c6b794"></i> the page block</span>
+          <span class="swatch"><i style="background:#f5b94e"></i> the glimmer, Amber</span>
+        </div>
+        <p style="margin-top: 24px">
+          Four flat fills, no gradients and no shadows, per the house rule. The gold is the Amber the reader
+          already uses for the current word. The field is near-black rather than pure black so it keeps a
+          little of the app's violet cast; the manifest's <code>theme_color</code> and
+          <code>background_color</code> take the same number so the splash and the icon agree.
+        </p>
+      </section>
+
+      <section>
+        <h2>What it generates</h2>
+        <p>
+          Two masters in <code>web/static/</code>, then <code>homelab/scripts/make_icons.sh</code> produces
+          the rest, which are committed:
+        </p>
+        <ul>
+          <li><code>icon.svg</code> and <code>icon-maskable.svg</code>, the masters</li>
+          <li><code>favicon.svg</code>, <code>favicon-32.png</code></li>
+          <li><code>apple-touch-icon.png</code>, 180 and opaque, the only file iOS reads for the Home Screen</li>
+          <li><code>icon-192.png</code>, <code>icon-512.png</code></li>
+          <li><code>maskable-192.png</code>, <code>maskable-512.png</code></li>
+        </ul>
+        <p class="note" style="margin-top: 20px">
+          Afterwards the phone keeps the old icon until you delete the tile and add it again. That is the
+          Home Screen's own cache, not a deploy that failed.
+        </p>
+      </section>
+    </main>
+    <script>
+      // The art, in one place, so the board and the masters cannot say different things.
+      const FIELD = '#0C0A11', PAPER = '#E9DFC6', EDGE = '#C6B794', GOLD = '#F5B94E';
+
+      // Lucide's own path data (ISC, @lucide/svelte 1.91.0), the family the app draws every icon from.
+      const SPARKLE = 'M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z';
+      const STAR = 'M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z';
+      const ASTERISK = ['M12 5v14', 'm18.065 8.496-12.125 7', 'm5.94 8.504 12.125 7'];
+
+      // Place a 24-unit glyph by its centre and the half-extent it should occupy.
+      const at = (s, cx, cy) => `translate(${(cx - 12 * s).toFixed(2)} ${(cy - 12 * s).toFixed(2)}) scale(${s.toFixed(2)})`;
+      const filled = (d, half, cx, cy, h) =>
+        `<g transform="${at(h / half, cx, cy)}" fill="${GOLD}" stroke="${GOLD}" stroke-width="0.8" stroke-linejoin="round"><path d="${d}" /></g>`;
+      const dot = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${GOLD}" />`;
+
+      const BOOK = `
+        <g fill="${EDGE}">
+          <path d="M66 392 C 136 390, 204 400, 252 420 L 252 428 C 204 408, 136 398, 66 400 Z" />
+          <path d="M446 392 C 376 390, 308 400, 260 420 L 260 428 C 308 408, 376 398, 446 400 Z" />
+        </g>
+        <g fill="${PAPER}">
+          <path d="M252 296 C 214 278, 150 270, 78 268 L 66 392 C 136 390, 204 400, 252 420 Z" />
+          <path d="M260 296 C 298 278, 362 270, 434 268 L 446 392 C 376 390, 308 400, 260 420 Z" />
+        </g>
+        <path fill="${FIELD}" d="M256 292 C 250 330, 250 392, 256 428 C 262 392, 262 330, 256 292 Z" />`;
+
+      const SPARKS = [
+        filled(SPARKLE, 10.1, 258, 92, 44),
+        filled(STAR, 10.34, 326, 158, 21),
+        `<g transform="${at(15 / 8.7, 204, 178)}" fill="none" stroke="${GOLD}" stroke-width="3.4" stroke-linecap="round">${ASTERISK.map((d) => `<path d="${d}" />`).join('')}</g>`,
+        dot(252, 246, 6.5),
+        dot(132, 238, 8.3),
+        dot(366, 222, 9),
+      ].join('');
+
+      function mark(size, maskable) {
+        const art = BOOK + `<g>${SPARKS}</g>`;
+        return `<svg viewBox="0 0 512 512" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Glimmer">
+          <rect width="512" height="512" fill="${FIELD}" />
+          ${maskable ? `<g transform="translate(256 256) scale(0.84) translate(-256 -256)">${art}</g>` : art}
+        </svg>`;
+      }
+
+      for (const el of document.querySelectorAll('[data-mark]')) {
+        el.innerHTML = mark(Number(el.dataset.size || 240), 'maskable' in el.dataset);
+      }
+
+      // The evening star that shipped as the favicon before this board, kept here so the board can show
+      // what was retired: favicon.svg itself is the Glimmer master now.
+      for (const el of document.querySelectorAll('[data-retired]')) {
+        el.innerHTML = `<svg viewBox="0 0 32 32" width="60" height="60" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="the evening star, retired">
+          <rect width="32" height="32" rx="7" fill="#191713" />
+          <path d="M16 5.5c.6 5.1 1.6 6.1 6.7 6.7-5.1.6-6.1 1.6-6.7 6.7-.6-5.1-1.6-6.1-6.7-6.7 5.1-.6 6.1-1.6 6.7-6.7z" fill="#e8c98a" />
+          <path d="M16 17.6c.35 3 1 3.65 4 4-3 .35-3.65 1-4 4-.35-3-1-3.65-4-4 3-.35 3.65-1 4-4z" fill="#8f7a52" />
+        </svg>`;
+      }
+    </script>
+  </body>
+</html>

@@ -61,6 +61,12 @@ standard here is wrong, change it in the same pull request that proves it wrong.
 - **Icons are Lucide.** Import each one from `@lucide/svelte/icons/<name>`, never an inline `<svg>` and never the
   package root, so the build ships only the ones in use (D51). A scoped `svg` selector does not reach a child
   component, so style one with `.parent :global(svg)`.
+- **The Home Screen icon set is committed.** `web/static/icon.svg` and `web/static/icon-maskable.svg` are the
+  masters (flat, full-bleed, drawn at 512, the glimmer's stars Lucide's own shapes);
+  `homelab/scripts/make_icons.sh` renders `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` (180, opaque),
+  `icon-192/512.png` and `maskable-192/512.png` from them, and the output is committed: the build never runs the
+  generator and nothing on the box draws an icon. `manifest.webmanifest` lists `any` and `maskable` as separate
+  entries, `app.html` links the manifest and the touch icon, and `src/lib/pwa.test.ts` pins the whole set.
 - **Bundled fonts, never fetched.** Atkinson Hyperlegible (reading and titles), Lexend (the interface) and
   Asimovian (an occasional accent) come from `@fontsource` packages and are imported in
   `src/routes/+layout.svelte`, Latin subsets only. Vite fingerprints the woff2 files into the build, so the
