@@ -2,10 +2,14 @@
 // takes the snapshot the update watcher asks for. It writes no sockets, holds no server and knows nothing
 // about HTTP, so a test opens a temporary database and reads real rows.
 //
-// The file is SQLite with WAL and a single connection. One writer is the rule (AGENTS.md, "Traps already
-// paid for"): a second concurrent writer under WAL is how "database is locked" becomes a support ticket.
-// Capping the pool at one connection serialises every statement through it, which is slower than a read
-// pool and much easier to be correct about; the read pool arrives with the first endpoint that needs it.
+// The file is SQLite with WAL and two handles on it, because one writer and one connection are not the same
+// rule (homelab docs/project-start.md §2.4). The writer is a single connection: one writer is the invariant
+// (AGENTS.md, "Traps already paid for"), because a second concurrent writer under WAL is how "database is
+// locked" becomes a support ticket. Reads go to a separate handle with a small pool and PRAGMA query_only,
+// so a slow read cannot stop the writer, the narration workers or the next request behind it. On 2026-12-13
+// a 47.7 s library page did exactly that while /healthz stayed green, which read as a broken release.
+//
+// A method says which handle it uses: s.db writes, s.readDB() reads. Nothing picks one by accident.
 package store
 
 import (
@@ -20,9 +24,26 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	_ "modernc.org/sqlite" // cgo-free SQLite: CGO_ENABLED=0 is an invariant (AGENTS.md)
 )
+
+// readPoolSize is how many read connections the pool holds. The box is a potato with four cores and one
+// reader of its own: four is enough to keep a slow read from blocking the rest and small enough that the
+// page cache stays honest. It is a ceiling, not a reservation: idle connections are closed.
+const readPoolSize = 4
+
+// readTimeout bounds every read that arrives without a deadline of its own. A read holding a connection
+// forever is how one query becomes an outage, so the store refuses to be the place that waits. It is well
+// above any single query this app makes (the 47.7 s join of 2026-12-13 is gone with its index, #75) and well
+// below a request anyone would sit through.
+const readTimeout = 10 * time.Second
+
+// checkTimeout is doctor's bound on PRAGMA quick_check, which is not a read like the others: it walks the whole
+// file, so a library of any size takes its time and a healthy one must not be called damaged because it hit a
+// request's ceiling. Long enough to finish a real database, short enough that a wedged doctor still says so.
+const checkTimeout = 5 * time.Minute
 
 // Name is the database file inside the data directory. The update watcher names the same file when it
 // decides whether there is anything to snapshot, so this and deploy/watcher/update.sh move together.
@@ -47,8 +68,29 @@ var migrations embed.FS
 
 // Store is an open database. Close it when the process ends; nothing here holds a background goroutine.
 type Store struct {
-	db   *sql.DB
+	db  *sql.DB // the writer: exactly one connection, every statement serialised (AGENTS.md)
+	rdb *sql.DB // the reader pool: same file, query_only, several connections
+
 	path string
+}
+
+// readDB is the handle a read uses. OpenReadOnly and the snapshot's own transactions have no second handle,
+// so they fall back to whatever they opened.
+func (s *Store) readDB() *sql.DB {
+	if s.rdb != nil {
+		return s.rdb
+	}
+	return s.db
+}
+
+// readCtx gives a read a deadline if the caller did not. It is applied by the read methods rather than by a
+// request middleware, because the audio handlers stream for minutes and a whole-request timeout would cut
+// them off; what needs a bound is a query holding a connection, not the response being written.
+func readCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, readTimeout)
 }
 
 // Open creates or opens the database in dir, applies any migrations this build has not run yet, and returns
@@ -64,11 +106,15 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 
 	// The pragmas are per connection and modernc applies them on open. journal_mode is persistent, but
 	// stating it here means a database file that arrived without WAL (restored, copied) is fixed on open.
+	// _txlock=immediate takes the write lock when a transaction opens rather than at its first write, which
+	// is what the house standard means by one serialised writer (§2.4); with one connection it changes
+	// nothing today and it is the right shape the day the pool is a number other than one.
 	dsn := "file:" + path +
 		"?_pragma=journal_mode(WAL)" +
 		"&_pragma=busy_timeout(5000)" +
 		"&_pragma=foreign_keys(1)" +
-		"&_pragma=synchronous(NORMAL)"
+		"&_pragma=synchronous(NORMAL)" +
+		"&_txlock=immediate"
 
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -80,16 +126,38 @@ func Open(ctx context.Context, dir string) (*Store, error) {
 	db.SetConnMaxLifetime(0)
 
 	s := &Store{db: db, path: path}
-	if err := s.migrate(ctx); err != nil {
+	if err = s.migrate(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	// sqlite creates the file with the process umask, which on the box is whatever the shell had. The
 	// library is private, so the mode is set rather than inherited.
-	if err := os.Chmod(path, FileMode); err != nil {
+	if err = os.Chmod(path, FileMode); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("set mode on %s: %w", path, err)
 	}
+
+	// The reader pool opens after the migrations, so it never sees a half-applied schema. query_only is a
+	// guard rail, not an optimisation: a write that reaches this handle fails loudly instead of quietly
+	// becoming a second writer.
+	rdb, err := sql.Open("sqlite", "file:"+path+
+		"?_pragma=busy_timeout(5000)"+
+		"&_pragma=query_only(1)"+
+		"&_pragma=foreign_keys(1)"+
+		"&_pragma=synchronous(NORMAL)")
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("open %s for reading: %w", path, err)
+	}
+	rdb.SetMaxOpenConns(readPoolSize)
+	rdb.SetMaxIdleConns(readPoolSize)
+	rdb.SetConnMaxLifetime(0)
+	if err := rdb.PingContext(ctx); err != nil {
+		_ = rdb.Close()
+		_ = db.Close()
+		return nil, fmt.Errorf("open %s for reading: %w", path, err)
+	}
+	s.rdb = rdb
 	return s, nil
 }
 
@@ -117,8 +185,16 @@ func OpenReadOnly(ctx context.Context, dir string) (*Store, error) {
 	return &Store{db: db, path: path}, nil
 }
 
-// Close releases the connection. It is safe to call once.
-func (s *Store) Close() error { return s.db.Close() }
+// Close releases both handles. It is safe to call once.
+func (s *Store) Close() error {
+	if s.rdb != nil {
+		if err := s.rdb.Close(); err != nil {
+			_ = s.db.Close()
+			return fmt.Errorf("close the reader pool: %w", err)
+		}
+	}
+	return s.db.Close()
+}
 
 // migrate applies every migration after the recorded version, each in its own transaction together with the
 // version bump, so a failed migration leaves the previous version intact rather than half a schema.
@@ -183,11 +259,13 @@ func migrationNames() ([]string, error) {
 
 // SchemaVersion is how many migrations have been applied, and how many this build knows about.
 func (s *Store) SchemaVersion(ctx context.Context) (applied, known int, err error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	names, err := migrationNames()
 	if err != nil {
 		return 0, 0, err
 	}
-	if err := s.db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&applied); err != nil {
+	if err := s.readDB().QueryRowContext(ctx, "PRAGMA user_version").Scan(&applied); err != nil {
 		return 0, 0, fmt.Errorf("read schema version: %w", err)
 	}
 	return applied, len(names), nil
@@ -197,18 +275,24 @@ func (s *Store) SchemaVersion(ctx context.Context) (applied, known int, err erro
 // filesystem that cannot do WAL silently falls back, and that fallback is a performance and concurrency
 // property worth seeing. doctor asks rather than assuming.
 func (s *Store) JournalMode(ctx context.Context) (string, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var mode string
-	if err := s.db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
+	if err := s.readDB().QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
 		return "", fmt.Errorf("read journal mode: %w", err)
 	}
 	return mode, nil
 }
 
-// QuickCheck is SQLite's own structural check. It is cheap and it is the one thing that knows whether the
-// file is a database at all, so doctor runs it rather than trusting that opening succeeded.
+// QuickCheck is SQLite's own structural check. It is the one thing that knows whether the file is a database
+// at all, so doctor runs it rather than trusting that opening succeeded. It reads from the pool, because a
+// check is the last thing that should hold the writer, and it gets checkTimeout rather than a read's ceiling:
+// it is slow on a large library by nature, and a slow healthy one must not be reported as damaged.
 func (s *Store) QuickCheck(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
 	var result string
-	if err := s.db.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&result); err != nil {
+	if err := s.readDB().QueryRowContext(ctx, "PRAGMA quick_check").Scan(&result); err != nil {
 		return fmt.Errorf("quick_check: %w", err)
 	}
 	if result != "ok" {
@@ -217,7 +301,9 @@ func (s *Store) QuickCheck(ctx context.Context) error {
 	return nil
 }
 
-// Snapshot copies the database to path, consistently, while the database stays open and serving.
+// Snapshot copies the database to path, consistently, while the database stays open and serving. It runs on
+// the writer, and that is deliberate: VACUUM INTO is the one operation that must see a consistent whole
+// database, so it is the one read that may hold the writer (#76, "Not in scope").
 //
 // It writes a temporary file and renames it into place, because VACUUM INTO refuses an existing target and
 // a rename is atomic: the update watcher's rule is that a snapshot file exists only when this run wrote it,

@@ -44,9 +44,11 @@ func (s *Store) AddBookmark(ctx context.Context, id, docID string, chunkIdx, wor
 
 // bookmark reads one row back, with the chapter its sentence is in.
 func (s *Store) bookmark(ctx context.Context, id string) (Bookmark, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var b Bookmark
 	var created string
-	err := s.db.QueryRowContext(ctx,
+	err := s.readDB().QueryRowContext(ctx,
 		`SELECT `+bookmarkColumns+` FROM bookmarks b
 		 JOIN chunks k ON k.id = b.chunk_id JOIN chapters c ON c.id = k.chapter_id
 		 WHERE b.id = ?`, id).
@@ -66,7 +68,9 @@ func (s *Store) bookmark(ctx context.Context, id string) (Bookmark, error) {
 // left out rather than failing the list; deleting a sentence keeps its bookmarks alive by cascade, so in
 // practice every row resolves.
 func (s *Store) Bookmarks(ctx context.Context, docID string) ([]Bookmark, error) {
-	rows, err := s.db.QueryContext(ctx,
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	rows, err := s.readDB().QueryContext(ctx,
 		`SELECT `+bookmarkColumns+` FROM bookmarks b
 		 JOIN chunks k ON k.id = b.chunk_id JOIN chapters c ON c.id = k.chapter_id
 		 WHERE b.doc_id = ? ORDER BY k.idx, b.word_idx, b.created_at, b.id`, docID)

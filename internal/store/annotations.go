@@ -57,7 +57,9 @@ func (s *Store) AddAnnotation(ctx context.Context, a Annotation, now time.Time, 
 // Annotations lists a document's highlights in text order, then id so two at the same start are stable.
 // Overlapping annotations are allowed and are not an error.
 func (s *Store) Annotations(ctx context.Context, docID string) ([]Annotation, error) {
-	rows, err := s.db.QueryContext(ctx,
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	rows, err := s.readDB().QueryContext(ctx,
 		`SELECT `+annotationColumns+` FROM annotations WHERE doc_id = ? ORDER BY start_off, id`, docID)
 	if err != nil {
 		return nil, fmt.Errorf("list annotations of %s: %w", docID, err)
@@ -79,7 +81,9 @@ func (s *Store) Annotations(ctx context.Context, docID string) ([]Annotation, er
 
 // Annotation reads one row.
 func (s *Store) Annotation(ctx context.Context, id string) (Annotation, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT `+annotationColumns+` FROM annotations WHERE id = ?`, id)
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	row := s.readDB().QueryRowContext(ctx, `SELECT `+annotationColumns+` FROM annotations WHERE id = ?`, id)
 	a, err := scanAnnotation(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Annotation{}, ErrNotFound
