@@ -54,6 +54,12 @@ export class Player {
   playing = $state(false);
   /** The audio ran out while more is still being narrated; it resumes by itself when more arrives. */
   waiting = $state(false);
+  /**
+   * She stopped the narration, so nothing asks for more of the book on its own: not the end of a file, not the
+   * end of a chapter. Cleared the moment she asks for narration again, and by opening another chapter or
+   * another document, because both of those are her asking.
+   */
+  stopped = $state(false);
   rate = $state(1);
   positionMs = $state(0);
   durationMs = $state(0);
@@ -118,6 +124,7 @@ export class Player {
           parts: this.parts.length,
           newer: this.latest !== '' && this.latest !== this.src,
           ready: this.ready,
+          stopped: this.stopped,
         })
       ) {
         case 'part': {
@@ -158,7 +165,13 @@ export class Player {
           // A chapter finished: carry on into the next, narrating it first if it has nothing yet.
           const next = nextChapter(this.doc?.chapters.length ?? 0, this.chapter);
           if (next !== null) void this.openChapter(next, true);
+          return;
         }
+        case 'stopped':
+          // Out of audio after a stop is the end of the listen. Nothing here asks for more, which is the whole
+          // point of the stop: the job is cancelled and the book does not start itself again behind it.
+          this.waiting = false;
+          return;
       }
     });
     // The browser drops a screen wake lock whenever the page is hidden, so take it again on return.
@@ -217,6 +230,8 @@ export class Player {
   /** Starts narration, and playback as soon as the first sentences exist. */
   async narrate() {
     this.error = '';
+    // She is asking again, so the stop no longer holds: the files it left behind are exactly what this reuses.
+    this.stopped = false;
     const id = this.id;
     const epoch = this.epoch;
     try {
@@ -241,6 +256,7 @@ export class Player {
   async setVoice(voice: string) {
     if (!voice || voice === this.voice || voice === this.switchingTo) return;
     this.error = '';
+    this.stopped = false;
     const id = this.id;
     const epoch = this.epoch;
     try {
@@ -268,6 +284,7 @@ export class Player {
     const count = this.doc?.chapters.length ?? 0;
     if (n === this.chapter || n < 0 || n >= count) return;
     const epoch = ++this.epoch;
+    this.stopped = false;
     this.chapter = n;
     this.updateSession();
     // Everything of the old chapter goes: its audio, its words, its job and the poll watching it.
@@ -312,6 +329,7 @@ export class Player {
   /** Narrates every chapter that is not recorded yet, in the voice she is hearing. */
   async narrateRest() {
     this.error = '';
+    this.stopped = false;
     const id = this.id;
     const epoch = this.epoch;
     try {
@@ -325,21 +343,28 @@ export class Player {
   }
 
   /**
-   * Stops the job this player is following, between sentences. Nothing is discarded: the sentences already
-   * recorded stay in the vault, so asking again reuses them and spends nothing on them (D10). The job keeps its
-   * `cancelled` state here rather than being forgotten, so the player can say the book was stopped rather than
-   * looking as though it never started.
+   * Stops the job this player is following, between sentences, and stops listening to it: playback pauses and
+   * nothing asks for more of this book until she asks again. Nothing is discarded: the sentences already
+   * recorded stay in the vault, so asking again reuses them and spends nothing on them (D10).
+   *
+   * The flag is set before the request, because the end of the file can arrive while it is in flight, and a
+   * chapter that starts itself again in that window is exactly the spending a stop exists to prevent.
    */
   async stop() {
     const job = this.job;
     if (!job || (job.state !== 'queued' && job.state !== 'running')) return;
     this.error = '';
+    this.stopped = true;
+    this.playWhenReady = false;
+    this.waiting = false;
+    this.audio.pause();
     try {
       const { job: stopped } = await api.cancelJob(job.id);
       // A cancel that lands after another document was opened says nothing about the one on screen.
       if (this.job?.id !== stopped.id) return;
+      // The job keeps its `cancelled` state rather than being forgotten, so the transport can say the book was
+      // stopped instead of looking as though it never started. The stop flag above is what holds the line.
       this.job = stopped;
-      this.playWhenReady = false;
     } catch (e) {
       this.error = messageOf(e);
     }
@@ -432,6 +457,7 @@ export class Player {
     this.textStart = 0;
     this.map = new Uint32Array(1);
     this.job = null;
+    this.stopped = false;
     this.chapter = 0;
     this.current = -1;
     this.hasAudio = false;
