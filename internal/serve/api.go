@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/AutumnsGrove/vesper/internal/appearance"
 	"github.com/AutumnsGrove/vesper/internal/fetch"
@@ -98,6 +100,7 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/documents/{id}/timeline", a.timeline)
 	mux.HandleFunc("GET /api/v1/documents/{id}/narration", a.docNarration)
 	mux.HandleFunc("PUT /api/v1/documents/{id}/progress", a.putProgress)
+	mux.HandleFunc("GET /api/v1/documents/{id}/search", a.searchDocument)
 	mux.HandleFunc("GET /api/v1/documents/{id}/bookmarks", a.listBookmarks)
 	mux.HandleFunc("POST /api/v1/documents/{id}/bookmarks", a.addBookmark)
 	mux.HandleFunc("DELETE /api/v1/bookmarks/{id}", a.deleteBookmark)
@@ -938,6 +941,98 @@ func newID() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
+}
+
+// Search is bounded because a query is typed, not pasted: a hundred characters is a sentence, and the limit keeps
+// one request from asking for the whole book back.
+const (
+	maxSearchQuery   = 200
+	defaultSearchHit = 20
+	maxSearchHits    = 50
+	snippetRunes     = 240
+)
+
+type hitJSON struct {
+	// Chunk, Chapter and Word are the place a hit opens at: the same address a bookmark and a link use (D46).
+	Chunk   int `json:"chunk"`
+	Chapter int `json:"chapter"`
+	Word    int `json:"word"`
+	// Start and End are the sentence's offsets into the document's text (D25).
+	Start int    `json:"start"`
+	End   int    `json:"end"`
+	Text  string `json:"text"`
+}
+
+// searchDocument finds the sentences of one document that hold every word typed (#70, D50).
+func (a *API) searchDocument(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := a.Store.DocumentExists(r.Context(), id); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len(query) > maxSearchQuery {
+		writeError(w, http.StatusBadRequest, "that search is too long; use a few words")
+		return
+	}
+	limit := defaultSearchHit
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			writeError(w, http.StatusBadRequest, "limit is a whole number of at least 1")
+			return
+		}
+		limit = min(n, maxSearchHits)
+	}
+	hits, more, err := a.Store.Search(r.Context(), id, query, limit)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	first := firstSearchWord(query)
+	out := make([]hitJSON, 0, len(hits))
+	for _, h := range hits {
+		out = append(out, hitJSON{
+			Chunk: h.ChunkIdx, Chapter: h.ChapterIdx, Word: wordOfFirstMatch(h.Text, first),
+			Start: h.Start, End: h.End, Text: clip(h.Text, snippetRunes),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"query": query, "hits": out, "more": more})
+}
+
+// firstSearchWord is the first word of a query, lowercased and without quotes, which is where a hit lands.
+func firstSearchWord(query string) string {
+	for _, f := range strings.Fields(strings.ReplaceAll(query, `"`, " ")) {
+		if w := strings.ToLower(strings.TrimFunc(f, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })); w != "" {
+			return w
+		}
+	}
+	return ""
+}
+
+// wordOfFirstMatch is the index of the first word of the sentence that begins with word, ignoring case and the
+// punctuation around it, or 0 when none does (a match folded by accent, say): a hit then opens at the sentence's
+// start, which is still the right sentence.
+func wordOfFirstMatch(sentence, word string) int {
+	if word == "" {
+		return 0
+	}
+	for i, f := range strings.Fields(sentence) {
+		f = strings.ToLower(strings.TrimFunc(f, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }))
+		if strings.HasPrefix(f, word) {
+			return i
+		}
+	}
+	return 0
+}
+
+// clip shortens a long sentence to n runes with an ellipsis. A sentence is the unit of a hit, and a long one
+// is still shown from its start.
+func clip(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n]) + "..."
 }
 
 func (a *API) listBookmarks(w http.ResponseWriter, r *http.Request) {
