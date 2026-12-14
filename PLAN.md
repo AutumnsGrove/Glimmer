@@ -1159,7 +1159,7 @@ named by the sentence its first word is in, which the reader can say from the ch
 not accepted: it would be a second way to say the same thing, with its own parser. One parser (`placeFrom`, beside
 `chapterFrom`) and one rule.
 
-*What it does.* The book opens on that chapter and puts that word under her, paused. It is D41's exception again:
+*What it does.* The book opens on that chapter and puts that word under her, paused, and the same when the tab already holds the book (a link followed from the mini player). A place carries no chapter of its own, so it is looked for in the chapter that opens: the one `chapter` names, else her saved one. The address bar always writes both for a book with chapters, and a hand-written `?chunk=` on its own lands only when the sentence is in her saved chapter; finding the chapter from a chunk would cost a request for every book's chunk counts, and is not worth it for a link nobody generates. It is D41's exception again:
 a link says where to open and never starts playback, and the place a link names is not a place she has settled in,
 so it is not written as her position until she plays or seeks there. A chunk the chapter does not have, one that
 is not recorded yet, a word past the end of its sentence or junk is not a place: the chapter opens and the saved

@@ -220,15 +220,18 @@ export class Player {
    * not: a stale link falls back to where she was rather than opening nothing.
    *
    * `place` is a sentence a link named (`?chunk=146&word=2`). It lands there, paused and without moving her saved
-   * position, when the sentence is in the chapter that opens and has been recorded. Otherwise it is ignored and
-   * the book opens where she left off, which is what a stale link should do.
+   * position, when the sentence is in the chapter that opens and has been recorded, whether the book is opening
+   * or is already the one the tab holds. Otherwise it is ignored and the book opens where she left off, which is
+   * what a stale link should do. A place carries no chapter of its own, so it is looked for in the chapter that
+   * opens: the one `chapter` names, else the saved one.
    */
   async open(id: string, chapter: number | null = null, place: Place | null = null) {
     // Returning to the reader adopts the player already running: no reload, no seek (D41). A link naming another
     // chapter still moves, and does not start playing: the link asked where to open, not to listen.
     if (adoptionFor(this.id, id) === 'keep' && this.doc) {
       if (chapter !== null && chapter !== this.chapter && chapter < this.doc.chapters.length)
-        await this.openChapter(chapter, false, false);
+        await this.openChapter(chapter, false, false, place);
+      else if (place) this.landOn(place);
       return;
     }
     // Opening another document saves the one playing before the swap.
@@ -320,8 +323,9 @@ export class Player {
    *
    * `remember` is false for a chapter a link named: a link she followed is not a page she has settled into, and
    * the shelf's Resume should still take her back to her own place. Anything she opens in the reader is.
+   * `place` is a sentence that link named, landed on as `open` does.
    */
-  async openChapter(n: number, play = false, remember = true) {
+  async openChapter(n: number, play = false, remember = true, place: Place | null = null) {
     const count = this.doc?.chapters.length ?? 0;
     if (n === this.chapter || n < 0 || n >= count) return;
     const epoch = ++this.epoch;
@@ -357,6 +361,8 @@ export class Player {
     try {
       const timeline = await api.getTimeline(this.id, n, this.voice, true);
       if (this.destroyed || epoch !== this.epoch) return;
+      // Before the audio loads, so the load starts on the sentence the link named and not at zero.
+      if (place) this.restore(timeline.words, place);
       this.apply(timeline, play);
       if (remember) this.rememberChapter(timeline);
       // Not `narrated === 0`: a chapter that is only partly recorded — a job that stopped midway, or a
@@ -463,7 +469,11 @@ export class Player {
     this.seekMs(w[START_MS]);
   }
 
-  seekMs(ms: number) {
+  /**
+   * Moves to a position. `settle` is false for a link landing: the move is the link's and not hers, so it is
+   * neither kept as the place the link named nor written as her position until she plays or seeks herself.
+   */
+  seekMs(ms: number, settle = true) {
     if (!this.src) return;
     // A seek past the end of the loaded file is inside audio that already exists in a newer one. Take it up and
     // start there, rather than clamp the tap to the end of the file this player happens to hold.
@@ -483,9 +493,25 @@ export class Player {
     this.audio.currentTime = inside / 1000;
     this.positionMs = clamped;
     this.current = wordAtTime(this.words, clamped);
-    // A seek is her doing, so wherever it lands is hers, even the sentence a link named.
-    this.linkedKey = '';
-    this.save();
+    if (settle) {
+      // A seek is her doing, so wherever it lands is hers, even the sentence a link named.
+      this.linkedKey = '';
+      this.save();
+    }
+  }
+
+  /**
+   * A link naming a sentence, followed while the tab already holds the book. The audio stops, because a link says
+   * where to open and never to listen, the word is put under her without a save, and it is held as the link's
+   * until she plays or seeks. A sentence this chapter does not have, or has not recorded, is left alone.
+   */
+  private landOn(place: Place) {
+    const i = wordAtPosition(this.words, place.chunk, place.word);
+    const w = this.words[i];
+    if (!w || !this.src) return;
+    this.audio.pause();
+    this.seekMs(w[START_MS], false);
+    this.linkedKey = `${w[CHUNK]}:${w[INDEX]}`;
   }
 
   /**
