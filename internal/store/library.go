@@ -405,10 +405,10 @@ func (s *Store) DeleteDocument(ctx context.Context, id string) (err error) {
 	path, aside := s.sourcePath(id), ""
 	if ref != "" && path != "" {
 		aside = fmt.Sprintf("%s.deleting-%d", path, time.Now().UnixNano())
-		if err := os.Rename(path, aside); err != nil {
+		if err := renameSource(path, aside); err != nil {
 			aside = "" // a source that is already gone is fine
 			if !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("%w: %s: %w", ErrSourceLeft, path, err)
+				return fmt.Errorf("delete document %s: move source aside: %w", id, err)
 			}
 		}
 	}
@@ -417,6 +417,9 @@ func (s *Store) DeleteDocument(ctx context.Context, id string) (err error) {
 			_ = os.Rename(aside, path)
 		}
 		return fmt.Errorf("delete document %s: %w", id, err)
+	}
+	if afterDeleteCommit != nil {
+		afterDeleteCommit()
 	}
 	if aside != "" {
 		if err := os.Remove(aside); err != nil && !errors.Is(err, os.ErrNotExist) {

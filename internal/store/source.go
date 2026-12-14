@@ -109,3 +109,11 @@ func (s *Store) Source(ctx context.Context, id string) ([]byte, error) {
 	}
 	return data, nil
 }
+
+// afterDeleteCommit is a test seam: it runs between a delete's commit and the removal of its moved-aside source,
+// the window in which a re-add of the same text must not lose its file.
+var afterDeleteCommit func()
+
+// renameSource moves a kept source aside during a delete. A variable so a test can make it fail, which a
+// permission trick cannot do when the tests run as root.
+var renameSource = os.Rename

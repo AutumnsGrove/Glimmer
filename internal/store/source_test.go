@@ -215,16 +215,37 @@ func TestAddingTheSameTextAfterADeleteKeepsTheNewSource(t *testing.T) {
 	if _, _, err := s.AddDocument(ctx, withSource("a", []byte("old")), t0); err != nil {
 		t.Fatal(err)
 	}
+	// The re-add lands in the window between the delete's commit and its cleanup, which is where the old
+	// order (commit, then remove sources/<id>) destroyed the new file.
+	store.AfterDeleteCommit(func() {
+		if _, _, err := s.AddDocument(ctx, withSource("a", []byte("new")), t0); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(func() { store.AfterDeleteCommit(nil) })
 	if err := s.DeleteDocument(ctx, "d-a"); err != nil {
 		t.Fatal(err)
 	}
-	if files := sourceFiles(t, dir); len(files) != 0 {
-		t.Fatalf("sources after the delete = %v, want none, and no leftover aside file", files)
-	}
-	if _, _, err := s.AddDocument(ctx, withSource("a", []byte("new")), t0); err != nil {
-		t.Fatal(err)
+	if files := sourceFiles(t, dir); len(files) != 1 || files[0] != "d-a" {
+		t.Fatalf("sources = %v, want only the re-added d-a, and no leftover aside file", files)
 	}
 	if got, err := s.Source(ctx, "d-a"); err != nil || string(got) != "new" {
 		t.Errorf("source after delete and re-add = %q, %v; want the new bytes", got, err)
+	}
+}
+
+func TestADeleteThatCannotMoveTheSourceIsNotADeletedDocument(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, withSource("a", []byte("keep")), t0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(store.FailSourceRename(errors.New("read-only file system")))
+	err := s.DeleteDocument(ctx, "d-a")
+	if err == nil || errors.Is(err, store.ErrSourceLeft) {
+		t.Fatalf("delete = %v, want a plain failure, not ErrSourceLeft", err)
+	}
+	if _, err := s.Document(ctx, "d-a"); err != nil {
+		t.Errorf("the document must still be there after a failed delete: %v", err)
 	}
 }
