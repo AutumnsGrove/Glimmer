@@ -94,7 +94,7 @@
           <figure><span data-mark data-size="120"></span><figcaption>120</figcaption></figure>
           <figure><span data-mark data-size="60"></span><figcaption>60, a Home Screen tile</figcaption></figure>
           <figure><span data-mark data-size="32"></span><figcaption>32, the tab</figcaption></figure>
-          <figure class="star"><img src="../web/static/favicon.svg" width="60" height="60" alt="" /><figcaption>the evening star, retired</figcaption></figure>
+          <figure class="star"><span data-retired></span><figcaption>the evening star, retired</figcaption></figure>
         </div>
         <p style="margin-top: 28px">
           The sparks are sized so they still read as stars at 60, where the book is small: the sparkle at
@@ -215,6 +215,16 @@
 
       for (const el of document.querySelectorAll('[data-mark]')) {
         el.innerHTML = mark(Number(el.dataset.size || 240), 'maskable' in el.dataset);
+      }
+
+      // The evening star that shipped as the favicon before this board, kept here so the board can show
+      // what was retired: favicon.svg itself is the Glimmer master now.
+      for (const el of document.querySelectorAll('[data-retired]')) {
+        el.innerHTML = `<svg viewBox="0 0 32 32" width="60" height="60" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="the evening star, retired">
+          <rect width="32" height="32" rx="7" fill="#191713" />
+          <path d="M16 5.5c.6 5.1 1.6 6.1 6.7 6.7-5.1.6-6.1 1.6-6.7 6.7-.6-5.1-1.6-6.1-6.7-6.7 5.1-.6 6.1-1.6 6.7-6.7z" fill="#e8c98a" />
+          <path d="M16 17.6c.35 3 1 3.65 4 4-3 .35-3.65 1-4 4-.35-3-1-3.65-4-4 3-.35 3.65-1 4-4z" fill="#8f7a52" />
+        </svg>`;
       }
     </script>
   </body>
