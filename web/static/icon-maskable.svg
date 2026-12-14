@@ -1,37 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Vesper">
   <!--
-    Vesper's maskable master (#99): the same art as icon.svg, scaled to 0.82 about the centre so every
-    corner of the book sits inside the safe zone (the central 80% circle). Android and other launchers
-    crop a maskable icon to their own shape, so the art is smaller here and the field is untouched.
+    Vesper's maskable master (#99): the same art as icon.svg, scaled to 0.84 about the centre so every
+    corner of the page block sits inside the safe zone (the central 80% circle). Launchers crop a maskable
+    icon to their own shape, so the art is smaller here and the field is untouched.
     Keep this glyph and icon.svg's in step; only the transform differs.
   -->
   <rect width="512" height="512" fill="#16131E" />
-  <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
-    <g fill="#221E2C">
-      <path d="M248 112 L80 140 Q60 144 60 162 L60 386 Q60 404 80 398 L248 370 Z" />
-      <path d="M264 112 L432 140 Q452 144 452 162 L452 386 Q452 404 432 398 L264 370 Z" />
-    </g>
-    <g fill="none" stroke="#7C7690" stroke-width="12" stroke-linecap="round" stroke-dasharray="18 13">
-      <path d="M92 168 L224 168" stroke-dashoffset="0" />
-      <path d="M92 212 L204 212" stroke-dashoffset="7" />
-      <path d="M92 256 L220 256" stroke-dashoffset="3" />
-      <path d="M92 300 L188 300" stroke-dashoffset="11" />
-      <path d="M92 344 L216 344" stroke-dashoffset="5" />
-      <path d="M280 168 L404 168" stroke-dashoffset="6" />
-      <path d="M280 212 L412 212" stroke-dashoffset="2" />
-      <path d="M280 300 L384 300" stroke-dashoffset="9" />
-      <path d="M280 344 L408 344" stroke-dashoffset="4" />
-    </g>
-    <g>
-      <rect x="288.5" y="240" width="123" height="32" rx="16" fill="#F5B94E" />
-      <g transform="translate(296.5 245)" fill="none" stroke="#241A05" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M0 0 L7.5 22 L15 0" />
-        <path d="M33 0 L19 0 L19 22 L33 22 M19 11 L30 11" />
-        <path d="M50 4 C49 0 37 0 37 6 C37 11 50 11 50 16 C50 22 37 22 37 18" />
-        <path d="M54 22 L54 0 L63 0 A6 6 0 0 1 63 12 L54 12" />
-        <path d="M87 0 L73 0 L73 22 L87 22 M73 11 L84 11" />
-        <path d="M91 22 L91 0 L100 0 A6 6 0 0 1 100 12 L91 12 M98 12 L106 22" />
+  <g transform="translate(256 256) scale(0.84) translate(-256 -256)">
+    <!-- One page block, the fold drawn as a dip and a seam rather than a gap between two panels. -->
+      <path fill="#221E2C" d="M256 150 L78 142 Q62 142 62 158 L62 354 Q62 370 78 370 L256 362
+        L434 370 Q450 370 450 354 L450 158 Q450 142 434 142 Z" />
+      <path fill="none" stroke="#100E17" stroke-width="7" d="M256 150 Q264 256 250 362" />
+    
+      <!-- Eight rules of text, ragged and out of phase so they read as words rather than a list. The third
+           rule of the right page is broken either side of the lit word. -->
+      <g fill="none" stroke="#6E6882" stroke-width="8" stroke-linecap="round">
+        <path d="M88 186 L206 186" stroke-dasharray="30 9" />
+        <path d="M88 234 L198 234" stroke-dasharray="24 9 32 9" />
+        <path d="M88 282 L204 282" stroke-dasharray="28 9" />
+        <path d="M88 330 L208 330" stroke-dasharray="22 9 30 9" />
+        <path d="M285 186 L400 186" stroke-dasharray="26 9 30 9" />
+        <path d="M285 234 L408 234" stroke-dasharray="30 9" />
+        <path d="M285 282 L302 282" stroke-dasharray="26 9" />
+        <path d="M406 282 L424 282" stroke-dasharray="26 9" />
+        <path d="M285 330 L402 330" stroke-dasharray="22 9 30 9" />
       </g>
-    </g>
+    
+      <g id="wordmark">
+        <rect x="310.5" y="270" width="88" height="24" rx="12" fill="#F5B94E" />
+        <g id="word" transform="translate(318.5 275) scale(0.6364)" fill="none" stroke="#241A05" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M0 0 L7.5 22 L15 0" />
+          <path d="M34 0 L20 0 L20 22 L34 22 M20 11 L31.5 11" />
+          <path d="M52.5 4.5 C52.5 0.5 40.5 0.5 40.5 6.5 C40.5 11.5 52.5 10.5 52.5 16.5 C52.5 21.5 40 21.5 40 18" />
+          <path d="M58 22 L58 0 L67 0 A5.8 5.8 0 0 1 67 11.6 L58 11.6" />
+          <path d="M92 0 L78 0 L78 22 L92 22 M78 11 L89.5 11" />
+          <path d="M98 22 L98 0 L107 0 A5.8 5.8 0 0 1 107 11.6 L98 11.6 M105 11.6 L113 22" />
+        </g>
+      </g>
   </g>
 </svg>

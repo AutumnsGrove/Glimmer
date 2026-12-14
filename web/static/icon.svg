@@ -1,48 +1,52 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Vesper">
   <!--
-    Vesper's master icon (#99): an open book, its text drawn as dashed rules, and one real word
-    highlighted - the app's own name. Flat, full-bleed, no gradients, no shadows. Drawn at 512 so
+    Vesper's master icon (#99): an open book, its text drawn as dashed rules, and one word lit - the
+    app's own name. Flat, full-bleed, no gradients, no shadows. Drawn at 512 so
     homelab/scripts/make_icons.sh rasterises it natively instead of upscaling a small master.
 
-    Renaming the app (#80) touches the pill and the word, and nothing else in this file:
-      1. the letter paths in <g id="word">: monoline caps, 22 tall, baseline at y=0, left edge at x=0
-      2. the pill width: word width + 16, where word width is the sum of the letter advances
-         (V 15, E 14, S 14, P 15, R 15, G 15, L 12, I 1, M 17) plus 4 between each pair
-      3. the pill's x and the word's translate x, so the pair stays centred in the text column at 280..420
+    Nothing is tilted: the page block sits square, and the only curve is the fold, which dips at the seam.
+    The word is small on purpose, one word inside a line of text rather than a label on the book, and the
+    line carries on either side of it.
 
-    For VESPER that is 87 + 20 = 107 wide, so a 123-wide pill at x=288.5 and a word at x=296.5.
+    Renaming the app (#80) touches the pill and the word, and nothing else in this file:
+      1. the letter paths in <g id="word">: monoline caps on a 22-unit body, 22 tall, baseline at y=0,
+         left edge at x=0, each letter's advance set by its own width plus 5
+      2. the pill width: word width at 22 units, times 14/22, plus 16
+      3. the pill's x and the word's translate x, and where the line resumes after them
+
+    For VESPER the body is 113 wide at 22 units, so 72 at this size: an 88-wide pill at x=310.5 and a
+    word at x=318.5.
   -->
   <rect width="512" height="512" fill="#16131E" />
 
-  <!-- The gutter is the field showing through: two pages, no drawn line between them. -->
-  <g fill="#221E2C">
-    <path d="M248 112 L80 140 Q60 144 60 162 L60 386 Q60 404 80 398 L248 370 Z" />
-    <path d="M264 112 L432 140 Q452 144 452 162 L452 386 Q452 404 432 398 L264 370 Z" />
-  </g>
+  <!-- One page block, the fold drawn as a dip and a seam rather than a gap between two panels. -->
+  <path fill="#221E2C" d="M256 150 L78 142 Q62 142 62 158 L62 354 Q62 370 78 370 L256 362
+    L434 370 Q450 370 450 354 L450 158 Q450 142 434 142 Z" />
+  <path fill="none" stroke="#100E17" stroke-width="7" d="M256 150 Q264 256 250 362" />
 
-  <!-- Nine rules of text, ragged and out of phase so they read as words rather than a list. The third on
-       the right page is not drawn: the highlighted word sits there instead. -->
-  <g fill="none" stroke="#7C7690" stroke-width="12" stroke-linecap="round" stroke-dasharray="18 13">
-    <path d="M92 168 L224 168" stroke-dashoffset="0" />
-    <path d="M92 212 L204 212" stroke-dashoffset="7" />
-    <path d="M92 256 L220 256" stroke-dashoffset="3" />
-    <path d="M92 300 L188 300" stroke-dashoffset="11" />
-    <path d="M92 344 L216 344" stroke-dashoffset="5" />
-    <path d="M280 168 L404 168" stroke-dashoffset="6" />
-    <path d="M280 212 L412 212" stroke-dashoffset="2" />
-    <path d="M280 300 L384 300" stroke-dashoffset="9" />
-    <path d="M280 344 L408 344" stroke-dashoffset="4" />
+  <!-- Eight rules of text, ragged and out of phase so they read as words rather than a list. The third
+       rule of the right page is broken either side of the lit word. -->
+  <g fill="none" stroke="#6E6882" stroke-width="8" stroke-linecap="round">
+    <path d="M88 186 L206 186" stroke-dasharray="30 9" />
+    <path d="M88 234 L198 234" stroke-dasharray="24 9 32 9" />
+    <path d="M88 282 L204 282" stroke-dasharray="28 9" />
+    <path d="M88 330 L208 330" stroke-dasharray="22 9 30 9" />
+    <path d="M285 186 L400 186" stroke-dasharray="26 9 30 9" />
+    <path d="M285 234 L408 234" stroke-dasharray="30 9" />
+    <path d="M285 282 L302 282" stroke-dasharray="26 9" />
+    <path d="M406 282 L424 282" stroke-dasharray="26 9" />
+    <path d="M285 330 L402 330" stroke-dasharray="22 9 30 9" />
   </g>
 
   <g id="wordmark">
-    <rect x="288.5" y="240" width="123" height="32" rx="16" fill="#F5B94E" />
-    <g id="word" transform="translate(296.5 245)" fill="none" stroke="#241A05" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="310.5" y="270" width="88" height="24" rx="12" fill="#F5B94E" />
+    <g id="word" transform="translate(318.5 275) scale(0.6364)" fill="none" stroke="#241A05" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
       <path d="M0 0 L7.5 22 L15 0" />
-      <path d="M33 0 L19 0 L19 22 L33 22 M19 11 L30 11" />
-      <path d="M50 4 C49 0 37 0 37 6 C37 11 50 11 50 16 C50 22 37 22 37 18" />
-      <path d="M54 22 L54 0 L63 0 A6 6 0 0 1 63 12 L54 12" />
-      <path d="M87 0 L73 0 L73 22 L87 22 M73 11 L84 11" />
-      <path d="M91 22 L91 0 L100 0 A6 6 0 0 1 100 12 L91 12 M98 12 L106 22" />
+      <path d="M34 0 L20 0 L20 22 L34 22 M20 11 L31.5 11" />
+      <path d="M52.5 4.5 C52.5 0.5 40.5 0.5 40.5 6.5 C40.5 11.5 52.5 10.5 52.5 16.5 C52.5 21.5 40 21.5 40 18" />
+      <path d="M58 22 L58 0 L67 0 A5.8 5.8 0 0 1 67 11.6 L58 11.6" />
+      <path d="M92 0 L78 0 L78 22 L92 22 M78 11 L89.5 11" />
+      <path d="M98 22 L98 0 L107 0 A5.8 5.8 0 0 1 107 11.6 L98 11.6 M105 11.6 L113 22" />
     </g>
   </g>
 </svg>
