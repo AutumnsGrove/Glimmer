@@ -195,9 +195,19 @@ export class Player {
     });
   }
 
-  async open(id: string) {
-    // Returning to the reader adopts the player already running: no reload, no seek (D41).
-    if (adoptionFor(this.id, id) === 'keep' && this.doc) return;
+  /**
+   * Opens a document. `chapter` is one a link asked for (`?chapter=3`), and it wins over the saved position,
+   * because a link that names a chapter is a request for that chapter. An index the document does not have is
+   * not: a stale link falls back to where she was rather than opening nothing.
+   */
+  async open(id: string, chapter: number | null = null) {
+    // Returning to the reader adopts the player already running: no reload, no seek (D41). A link naming another
+    // chapter still moves, and does not start playing: the link asked where to open, not to listen.
+    if (adoptionFor(this.id, id) === 'keep' && this.doc) {
+      if (chapter !== null && chapter !== this.chapter && chapter < this.doc.chapters.length)
+        await this.openChapter(chapter);
+      return;
+    }
     // Opening another document saves the one playing before the swap.
     if (this.id) this.save();
     this.reset();
@@ -212,9 +222,10 @@ export class Player {
       if (this.destroyed || epoch !== this.epoch) return;
       this.doc = doc;
       this.voice = doc.voice;
-      // Open where she left off, which may not be the first chapter.
+      // Open where the link said, else where she left off, which may not be the first chapter.
       const saved = doc.progress?.chapter ?? 0;
-      this.chapter = saved < doc.chapters.length ? saved : 0;
+      const asked = chapter !== null && chapter < doc.chapters.length ? chapter : saved;
+      this.chapter = asked < doc.chapters.length ? asked : 0;
       const timeline = await api.getTimeline(id, this.chapter, undefined, true);
       if (this.destroyed || epoch !== this.epoch) return;
       // Before the audio loads, so the load starts where the listener left off and does not start at zero.

@@ -95,6 +95,11 @@ the first one re-rendered without it.
   and the book's actions cost no control at all: they went into the tab rather than into a sixth button the
   phone's header row has no room for.
 - **Keys on a laptop.** `H` highlights the selection and `N` opens the note.
+- **A chapter row is a door (#84).** The detail panel's chapters open the reader at that chapter, as every
+  other chapter row does: the reader carries `?chapter=3`, so a chapter can be linked to, bookmarked or pasted
+  into a note. The address bar keeps it true as she moves between chapters, without a history entry per chapter,
+  which is what makes the URL of a book worth copying. Junk in the query, or an index the book does not have,
+  falls back to where she left off. Rows are 44 px targets.
 - **Confirmation.** Remove (the edit menu) and Delete (the note sheet) are destructive, so each asks first, with the
   same dialog the library's delete uses. That dialog is not part of these boards.
 - **Not drawn here.** The on-screen keyboard (the note sheet lifts above it), selection handles' hit areas

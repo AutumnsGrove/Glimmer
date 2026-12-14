@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { replaceState } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import Reader from '#lib/Reader.svelte';
@@ -9,7 +10,7 @@
   import ContentsRail from '#lib/ContentsRail.svelte';
   import ContentsSheet from '#lib/ContentsSheet.svelte';
   import ReaderPanel from '#lib/ReaderPanel.svelte';
-  import { chapterTitle } from '#lib/chapters.ts';
+  import { chapterFrom, chapterTitle } from '#lib/chapters.ts';
   import { bookmarks } from '#lib/bookmarks.svelte.ts';
   import { placeOf } from '#lib/bookmarks.ts';
   import { annotations } from '#lib/annotations.svelte.ts';
@@ -59,7 +60,10 @@
   onMount(() => {
     focus.load();
     const stopWatching = viewport.watch();
-    void player.open(page.params.id!).then(() => {
+    // `?chapter=3` is a link that names a chapter, which is how a chapter row on the shelf, a bookmark or a
+    // pasted link lands where it points. Junk falls back to where she left off.
+    const asked = chapterFrom(page.url.searchParams.get('chapter'));
+    void player.open(page.params.id!, asked).then(() => {
       // "Add and listen" lands here asking for narration; a document that is already narrated just plays.
       if (page.state.listen && !player.ready) void player.narrate();
     });
@@ -81,6 +85,21 @@
    * does the transport move into the right panel; focus mode takes them away again and floats the bar.
    */
   const laptop = $derived(viewport.layout === 'laptop');
+
+  // The address bar follows the chapter on screen, so the URL of a book always says where she is and can be sent
+  // on. `replaceState`, not `pushState`: turning to the next chapter is not a new page, and Back still leaves the
+  // book. A one-chapter document needs no query at all.
+  $effect(() => {
+    const doc = player.doc;
+    const at = player.chapter;
+    if (!doc || doc.chapters.length < 2) return;
+    // Effects do not run on the server, so this is already the browser's own URL.
+    if (page.url.searchParams.get('chapter') === String(at)) return;
+    // The route is resolved; the chapter is a query, which the route cannot carry, and the lint rule does not
+    // look through the template to find the resolve().
+    // eslint-disable-next-line svelte/no-navigation-without-resolve
+    void replaceState(`${resolve('/read/[id]', { id: doc.id })}?chapter=${at}`, page.state);
+  });
 
   /** The chapter on screen, named only when there are several: a pasted text's one chapter is just its title. */
   const chapter = $derived(

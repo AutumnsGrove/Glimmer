@@ -127,9 +127,15 @@
         {#each chapters as c (c.idx)}
           {@const state = chapterState(c.idx, current, narration[c.idx])}
           <li data-state={state}>
-            <span class="num">{c.idx + 1}</span>
-            <span class="title">{chapterTitle(c)}</span>
-            <span class="state">{STATE_LABEL[state]}</span>
+            <!-- A row opens the reader at that chapter, which is what `?chapter=` is for. A link rather than a
+                 button: it is a place, so the middle click, the copy and the keyboard all work for free. The route
+                 is resolved; the chapter is a query the route cannot carry. -->
+            <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+            <a href={`${resolve('/read/[id]', { id: doc.id })}?chapter=${c.idx}`}>
+              <span class="num">{c.idx + 1}</span>
+              <span class="title">{chapterTitle(c)}</span>
+              <span class="state">{STATE_LABEL[state]}</span>
+            </a>
           </li>
         {/each}
       </ol>
@@ -256,13 +262,24 @@
   }
 
   li {
+    border-top: 1px solid var(--line);
+  }
+
+  li a {
     display: grid;
     grid-template-columns: 1.5rem 1fr auto;
     align-items: center;
     gap: 0.5rem;
-    min-height: 2.5rem;
-    border-top: 1px solid var(--line);
+    min-height: var(--target);
+    padding: 0 0.25rem;
+    border-radius: 0.5rem;
     font-size: 0.875rem;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  li a:hover {
+    background: var(--raised);
   }
 
   .num {

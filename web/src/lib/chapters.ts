@@ -75,6 +75,17 @@ export function chapterComplete(n: ChapterNarration | undefined): boolean {
   return !!n && n.chunks > 0 && n.narrated >= n.chunks;
 }
 
+/**
+ * The chapter a link names, when it names one. A reader URL can carry `?chapter=3`, which is how a chapter row on
+ * the shelf, a bookmark or a pasted link lands where it points. Junk is not a chapter and neither is a negative
+ * index; an index past the end of the document is caught where the document is known, not here.
+ */
+export function chapterFrom(value: string | null): number | null {
+  if (value === null || value.trim() === '') return null;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
 /** The chapter after this one, or null at the end of the book. */
 export function nextChapter(count: number, idx: number): number | null {
   return idx + 1 < count ? idx + 1 : null;
