@@ -604,7 +604,8 @@
   .more :global(svg) {
     width: 1.375rem;
     height: 1.375rem;
-    stroke: none;
+    fill: currentColor;
+    stroke: currentColor;
   }
 
   .text {
