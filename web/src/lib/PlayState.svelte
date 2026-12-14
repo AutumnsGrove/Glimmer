@@ -5,6 +5,8 @@
   // because the phone's bar and the laptop's panel both show it.
   let { player }: { player: Player } = $props();
 
+  // The job covering the chapter on screen or the whole book. A job for another chapter is not this one: the
+  // transport must not report it, and Listen has to stay available for the page she is on (#91 review).
   const job = $derived(player.job);
   const narrating = $derived(!!job && (job.state === 'queued' || job.state === 'running'));
   const waitingForVoice = $derived(job?.state === 'queued' && !!job.retry_at);

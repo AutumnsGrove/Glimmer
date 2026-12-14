@@ -333,7 +333,7 @@ export class Player {
       const timeline = await api.getTimeline(this.id, n, this.voice, true);
       if (this.destroyed || epoch !== this.epoch) return;
       this.apply(timeline, play);
-      if (remember) this.rememberChapter(timeline.words);
+      if (remember) this.rememberChapter(timeline);
       // Not `narrated === 0`: a chapter that is only partly recorded — a job that stopped midway, or a
       // "narrate the rest" still running — plays its prefix and then ends, and nothing would ask for more.
       // A chapter with nothing speakable in it has no audio to end, and narrate() would be refused, so it is
@@ -390,7 +390,7 @@ export class Player {
    * The flag is set before the request, because the end of the file can arrive while it is in flight, and a
    * chapter that starts itself again in that window is exactly the spending a stop exists to prevent.
    */
-  async stop(id = this.job?.id) {
+  async stop(id = this.job?.id ?? this.jobs[0]?.id) {
     if (!id) return;
     this.error = '';
     // Set before the request: the end of the file can arrive while the cancel is in flight, and a chapter that
@@ -610,15 +610,18 @@ export class Player {
     if (takesUpNow(this.audio, this.playing, asked)) this.load(url, autoplay);
   }
   /**
-   * The job that touches what she is hearing: the one for the chapter on screen, else a whole-book job, else the
-   * newest. Derived from `jobs` rather than assigned, so starting one job cannot quietly take the stop control
-   * away from another (the bug review found in slice 2).
+   * The job that touches what she is hearing: the one for the chapter on screen, else a whole-book job, and
+   * nothing else. Derived from `jobs` rather than assigned, so starting one job cannot quietly take the stop
+   * control away from another (the bug review found in slice 2).
+   *
+   * A job for another chapter is deliberately not this one: it does not narrate the page she is on, so the
+   * transport must not claim it does, and the Listen button has to stay available for the chapter on screen.
+   * The book tab lists every job, which is where the other chapter's is shown.
    */
   get job(): Job | null {
     return (
       this.jobs.find((j) => j.chapter === this.chapter) ??
       this.jobs.find((j) => j.chapter === null) ??
-      this.jobs[0] ??
       null
     );
   }
@@ -696,14 +699,19 @@ export class Player {
    * A chapter she opened is where she is, even before a word has played. Without this a reload reopens wherever
    * the last *played* word was, which is how a job on chapter 4 came back as the Prologue (#48).
    */
-  private rememberChapter(words: readonly Word[]) {
-    const w = words[0];
-    if (!w || this.current >= 0 || !this.id) return;
-    const key = `${w[CHUNK]}:${w[INDEX]}`;
+  private rememberChapter(timeline: Timeline) {
+    if (this.current >= 0 || !this.id) return;
+    // A chapter nobody has recorded has no words to point at, so its first sentence is where she is: without
+    // this, opening chapter 4 and going back to the shelf still resumes the Prologue (#48).
+    const w = timeline.words[0];
+    const chunk = w ? w[CHUNK] : timeline.first_chunk;
+    if (chunk === undefined || chunk < 0) return;
+    const word = w ? w[INDEX] : 0;
+    const key = `${chunk}:${word}`;
     if (key === this.lastSaved) return;
     this.lastSaved = key;
     // A convenience, like every save: a failure must never interrupt the reader.
-    api.saveProgress(this.id, w[CHUNK], w[INDEX]).catch(() => (this.lastSaved = ''));
+    api.saveProgress(this.id, chunk, word).catch(() => (this.lastSaved = ''));
   }
 
   /** Where the listener left off, as a pending seek that the first audio load applies. */
@@ -739,7 +747,7 @@ export class Player {
         return;
       }
       if (this.destroyed || id !== this.id) return;
-      await this.adopt(jobs);
+      await this.adopt(id, jobs);
     };
     this.poll = setTimeout(step, 0);
   }
@@ -749,7 +757,7 @@ export class Player {
    * why and a stop can be told apart from it; a chapter short of ready is read again when what is recording it
    * moved, or when the last job went.
    */
-  private async adopt(jobs: Job[]) {
+  private async adopt(id: string, jobs: Job[]) {
     const had = this.jobs;
     this.jobs = jobs;
 
@@ -757,7 +765,8 @@ export class Player {
       if (jobs.some((j) => j.id === old.id)) continue;
       try {
         const ended = await api.getJob(old.id);
-        if (this.destroyed) return;
+        // Another book may have been opened while that was in the air, and its jobs are not this one's.
+        if (this.destroyed || id !== this.id) return;
         if (ended.state === 'failed') {
           this.switchingTo = null;
           this.error = ended.last_error || 'Narration failed. Try again.';
@@ -774,7 +783,9 @@ export class Player {
     const moved =
       jobs.some((j) => covers(j) && had.find((h) => h.id === j.id)?.done !== j.done) ||
       had.some((h) => covers(h) && !jobs.some((j) => j.id === h.id));
-    if (!this.ready && moved) await this.reloadTimeline();
+    // `ready` is the chapter in the voice now playing, so a switch still has to be read even when the chapter is
+    // whole: without that the new voice never takes over and the switch waits forever (review, #91).
+    if (moved && (!this.ready || this.switchingTo !== null)) await this.reloadTimeline();
 
     if (this.jobs.length > 0) this.pollJobs();
   }
@@ -803,11 +814,12 @@ export class Player {
 
   /** Asks the server what is narrating this document, once: the poll asks the same question on a timer. */
   private async refreshJobs() {
-    if (!this.id) return;
+    const id = this.id;
+    if (!id) return;
     try {
-      const { jobs } = await api.activeJobs(this.id);
-      if (this.destroyed) return;
-      await this.adopt(jobs);
+      const { jobs } = await api.activeJobs(id);
+      if (this.destroyed || id !== this.id) return;
+      await this.adopt(id, jobs);
     } catch {
       // Nothing to say: the transport simply will not know about a job it could not ask about, and the audio is
       // unaffected.

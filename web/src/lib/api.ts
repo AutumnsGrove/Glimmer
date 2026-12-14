@@ -152,6 +152,9 @@ export interface Timeline {
   chunks: number;
   narrated: number;
   ready: boolean;
+  /** The document-wide index of the chapter's first speakable sentence, or -1 for a chapter with nothing to
+   *  read. It is what places a position in a chapter nothing has recorded yet (#48). */
+  first_chunk: number;
   duration_ms: number;
   audio: string | null;
   audio_bytes: number;
