@@ -309,7 +309,11 @@
   </section>
 
   {#if laptop && chosen}
-    <LibraryPanel doc={chosen} ondelete={() => void askDelete(chosen)} />
+    <LibraryPanel
+      doc={chosen}
+      ondelete={() => void askDelete(chosen)}
+      onnarrate={() => void refreshRecording()}
+    />
   {/if}
 </main>
 

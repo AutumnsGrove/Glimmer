@@ -23,7 +23,16 @@
   // The laptop's detail panel (mockups/LibraryLaptop.dc.html): what the selected document is, how far it is
   // recorded and read, and the two things the shelf does to it. It reads the selected document's chapter list
   // and narration, never every row's.
-  let { doc, ondelete }: { doc: DocumentSummary; ondelete: () => void } = $props();
+  let {
+    doc,
+    ondelete,
+    onnarrate,
+  }: {
+    doc: DocumentSummary;
+    ondelete: () => void;
+    /** A job was asked for from here, so the shelf can ask what is recording now rather than at its next tick. */
+    onnarrate: () => void;
+  } = $props();
 
   let detail = $state<Doc | null>(null);
   let chapters = $state<Chapter[]>([]);
@@ -81,6 +90,7 @@
       const { job } = await api.narrate(doc.id, { voice: detail?.voice || undefined, ...body });
       started =
         job.state === 'done' ? 'Already recorded, so nothing was asked for.' : 'Narration started.';
+      onnarrate();
     } catch (e) {
       actionError = messageOf(e);
     } finally {
