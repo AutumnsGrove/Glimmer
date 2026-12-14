@@ -49,6 +49,10 @@ type Timeline struct {
 	// ready. The audio covers exactly the narrated ones, so the player can start before the rest exist.
 	Chunks   int
 	Narrated int
+	// FirstChunk is the document-wide index of the chapter's first speakable sentence, or -1 when it has
+	// nothing to say. A client needs it to place a reading position in a chapter nothing has recorded yet, when
+	// there are no words to point at (#48).
+	FirstChunk int
 	// Audio is the hash of the chapter file, the last part of its URL. Empty when nothing is narrated yet.
 	Audio string
 	// AudioKind says which endpoint serves that hash: a file joined from segments, or a chapter recorded
@@ -109,7 +113,10 @@ func (s *Service) Timeline(ctx context.Context, docID string, chapterIdx int, sp
 		return Timeline{}, err
 	}
 
-	tl := Timeline{Chapter: chapter, Spec: spec, Chunks: len(speakable)}
+	tl := Timeline{Chapter: chapter, Spec: spec, Chunks: len(speakable), FirstChunk: -1}
+	if len(speakable) > 0 {
+		tl.FirstChunk = speakable[0].Idx
+	}
 	var used []store.Segment
 	offset := 0
 	for i, k := range speakable {

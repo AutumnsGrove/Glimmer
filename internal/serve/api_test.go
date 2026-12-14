@@ -1122,3 +1122,31 @@ func TestADocumentsJobsAreTheOnesStillRunning(t *testing.T) {
 		t.Errorf("jobs after a stop = %v, want only the chapter job", left)
 	}
 }
+
+func TestATimelineSaysWhereAnUnrecordedChapterStarts(t *testing.T) {
+	w := newWorldWith(t, false)
+	id := w.twoChapters(t)
+
+	// Nothing is recorded, so there are no words to point at; the chapter's first sentence is what a client
+	// needs to remember that she is here (#48).
+	rec := w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/timeline?chapter=1", "")
+	wantStatus(t, rec, http.StatusOK)
+	tl := decodeBody[struct {
+		Chunks     int   `json:"chunks"`
+		FirstChunk int   `json:"first_chunk"`
+		Words      []any `json:"words"`
+	}](t, rec)
+	if len(tl.Words) != 0 {
+		t.Fatalf("words = %v, want none before anything is recorded", tl.Words)
+	}
+	// Chapter 1 is "Beta one. Beta two. Beta three.", whose first sentence is the third chunk of the document.
+	if tl.FirstChunk != 2 {
+		t.Errorf("first_chunk = %d, want 2, the index of the chapter's first sentence", tl.FirstChunk)
+	}
+	// And a position saved there answers with the chapter it belongs to, which is what makes the write useful.
+	rec = w.do(t, http.MethodPut, "/api/v1/documents/"+id+"/progress", `{"chunk":2,"word":0}`)
+	wantStatus(t, rec, http.StatusOK)
+	if pos := decodeBody[map[string]any](t, rec); pos["chapter"] != float64(1) {
+		t.Errorf("saved position = %v, want it in chapter 1", pos)
+	}
+}

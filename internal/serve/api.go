@@ -741,6 +741,7 @@ func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
 		"voice":       spec.Voice,
 		"chunks":      tl.Chunks,
 		"narrated":    tl.Narrated,
+		"first_chunk": tl.FirstChunk,
 		"ready":       tl.Ready(),
 		"duration_ms": tl.DurationMS,
 		"audio":       audio,

@@ -108,11 +108,15 @@ right one without knowing where each chapter's sentences begin; `PUT .../progres
 
 ```json
 {"chapter": {"idx": 0, "title": "...", "level": 1, "start": 0, "end": 70},
- "model": "kokoro-82m", "voice": "af_heart", "chunks": 3, "narrated": 3, "ready": true,
+ "model": "kokoro-82m", "voice": "af_heart", "chunks": 3, "narrated": 3, "ready": true, "first_chunk": 0,
  "duration_ms": 2600, "audio": "/audio/assembly/<hash>", "audio_bytes": 71,
  "parts": [],
  "words": [[0, 3, 0, 200, 0, 0], [4, 8, 200, 400, 0, 1]]}
 ```
+
+`first_chunk` is the document-wide index of the chapter's first speakable sentence, or `-1` for a chapter with
+nothing to read. It is what a client needs to save a reading position in a chapter that has not been recorded
+yet, where `words` is empty because there is no audio to time.
 
 Each word is `[start, end, start_ms, end_ms, chunk, index]`: byte offsets into the document text, milliseconds
 into the chapter audio, and the sentence number and the word's place in it, which is what `progress` takes.
