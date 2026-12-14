@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Glimmer">
+  <!--
+    Glimmer's maskable master (#99): the same art as icon.svg, scaled to 0.84 about the centre so the
+    book's corners and the crown of the glimmer sit inside the safe zone (the central 80% circle).
+    Launchers crop a maskable icon to their own shape, so the art is smaller here and the field is
+    untouched. Keep this and icon.svg in step; only the transform differs.
+  -->
+  <rect width="512" height="512" fill="#0C0A11" />
+  <g transform="translate(256 256) scale(0.84) translate(-256 -256)">
+  <g id="book">
+    <g fill="#C6B794">
+      <path d="M66 392 C 136 390, 204 400, 252 420 L 252 428 C 204 408, 136 398, 66 400 Z" />
+      <path d="M446 392 C 376 390, 308 400, 260 420 L 260 428 C 308 408, 376 398, 446 400 Z" />
+    </g>
+    <g fill="#E9DFC6">
+      <path d="M252 296 C 214 278, 150 270, 78 268 L 66 392 C 136 390, 204 400, 252 420 Z" />
+      <path d="M260 296 C 298 278, 362 270, 434 268 L 446 392 C 376 390, 308 400, 260 420 Z" />
+    </g>
+    <path fill="#0C0A11" d="M256 292 C 250 330, 250 392, 256 428 C 262 392, 262 330, 256 292 Z" />
+  </g>
+  <!-- The glimmer: six sparks over the pages, three low and small, two between, one twinkle at the crown.
+       Laid out unevenly on purpose, so they drift like dust rather than sit on a grid. -->
+  <g id="glimmer">
+    <circle cx="132.0" cy="238.0" r="5.5" fill="#F5B94E" />
+    <path fill="#F5B94E" d="M252.0 237.0 Q252.0 246.0 261.0 246.0 Q252.0 246.0 252.0 255.0 Q252.0 246.0 243.0 246.0 Q252.0 246.0 252.0 237.0 Z" />
+    <circle cx="366.0" cy="222.0" r="6.0" fill="#F5B94E" />
+    <polygon fill="#F5B94E" points="204.0,168.0 205.3,174.9 211.1,170.9 207.1,176.7 214.0,178.0 207.1,179.3 211.1,185.1 205.3,181.1 204.0,188.0 202.7,181.1 196.9,185.1 200.9,179.3 194.0,178.0 200.9,176.7 196.9,170.9 202.7,174.9" />
+    <polygon fill="#F5B94E" points="326.0,143.0 329.7,152.9 340.3,153.4 332.0,159.9 334.8,170.1 326.0,164.3 317.2,170.1 320.0,159.9 311.7,153.4 322.3,152.9" />
+    <path fill="#F5B94E" d="M258.0 61.0 Q258.0 92.0 289.0 92.0 Q258.0 92.0 258.0 123.0 Q258.0 92.0 227.0 92.0 Q258.0 92.0 258.0 61.0 Z" />
+  </g>
+  </g>
+</svg>

@@ -44,6 +44,20 @@ the first one re-rendered without it.
 | `Settings.dc.html` | phone, the build, updates, voice boxes and appearance | `previews/settings-phone.png` |
 | `AnnotateLaptop.dc.html` | laptop, the rail's Marks tab, the edit menu on an existing note, the bookmark button, two new keys | `previews/annotate-laptop.png` |
 
+## The icon board
+
+`Icon.html` is not a canvas board. It is a plain page that opens straight in a browser with no runtime
+and nothing fetched, because the Home Screen icon is judged under a launcher's crop and at 32 px rather
+than drawn on a board at three widths. It holds the direction for #99: a cream open book with six gold
+sparks drifting up over it, three small and low, two between, one twinkle at the crown, shown from 512
+down to 32, under the circle and squircle masks, and on a light and a dark Home Screen. The two masters it
+shows are `web/static/icon.svg` and `web/static/icon-maskable.svg`; the rest of the file set comes from
+`homelab/scripts/make_icons.sh`.
+
+The mark retires the evening star and the dashed text with the highlighted word (#101), which never read
+as anything but a label on a book. There is no lettering in the icon now, so the rename to Glimmer or to
+anything else never touches the art.
+
 ## Decisions the boards encode
 
 - **Dark only.** There is no light theme. If one is ever wanted it is its own piece of work.
