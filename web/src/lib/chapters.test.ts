@@ -4,6 +4,7 @@ import type { ChapterNarration } from './api.ts';
 import {
   bookTotals,
   chapterComplete,
+  chapterFrom,
   chapterCost,
   chapterState,
   chapterTitle,
@@ -103,5 +104,19 @@ describe('the book tab', () => {
     assert.equal(chapterComplete(n(0, 0)), false);
     // A chapter the document does not have, which is what a stale index looks up.
     assert.equal(chapterComplete(undefined), false);
+  });
+});
+
+describe('a link that names a chapter', () => {
+  it('reads the index a reader URL carries, and nothing else', () => {
+    assert.equal(chapterFrom('3'), 3);
+    assert.equal(chapterFrom(' 4 '), 4);
+    assert.equal(chapterFrom('0'), 0);
+  });
+
+  it('says no to what is not a chapter, so the saved position is used instead', () => {
+    for (const value of [null, '', '   ', 'abc', '-1', '2.5', 'NaN', 'Infinity']) {
+      assert.equal(chapterFrom(value), null, `${JSON.stringify(value)} should not name a chapter`);
+    }
   });
 });
