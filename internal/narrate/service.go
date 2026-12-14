@@ -451,32 +451,35 @@ type call struct {
 }
 
 func (f *flight) do(ctx context.Context, key string, fn func() error) error {
-	f.mu.Lock()
-	if f.calls == nil {
-		f.calls = map[string]*call{}
-	}
-	if c, ok := f.calls[key]; ok {
-		f.mu.Unlock()
-		<-c.done
-		// The call this one waited on can have been cancelled for its own reason, by her stop or by a
-		// shutdown, and that says nothing about this caller, whose context is alive: it makes the call itself
-		// rather than inheriting a cancellation that never happened to it.
-		if c.err != nil && ctx.Err() == nil && errors.Is(c.err, context.Canceled) {
-			return fn()
+	for {
+		f.mu.Lock()
+		if f.calls == nil {
+			f.calls = map[string]*call{}
 		}
+		if c, ok := f.calls[key]; ok {
+			f.mu.Unlock()
+			<-c.done
+			// The call this one waited on can have been cancelled for its own reason, by her stop or by a
+			// shutdown, and that says nothing about this caller, whose context is alive. It goes round again
+			// rather than returning the outcome, so that it takes its turn as an equal: running the function
+			// here would leave the key unwatched and let a third caller render the same sentence alongside it.
+			if c.err != nil && ctx.Err() == nil && errors.Is(c.err, context.Canceled) {
+				continue
+			}
+			return c.err
+		}
+		c := &call{done: make(chan struct{})}
+		f.calls[key] = c
+		f.mu.Unlock()
+
+		c.err = fn()
+
+		f.mu.Lock()
+		delete(f.calls, key)
+		f.mu.Unlock()
+		close(c.done)
 		return c.err
 	}
-	c := &call{done: make(chan struct{})}
-	f.calls[key] = c
-	f.mu.Unlock()
-
-	c.err = fn()
-
-	f.mu.Lock()
-	delete(f.calls, key)
-	f.mu.Unlock()
-	close(c.done)
-	return c.err
 }
 
 // Narrate queues a narration of a document, or returns the job already waiting or running for the same

@@ -804,37 +804,61 @@ func TestAStopEndsAJobBetweenSentencesAndKeepsWhatItRecorded(t *testing.T) {
 
 func TestAWaitingCallerDoesNotInheritACancellation(t *testing.T) {
 	var f flight
-	started := make(chan struct{})
+	leading := make(chan struct{})
+	stopped := make(chan struct{})
+	reborn := make(chan struct{})
 	release := make(chan struct{})
-	var mine atomic.Int64
+	var shared, third atomic.Int64
 
+	// The call that owns the key, cancelled by her stop: it fails with a cancellation that belongs to it alone.
 	stoppedCtx, stop := context.WithCancel(t.Context())
 	var wg sync.WaitGroup
-	var stoppedErr, waitingErr error
+	var stoppedErr, waitingErr, thirdErr error
 	wg.Go(func() {
 		stoppedErr = f.do(stoppedCtx, "same", func() error {
-			close(started)
-			<-release
+			close(leading)
+			<-stopped
 			return context.Canceled
 		})
 	})
-	<-started
+	<-leading
+	// The waiter: its own context is alive, so the cancellation it sees is not its outcome. It goes round again
+	// and leads the retry itself, which is what this test is about. It needs a moment to pile up behind the call
+	// that is running, as in the test above.
 	wg.Go(func() {
 		waitingErr = f.do(t.Context(), "same", func() error {
-			mine.Add(1)
+			shared.Add(1)
+			close(reborn)
+			<-release
 			return nil
 		})
 	})
-	// The waiter needs a moment to pile up behind the call that is running, as in the test above.
 	time.Sleep(50 * time.Millisecond)
 	stop()
+	close(stopped)
+	<-reborn
+	// A third caller arrives while the retry is in flight. It must wait for that one rather than start a second
+	// render of the same sentence: two of those write the same temp file and bill twice.
+	wg.Go(func() {
+		thirdErr = f.do(t.Context(), "same", func() error {
+			third.Add(1)
+			return nil
+		})
+	})
+	time.Sleep(50 * time.Millisecond)
+	if n := third.Load(); n != 0 {
+		t.Errorf("a third caller ran alongside the retry %d times, want 0: the key was left unwatched", n)
+	}
 	close(release)
 	wg.Wait()
 
 	if !errors.Is(stoppedErr, context.Canceled) {
 		t.Errorf("the stopped caller got %v, want its cancellation", stoppedErr)
 	}
-	if waitingErr != nil || mine.Load() != 1 {
-		t.Errorf("the waiting caller got %v after making the call %d times; a cancellation that is not its own is not its outcome", waitingErr, mine.Load())
+	if waitingErr != nil || shared.Load() != 1 {
+		t.Errorf("the waiting caller got %v after running the call %d times; a cancellation that is not its own is not its outcome", waitingErr, shared.Load())
+	}
+	if thirdErr != nil || third.Load() != 0 {
+		t.Errorf("the third caller got %v after running the call %d times, want it to share the retry's outcome", thirdErr, third.Load())
 	}
 }
