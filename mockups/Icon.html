@@ -61,9 +61,10 @@
         <div class="eyebrow">Home Screen icon · #99</div>
         <h1>Glimmer</h1>
         <p class="lede">
-          A cream open book, and six sparks of gold drifting up over it. Three small and low, two between,
-          one twinkle at the crown, laid out unevenly so they read as dust catching the light rather than
-          a grid.
+          A cream open book, and a glimmer of gold drifting up over it. Three dots low over the pages, an
+          asterisk and a star between, a sparkle at the crown, laid out unevenly so they read as dust
+          catching the light rather than a grid. The stars are Lucide's own shapes, the family the app
+          draws every icon from.
         </p>
       </header>
 
@@ -80,9 +81,9 @@
           </figure>
         </div>
         <p style="margin-top: 28px">
-          Six sparks, not four: a dot and a small twinkle and a dot low over the pages, an eight-point
-          starburst and a five-point star between, and the four-point twinkle at the top. The corners of the
-          low row sit clear of the pages, and nothing lines up exactly, so it drifts instead of stacking.
+          Six sparks, three low, two between, one at the crown: three dots over the pages, Lucide's
+          asterisk and star in the middle, and its four-point sparkle on top. The corners of the low row sit
+          clear of the pages, and nothing lines up exactly, so it drifts instead of stacking.
         </p>
       </section>
 
@@ -96,8 +97,8 @@
           <figure class="star"><img src="../web/static/favicon.svg" width="60" height="60" alt="" /><figcaption>the evening star, retired</figcaption></figure>
         </div>
         <p style="margin-top: 28px">
-          The sparks are sized so they still read as stars at 60, where the book is small: the twinkle at
-          the crown and the five-point star are the two you see. At 32 they collapse into a warm smudge
+          The sparks are sized so they still read as stars at 60, where the book is small: the sparkle at
+          the crown and the star are the two you see. At 32 they collapse into a warm smudge
           above the fold and the book carries the mark. The evening star is retired,
           along with the dashed text and the highlighted word: there is no lettering in this file, so a
           rename never touches it.
@@ -173,16 +174,15 @@
       // The art, in one place, so the board and the masters cannot say different things.
       const FIELD = '#0C0A11', PAPER = '#E9DFC6', EDGE = '#C6B794', GOLD = '#F5B94E';
 
-      const four = (cx, cy, r) => `<path fill="${GOLD}" d="M${cx} ${cy - r} Q${cx} ${cy} ${cx + r} ${cy} Q${cx} ${cy} ${cx} ${cy + r} Q${cx} ${cy} ${cx - r} ${cy} Q${cx} ${cy} ${cx} ${cy - r} Z" />`;
-      const star = (cx, cy, r, n, inner) => {
-        const pts = [];
-        for (let i = 0; i < n * 2; i++) {
-          const a = -Math.PI / 2 + (i * Math.PI) / n;
-          const rr = i % 2 ? r * inner : r;
-          pts.push(`${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`);
-        }
-        return `<polygon fill="${GOLD}" points="${pts.join(' ')}" />`;
-      };
+      // Lucide's own path data (ISC, @lucide/svelte 1.91.0), the family the app draws every icon from.
+      const SPARKLE = 'M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z';
+      const STAR = 'M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z';
+      const ASTERISK = ['M12 5v14', 'm18.065 8.496-12.125 7', 'm5.94 8.504 12.125 7'];
+
+      // Place a 24-unit glyph by its centre and the half-extent it should occupy.
+      const at = (s, cx, cy) => `translate(${(cx - 12 * s).toFixed(2)} ${(cy - 12 * s).toFixed(2)}) scale(${s.toFixed(2)})`;
+      const filled = (d, half, cx, cy, h) =>
+        `<g transform="${at(h / half, cx, cy)}" fill="${GOLD}" stroke="${GOLD}" stroke-width="0.8" stroke-linejoin="round"><path d="${d}" /></g>`;
       const dot = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${GOLD}" />`;
 
       const BOOK = `
@@ -197,12 +197,12 @@
         <path fill="${FIELD}" d="M256 292 C 250 330, 250 392, 256 428 C 262 392, 262 330, 256 292 Z" />`;
 
       const SPARKS = [
+        filled(SPARKLE, 10.1, 258, 92, 44),
+        filled(STAR, 10.34, 326, 158, 21),
+        `<g transform="${at(15 / 8.7, 204, 178)}" fill="none" stroke="${GOLD}" stroke-width="3.4" stroke-linecap="round">${ASTERISK.map((d) => `<path d="${d}" />`).join('')}</g>`,
+        dot(252, 246, 6.5),
         dot(132, 238, 8.3),
-        four(252, 246, 13.5),
         dot(366, 222, 9),
-        star(204, 178, 15, 8, 0.34),
-        star(326, 158, 22.5, 5, 0.42),
-        four(258, 92, 46.5),
       ].join('');
 
       function mark(size, maskable) {
