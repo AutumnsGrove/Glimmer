@@ -72,6 +72,9 @@ export class Player {
   /** The chapter on screen. A chapter is one timeline and one audio file (docs/API.md 4). */
   chapter = $state(0);
   switchingTo = $state<string | null>(null);
+  /** The job recording the voice `switchingTo` waits for, so stopping that job can abandon the switch rather than
+   *  leave it pending to take over later with audio she cancelled. Not reactive: nothing draws it. */
+  private switchJob = '';
   /** The newest audio the server has for the chapter on screen, which may not be the file playing (see
    *  `takeUp`). The end of the file and a seek past its end are the two moments it is taken up. */
   private latest = '';
@@ -284,6 +287,7 @@ export class Player {
       });
       if (this.destroyed || epoch !== this.epoch) return;
       this.switchingTo = voice;
+      this.switchJob = job.id;
       // Carry on only if she was listening: choosing a voice while paused must not start the audio.
       this.playWhenReady = this.playing;
       this.follow(job);
@@ -314,6 +318,7 @@ export class Player {
     this.src = '';
     this.latest = '';
     this.switchingTo = null;
+    this.switchJob = '';
     this.hasAudio = false;
     this.ready = false;
     this.waiting = false;
@@ -402,6 +407,12 @@ export class Player {
     try {
       const { job: stopped } = await api.cancelJob(id);
       if (this.destroyed) return;
+      // The stop may have been for the job recording a voice she asked for. Leaving that switch pending would let
+      // a later sentence of some other job fetch it and move her into the voice she just stopped (review, #91).
+      if (stopped.id === this.switchJob) {
+        this.switchingTo = null;
+        this.switchJob = '';
+      }
       // Out of the list at once, so Stop cannot be pressed twice, and the chapter is read again for whatever it
       // had recorded. The poll would find the same thing a second later.
       this.jobs = this.jobs.filter((j) => j.id !== stopped.id);
@@ -514,6 +525,7 @@ export class Player {
     this.resumeMs = null;
     this.playWhenReady = false;
     this.switchingTo = null;
+    this.switchJob = '';
     this.voice = '';
     this.error = '';
     this.loading = true;
@@ -648,6 +660,7 @@ export class Player {
     if (at < 0 && this.jobs.length > 0) return false;
     this.voice = this.switchingTo!;
     this.switchingTo = null;
+    this.switchJob = '';
     // A new voice is a new set of timings even when there are as many words as before.
     this.words = t.words;
     this.paragraphs = this.layout(t.words);
@@ -769,6 +782,7 @@ export class Player {
         if (this.destroyed || id !== this.id) return;
         if (ended.state === 'failed') {
           this.switchingTo = null;
+          this.switchJob = '';
           this.error = ended.last_error || 'Narration failed. Try again.';
         }
       } catch {
