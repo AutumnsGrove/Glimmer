@@ -14,9 +14,11 @@ type fake struct {
 	model      string
 	capability Capability
 	probeErr   error
-	speakErr   error
-	probes     int
-	speaks     int
+	// probeSeq is answered first, one per probe, before probeErr takes over: a box that is not up yet and then is.
+	probeSeq []error
+	speakErr error
+	probes   int
+	speaks   int
 	// blockUntilDone makes Speak wait for its context, to prove the chain bounds a render.
 	blockUntilDone bool
 	// duration is the length the fake claims to have produced, which is what the chain prices.
@@ -42,6 +44,11 @@ func (f *fake) Capability() Capability {
 
 func (f *fake) Probe(context.Context) error {
 	f.probes++
+	if len(f.probeSeq) > 0 {
+		err := f.probeSeq[0]
+		f.probeSeq = f.probeSeq[1:]
+		return err
+	}
 	return f.probeErr
 }
 
@@ -465,5 +472,98 @@ func TestTheChainPricesAnAnswerFromTheEntryThatGaveIt(t *testing.T) {
 	}
 	if res.CostMicros != 54_000 {
 		t.Errorf("cost = %d micros, want 54000", res.CostMicros)
+	}
+}
+
+// graceChain is a chain with a start-up grace and a clock that only moves when the chain waits, so a test sees
+// exactly how long it waited and never waits itself.
+func graceChain(drivers []Driver, grace time.Duration) (*Chain, *clock, *[]time.Duration) {
+	clk := newClock()
+	var waits []time.Duration
+	chain := NewChain(drivers, Options{
+		Now: clk.Now, StartGrace: grace, StartRetry: 2 * time.Second,
+		Sleep: func(ctx context.Context, d time.Duration) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			waits = append(waits, d)
+			clk.advance(d)
+			return nil
+		},
+	})
+	return chain, clk, &waits
+}
+
+func TestAProbeThatFailsWhileTheProcessIsStartingIsNotAFailure(t *testing.T) {
+	air := &fake{name: "air", probeSeq: []error{errors.New("context deadline exceeded")}}
+	chain, _, waits := graceChain([]Driver{air}, 30*time.Second)
+
+	if _, err := chain.Speak(t.Context(), req); err != nil {
+		t.Fatalf("speak = %v, want the second probe to find the box up", err)
+	}
+	if got := chain.Statuses()[0]; got.Failures != 0 || !got.OpenUntil.IsZero() {
+		t.Errorf("status = %+v, want no failure: nothing was sent and the network was not up yet", got)
+	}
+	if len(*waits) != 1 || air.probes != 2 {
+		t.Errorf("waited %d times and probed %d, want one wait and two probes", len(*waits), air.probes)
+	}
+}
+
+func TestACallerIsNotToldNoVoiceWhileTheGraceCouldStillHelp(t *testing.T) {
+	// Every probe fails for the whole grace. The caller must hear that only after the grace is over, and the
+	// breaker must see exactly the failure that came after it.
+	air := &fake{name: "air", probeErr: errors.New("no route")}
+	chain, clk, waits := graceChain([]Driver{air}, 5*time.Second)
+
+	_, err := chain.Speak(t.Context(), req)
+	if !errors.Is(err, ErrNoVoice) {
+		t.Fatalf("speak = %v, want ErrNoVoice once the grace is spent", err)
+	}
+	if clk.now.Sub(newClock().now) < 5*time.Second {
+		t.Errorf("gave up after %v, want it to have waited out the 5 s grace", clk.now.Sub(newClock().now))
+	}
+	if got := chain.Statuses()[0]; got.Failures != 1 {
+		t.Errorf("failures = %d, want 1: only the probe after the grace counts", got.Failures)
+	}
+	if len(*waits) != 3 {
+		t.Errorf("waited %d times, want 3 retries across 5 s at 2 s", len(*waits))
+	}
+}
+
+func TestARenderThatFailsDuringTheGraceStillCounts(t *testing.T) {
+	// A probe that answered and a render that failed means something was sent. That is a real failure.
+	air := &fake{name: "air", speakErr: errors.New("model crashed")}
+	chain, _, waits := graceChain([]Driver{air}, 30*time.Second)
+
+	if _, err := chain.Speak(t.Context(), req); !errors.Is(err, ErrNoVoice) {
+		t.Fatalf("speak = %v, want ErrNoVoice", err)
+	}
+	if got := chain.Statuses()[0]; got.Failures != 1 {
+		t.Errorf("failures = %d, want 1: the grace forgives a probe, not a render", got.Failures)
+	}
+	if len(*waits) != 0 {
+		t.Errorf("waited %d times, want none: nothing was forgiven, so a retry would only spend more", len(*waits))
+	}
+}
+
+func TestACancelledCallerEndsTheGraceWait(t *testing.T) {
+	air := &fake{name: "air", probeErr: errors.New("no route")}
+	chain, _, _ := graceChain([]Driver{air}, 30*time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if _, err := chain.Speak(ctx, req); !errors.Is(err, context.Canceled) {
+		t.Fatalf("speak = %v, want the caller's cancellation, not a wait", err)
+	}
+}
+
+func TestWithNoGraceAFailedProbeCountsAtOnce(t *testing.T) {
+	air := &fake{name: "air", probeErr: errors.New("timeout")}
+	chain := NewChain([]Driver{air}, Options{Now: newClock().Now})
+	if _, err := chain.Speak(t.Context(), req); !errors.Is(err, ErrNoVoice) {
+		t.Fatalf("speak = %v", err)
+	}
+	if got := chain.Statuses()[0]; got.Failures != 1 {
+		t.Errorf("failures = %d, want 1", got.Failures)
 	}
 }

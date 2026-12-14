@@ -1150,6 +1150,30 @@ than the chapter on screen. Two widths, one component.
 wherever the last played word was. A chapter a *link* named does not move her position, which is D41's exception
 read the other way: following someone else's link is not settling into a page.
 
+**D45 — A start does not burn an attempt, and the chain is where that is decided.** Settled 2026-12-14, in the
+build of #57.
+
+*Why it changed.* A container that has just started can fail its first probes because its networking is not up,
+with nothing wrong with the box or the provider. All three entries failed inside four seconds, the job went back
+to the queue with `attempts` at 3, and a few updates spread over a long book could fail it for good without one
+real error.
+
+*The choice.* Of the issue's two shapes, a grace period in the chain, not a service that stops counting. The chain
+is the only place that knows *why* nothing answered: a probe that could not connect is a request that sent and
+billed nothing. The service only sees "no voice", and teaching it to forgive some of those would also forgive the
+real ones. So the service is unchanged, `attempts` still counts every claim, and the eighth attempt still fails a
+job (a test pins that).
+
+*The shape.* `Options.StartGrace` is a window after the chain is built, 30 seconds in the server and none by
+default. Inside it a probe that fails is logged and not counted against the breaker, and a pass over the chain
+that found nobody only because of such probes is repeated after two seconds instead of being returned. So the
+run waits out the start-up and the job never sees it. Only probes are forgiven: a render that fails was sent
+somewhere, and counts as before. Past the window the first pass is the only one, exactly as before. A stop or a
+shutdown ends the wait at once.
+
+*What it costs.* A box that is truly down at start delays a run by up to the grace, once per process, before the
+paid fallback is considered for that sentence. That is the price of not mistaking a start-up for an outage.
+
 **D44 — The shelf reports what is happening, not only what has happened.** Settled 2026-12-14, in the build of the
 second half of #48.
 

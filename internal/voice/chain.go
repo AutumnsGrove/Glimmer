@@ -22,6 +22,12 @@ const (
 	DefaultChapterSpeakTimeout = 10 * time.Minute
 	DefaultThreshold           = 3
 	DefaultCooldown            = 5 * time.Minute
+	// DefaultStartGrace is how long after the process starts a probe that cannot connect is not yet a failure.
+	// A container's first requests can fail while its networking comes up, and nothing is wrong with the box or
+	// the provider (#57). The server asks for it; the zero Options has none, so a test sees the plain breaker.
+	DefaultStartGrace = 30 * time.Second
+	// DefaultStartRetry is the pause between passes over the chain while the grace lasts.
+	DefaultStartRetry = 2 * time.Second
 
 	// trustedFor is how long a success vouches for an entry. A run of two hundred sentences should not probe
 	// two hundred times; the render itself is the better health check, and it is already being made.
@@ -36,8 +42,17 @@ type Options struct {
 	ChapterSpeakTimeout time.Duration
 	Threshold           int
 	Cooldown            time.Duration
-	Now                 func() time.Time
-	Logger              *slog.Logger
+	// StartGrace is a window after NewChain in which a probe that fails is not counted against its entry's
+	// breaker, and a pass over the chain that found nobody is retried after StartRetry instead of being
+	// reported. Zero, the default here, is no grace. Only probes are forgiven: a render that failed was sent
+	// somewhere, and counts like any other (#57).
+	StartGrace time.Duration
+	StartRetry time.Duration
+	Now        func() time.Time
+	// Sleep waits for d or until ctx ends, and returns the context's error in that case. Only the grace retry
+	// waits, so only a test of it sets this.
+	Sleep  func(ctx context.Context, d time.Duration) error
+	Logger *slog.Logger
 }
 
 // Chain tries its drivers in order and short-circuits on the first that answers. Falling through is explicit
@@ -45,6 +60,7 @@ type Options struct {
 type Chain struct {
 	entries []*entry
 	opts    Options
+	started time.Time
 }
 
 // entry is a driver and its breaker. The mutex guards the counters only; it is never held across a call.
@@ -75,13 +91,19 @@ func NewChain(drivers []Driver, opts Options) *Chain {
 	if opts.Cooldown <= 0 {
 		opts.Cooldown = DefaultCooldown
 	}
+	if opts.StartRetry <= 0 {
+		opts.StartRetry = DefaultStartRetry
+	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.Sleep == nil {
+		opts.Sleep = sleepFor
 	}
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
-	c := &Chain{opts: opts}
+	c := &Chain{opts: opts, started: opts.Now()}
 	for _, d := range drivers {
 		c.entries = append(c.entries, &entry{driver: d})
 	}
@@ -144,7 +166,42 @@ func (c *Chain) CanSpeakChapter(model string) bool {
 	return false
 }
 
+// sleepFor waits for d, or until ctx ends, whichever is first.
+func sleepFor(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// inGrace reports whether the process is still inside its start-up window.
+func (c *Chain) inGrace() bool {
+	return c.opts.StartGrace > 0 && c.opts.Now().Sub(c.started) < c.opts.StartGrace
+}
+
+// speak runs passes over the chain. Inside the start-up grace a pass that found nobody only because probes
+// could not connect is repeated after a short wait, so a container whose network is not up yet delays the run
+// instead of failing it, and the job's attempt counter never sees a failure that was nobody's (#57). Past the
+// grace the first pass is the only one, exactly as before.
 func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Result, error) {
+	for {
+		res, forgiven, err := c.pass(ctx, req, granularity)
+		if err == nil || !forgiven || !c.inGrace() || !errors.Is(err, ErrNoVoice) {
+			return res, err
+		}
+		if sleepErr := c.opts.Sleep(ctx, c.opts.StartRetry); sleepErr != nil {
+			return Result{}, sleepErr
+		}
+	}
+}
+
+// pass tries each entry once, in order. forgiven says that at least one probe failed inside the grace and was
+// not counted, so the caller knows a later pass may do better.
+func (c *Chain) pass(ctx context.Context, req Request, granularity string) (res Result, forgiven bool, err error) {
 	var reasons []string
 	for _, e := range c.entries {
 		name := e.driver.Name()
@@ -155,7 +212,7 @@ func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Res
 			continue
 		}
 		if err := ctx.Err(); err != nil {
-			return Result{}, err
+			return Result{}, forgiven, err
 		}
 		if until, open := e.open(c.opts.Now()); open {
 			reasons = append(reasons, fmt.Sprintf("%s: skipped, breaker open until %s", name, until.Format("15:04:05")))
@@ -168,9 +225,17 @@ func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Res
 			cancel()
 			if err != nil {
 				if ctx.Err() != nil {
-					return Result{}, ctx.Err()
+					return Result{}, forgiven, ctx.Err()
 				}
-				c.fail(e, "probe", err)
+				if c.inGrace() {
+					// Nothing was sent and nothing was billed, and the process has only just started: the
+					// network may not be up. Say so, and leave the breaker alone (#57).
+					forgiven = true
+					c.opts.Logger.Info("voice entry did not answer its probe during start-up, not counted",
+						"entry", name, "error", err)
+				} else {
+					c.fail(e, "probe", err)
+				}
 				reasons = append(reasons, name+": "+err.Error())
 				continue
 			}
@@ -187,13 +252,13 @@ func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Res
 			if res.CostMicros == 0 {
 				res.CostMicros = e.driver.Capability().CostMicros(res.DurationMS)
 			}
-			return res, nil
+			return res, forgiven, nil
 		case ctx.Err() != nil:
-			return Result{}, ctx.Err()
+			return Result{}, forgiven, ctx.Err()
 		case errors.Is(err, ErrRejected):
 			// The request is the problem. The entry answered, so it is healthy.
 			e.succeed(c.opts.Now().Add(trustedFor))
-			return Result{}, err
+			return Result{}, forgiven, err
 		default:
 			c.fail(e, "speak", err)
 			reasons = append(reasons, name+": "+err.Error())
@@ -201,9 +266,9 @@ func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Res
 	}
 
 	if len(reasons) == 0 {
-		return Result{}, fmt.Errorf("%w: no entry serves model %q", ErrNoVoice, req.Model)
+		return Result{}, forgiven, fmt.Errorf("%w: no entry serves model %q", ErrNoVoice, req.Model)
 	}
-	return Result{}, fmt.Errorf("%w: %s", ErrNoVoice, strings.Join(reasons, "; "))
+	return Result{}, forgiven, fmt.Errorf("%w: %s", ErrNoVoice, strings.Join(reasons, "; "))
 }
 
 // fail records one failure, opens the breaker at the threshold, and logs why the chain is moving on.
