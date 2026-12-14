@@ -81,9 +81,60 @@ export function chapterComplete(n: ChapterNarration | undefined): boolean {
  * index; an index past the end of the document is caught where the document is known, not here.
  */
 export function chapterFrom(value: string | null): number | null {
+  return wholeNumber(value);
+}
+
+/** A sentence a link names: its number in the document and a word in it (the first, when the link says none). */
+export interface Place {
+  chunk: number;
+  word: number;
+}
+
+/**
+ * The sentence a link names, when it names one: `?chunk=146` for the start of a sentence, `?chunk=146&word=2` for
+ * a word in it. It is the coordinate a saved position and a bookmark already carry (D25), so a bookmark's own
+ * link needs no conversion, and a highlight is named by the sentence its first word is in. A byte offset is
+ * deliberately not accepted: it would be a second way to say the same thing.
+ *
+ * Junk is not a place: a chunk that is not a whole number from 0, or a word that is present and not one, names
+ * nothing, and the book opens where she left off. A sentence the document does not have, or a word past the end
+ * of its sentence, is caught where the words are known, not here.
+ */
+export function placeFrom(chunk: string | null, word: string | null): Place | null {
+  const c = wholeNumber(chunk);
+  if (c === null) return null;
+  if (word === null || word.trim() === '') return { chunk: c, word: 0 };
+  const w = wholeNumber(word);
+  return w === null ? null : { chunk: c, word: w };
+}
+
+function wholeNumber(value: string | null): number | null {
   if (value === null || value.trim() === '') return null;
   const n = Number(value);
   return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/**
+ * The query the address bar should carry for where she is: the chapter on screen (null for a document with one,
+ * which needs none) and the sentence the current word is in (null before a word is current). Null when the
+ * address already says so, which is how a link's own `word` survives until she reads out of its sentence, and how
+ * the address is left alone while a link is still landing. Only these two are ever written; nothing else the
+ * page was opened with is kept, because the address is a statement of where she is and not a record of how she
+ * got there.
+ */
+export function addressFor(
+  chapter: number | null,
+  chunk: number | null,
+  now: Pick<URLSearchParams, 'get'>,
+): string | null {
+  const chapterOk = chapter === null || now.get('chapter') === String(chapter);
+  const chunkOk = chunk === null || now.get('chunk') === String(chunk);
+  if (chapterOk && chunkOk) return null;
+  const query = new URLSearchParams();
+  if (chapter !== null) query.set('chapter', String(chapter));
+  if (chunk !== null) query.set('chunk', String(chunk));
+  const text = query.toString();
+  return text === '' ? '' : `?${text}`;
 }
 
 /** The chapter after this one, or null at the end of the book. */

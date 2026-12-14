@@ -10,7 +10,7 @@
 
 import { api, messageOf, type Doc, type Job, type Timeline } from './api.ts';
 import { afterFileEnds, needsNewerFile, takesUpNow } from './audio.ts';
-import { chapterTitle, nextChapter } from './chapters.ts';
+import { chapterTitle, nextChapter, type Place } from './chapters.ts';
 import { adoptionFor } from './session.ts';
 import { buildLayout, type Paragraph } from './layout.ts';
 import {
@@ -99,6 +99,12 @@ export class Player {
   private frame = 0;
   private lock: WakeLockSentinel | null = null;
   private lastSaved = '';
+  // The sentence and word a link put her on, as `chunk:word`, until she does something there. It is not where she
+  // has settled, so it is never written as her position: a link she followed must not replace her own place (D41).
+  private linkedKey = '';
+  // True from a link opening a chapter until the first audio load puts a word under her: that word is where the
+  // link left her and not where she settled, so it becomes `linkedKey` rather than her position (D41).
+  private landing = false;
   // Set when the route is left. A fetch cannot be cancelled once it is on its way, so every continuation
   // checks this before it touches the audio, the layout or the poll timer.
   private destroyed = false;
@@ -108,6 +114,8 @@ export class Player {
   constructor() {
     this.audio.preload = 'auto';
     this.audio.addEventListener('play', () => {
+      // Playing from the linked sentence is settling there, so from here it is her place.
+      this.linkedKey = '';
       this.playing = true;
       this.waiting = false;
       this.tick();
@@ -210,8 +218,12 @@ export class Player {
    * Opens a document. `chapter` is one a link asked for (`?chapter=3`), and it wins over the saved position,
    * because a link that names a chapter is a request for that chapter. An index the document does not have is
    * not: a stale link falls back to where she was rather than opening nothing.
+   *
+   * `place` is a sentence a link named (`?chunk=146&word=2`). It lands there, paused and without moving her saved
+   * position, when the sentence is in the chapter that opens and has been recorded. Otherwise it is ignored and
+   * the book opens where she left off, which is what a stale link should do.
    */
-  async open(id: string, chapter: number | null = null) {
+  async open(id: string, chapter: number | null = null, place: Place | null = null) {
     // Returning to the reader adopts the player already running: no reload, no seek (D41). A link naming another
     // chapter still moves, and does not start playing: the link asked where to open, not to listen.
     if (adoptionFor(this.id, id) === 'keep' && this.doc) {
@@ -235,12 +247,14 @@ export class Player {
       this.voice = doc.voice;
       // Open where the link said, else where she left off, which may not be the first chapter.
       const saved = doc.progress?.chapter ?? 0;
-      const asked = chapter !== null && chapter < doc.chapters.length ? chapter : saved;
+      const named = chapter !== null && chapter < doc.chapters.length;
+      this.landing = named;
+      const asked = named ? chapter : saved;
       this.chapter = asked < doc.chapters.length ? asked : 0;
       const timeline = await api.getTimeline(id, this.chapter, undefined, true);
       if (this.destroyed || epoch !== this.epoch) return;
       // Before the audio loads, so the load starts where the listener left off and does not start at zero.
-      this.restore(timeline.words);
+      this.restore(timeline.words, place);
       this.apply(timeline, false);
       // A job for this document may already be running, from this tab before a reload or from another device:
       // adopting it is what makes progress visible and the stop reachable after a reload (#48).
@@ -332,6 +346,8 @@ export class Player {
     this.text = '';
     this.textStart = 0;
     this.current = -1;
+    this.linkedKey = '';
+    this.landing = !remember;
     this.positionMs = 0;
     this.durationMs = 0;
     this.resumeMs = null;
@@ -467,6 +483,8 @@ export class Player {
     this.audio.currentTime = inside / 1000;
     this.positionMs = clamped;
     this.current = wordAtTime(this.words, clamped);
+    // A seek is her doing, so wherever it lands is hers, even the sentence a link named.
+    this.linkedKey = '';
     this.save();
   }
 
@@ -525,6 +543,8 @@ export class Player {
     this.stopped = false;
     this.chapter = 0;
     this.current = -1;
+    this.linkedKey = '';
+    this.landing = false;
     this.hasAudio = false;
     this.ready = false;
     this.playing = false;
@@ -707,6 +727,12 @@ export class Player {
         this.audio.currentTime = inside;
         this.positionMs = startsAt + inside * 1000;
         this.current = wordAtTime(this.words, this.positionMs);
+        if (this.landing) {
+          // A link opened this chapter: the word under her is where it left her, not a place she has settled.
+          this.landing = false;
+          const w = this.words[this.current];
+          if (w) this.linkedKey = `${w[CHUNK]}:${w[INDEX]}`;
+        }
         if (carryOn) {
           this.playWhenReady = false;
           // A play() outside the tap that asked for it can be refused (iOS); then it simply waits paused.
@@ -737,7 +763,16 @@ export class Player {
   }
 
   /** Where the listener left off, as a pending seek that the first audio load applies. */
-  private restore(words: readonly Word[]) {
+  private restore(words: readonly Word[], place: Place | null = null) {
+    const linked = place ? wordAtPosition(words, place.chunk, place.word) : -1;
+    if (linked >= 0) {
+      const w = words[linked]!;
+      this.linkedKey = `${w[CHUNK]}:${w[INDEX]}`;
+      this.current = linked;
+      this.resumeMs = w[START_MS];
+      this.positionMs = this.resumeMs;
+      return;
+    }
     const p = this.doc?.progress;
     if (!p) return;
     const i = wordAtPosition(words, p.chunk, p.word);
@@ -900,7 +935,7 @@ export class Player {
     const w = this.words[this.current];
     if (!w || !this.id) return;
     const key = `${w[CHUNK]}:${w[INDEX]}`;
-    if (key === this.lastSaved) return;
+    if (key === this.lastSaved || key === this.linkedKey) return;
     this.lastSaved = key;
     // Progress is a convenience: a failed save must never interrupt the listener.
     api.saveProgress(this.id, w[CHUNK], w[INDEX]).catch(() => (this.lastSaved = ''));

@@ -1150,6 +1150,35 @@ than the chapter on screen. Two widths, one component.
 wherever the last played word was. A chapter a *link* named does not move her position, which is D41's exception
 read the other way: following someone else's link is not settling into a page.
 
+**D46 — A link lands on a sentence, and the sentence is a chunk and a word.** Settled 2026-12-14, in the build of #92.
+
+*The choice.* The question was a chunk and a word, or a byte offset. The reader's URL carries the chunk and the
+word: `/read/{id}?chapter=3&chunk=146&word=2`, and `?chunk=146` alone is the start of that sentence. It is what a
+saved position and a bookmark already store (D25), so a bookmark's own link needs no conversion. A highlight is
+named by the sentence its first word is in, which the reader can say from the chapter's words, so a byte offset is
+not accepted: it would be a second way to say the same thing, with its own parser. One parser (`placeFrom`, beside
+`chapterFrom`) and one rule.
+
+*What it does.* The book opens on that chapter and puts that word under her, paused. It is D41's exception again:
+a link says where to open and never starts playback, and the place a link names is not a place she has settled in,
+so it is not written as her position until she plays or seeks there. A chunk the chapter does not have, one that
+is not recorded yet, a word past the end of its sentence or junk is not a place: the chapter opens and the saved
+position is left alone, which is what a stale link should do.
+
+*The address bar.* It names where she is by `replaceState`: the chapter on screen and the sentence the current
+word is in (a one-chapter document names only the sentence). It changes with the sentence, not the word, so it
+moves a few times a minute. The address is read from the browser and not from `page.url`, which `replaceState`
+leaves behind: a guard that read `page.url` never saw its own write, so a book opened without a `?chapter=`
+rewrote its address forever and froze the tab.
+
+*What it fixes on the way.* Opening a chapter by a link, and any open that fell back to the chapter's first word,
+used to save that first word as her position when she left, which was the very thing D41's exception forbids.
+The word an audio load puts under her after a link is now held as the link's, not hers.
+
+*Not done.* A bookmark row that copies its own link. Rows are one button, a copy control inside would be a second
+control in a button or a restructure of the row, and the board would change with it; the address bar is the link
+to copy for now.
+
 **D45 — A start does not burn an attempt, and the chain is where that is decided.** Settled 2026-12-14, in the
 build of #57.
 

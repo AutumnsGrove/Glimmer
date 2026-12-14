@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { replaceState } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
@@ -10,7 +10,8 @@
   import ContentsRail from '#lib/ContentsRail.svelte';
   import ContentsSheet from '#lib/ContentsSheet.svelte';
   import ReaderPanel from '#lib/ReaderPanel.svelte';
-  import { chapterFrom, chapterTitle } from '#lib/chapters.ts';
+  import { addressFor, chapterFrom, chapterTitle, placeFrom } from '#lib/chapters.ts';
+  import { CHUNK } from '#lib/timeline.ts';
   import { bookmarks } from '#lib/bookmarks.svelte.ts';
   import { placeOf } from '#lib/bookmarks.ts';
   import { annotations } from '#lib/annotations.svelte.ts';
@@ -61,9 +62,11 @@
     focus.load();
     const stopWatching = viewport.watch();
     // `?chapter=3` is a link that names a chapter, which is how a chapter row on the shelf, a bookmark or a
-    // pasted link lands where it points. Junk falls back to where she left off.
+    // pasted link lands where it points; `&chunk=146&word=2` names a sentence and a word in it. A link says where
+    // to open, never to listen, and does not move her saved position. Junk falls back to where she left off.
     const asked = chapterFrom(page.url.searchParams.get('chapter'));
-    void player.open(page.params.id!, asked).then(() => {
+    const place = placeFrom(page.url.searchParams.get('chunk'), page.url.searchParams.get('word'));
+    void player.open(page.params.id!, asked, place).then(() => {
       // "Add and listen" lands here asking for narration; a document that is already narrated just plays.
       if (page.state.listen && !player.ready) void player.narrate();
     });
@@ -86,19 +89,34 @@
    */
   const laptop = $derived(viewport.layout === 'laptop');
 
-  // The address bar follows the chapter on screen, so the URL of a book always says where she is and can be sent
-  // on. `replaceState`, not `pushState`: turning to the next chapter is not a new page, and Back still leaves the
-  // book. A one-chapter document needs no query at all.
+  // The address bar follows where she is, so the URL of a book always says so and can be sent on: the chapter on
+  // screen, and the sentence the current word is in. `replaceState`, not `pushState`: turning a page is not a new
+  // page, and Back still leaves the book. The sentence, not the word, so it changes a few times a minute and not
+  // several times a second. A one-chapter document names no chapter.
+  //
+  // What the address says now is read from the browser, not from `page.url`: `replaceState` changes the address
+  // and `page.state` but leaves `page.url` at the last real navigation, so a guard that read it never saw its own
+  // write, ran again, wrote again, and froze the tab for a book opened without a `?chapter=`. Nothing here depends
+  // on the page's URL or state, only on where she is.
   $effect(() => {
     const doc = player.doc;
     const at = player.chapter;
-    if (!doc || doc.chapters.length < 2) return;
-    // Effects do not run on the server, so this is already the browser's own URL.
-    if (page.url.searchParams.get('chapter') === String(at)) return;
-    // The route is resolved; the chapter is a query, which the route cannot carry, and the lint rule does not
-    // look through the template to find the resolve().
-    // eslint-disable-next-line svelte/no-navigation-without-resolve
-    void replaceState(`${resolve('/read/[id]', { id: doc.id })}?chapter=${at}`, page.state);
+    if (!doc) return;
+    const w = player.words[player.current];
+    const chunk = w ? w[CHUNK] : null;
+    untrack(() => {
+      // Effects do not run on the server, so `window` is the browser's own.
+      const url = addressFor(
+        doc.chapters.length > 1 ? at : null,
+        chunk,
+        new URLSearchParams(window.location.search),
+      );
+      if (url === null) return;
+      // The route is resolved; the query is not part of it, and the lint rule does not look through the template
+      // to find the resolve().
+      // eslint-disable-next-line svelte/no-navigation-without-resolve
+      void replaceState(`${resolve('/read/[id]', { id: doc.id })}${url}`, page.state);
+    });
   });
 
   /** The chapter on screen, named only when there are several: a pasted text's one chapter is just its title. */

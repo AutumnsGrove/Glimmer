@@ -4,7 +4,9 @@ import type { ChapterNarration } from './api.ts';
 import {
   bookTotals,
   chapterComplete,
+  addressFor,
   chapterFrom,
+  placeFrom,
   chapterCost,
   chapterState,
   chapterTitle,
@@ -118,5 +120,57 @@ describe('a link that names a chapter', () => {
     for (const value of [null, '', '   ', 'abc', '-1', '2.5', 'NaN', 'Infinity']) {
       assert.equal(chapterFrom(value), null, `${JSON.stringify(value)} should not name a chapter`);
     }
+  });
+});
+
+describe('a link that names a sentence', () => {
+  it('reads a chunk, and a word in it when the link has one', () => {
+    assert.deepEqual(placeFrom('146', '2'), { chunk: 146, word: 2 });
+    assert.deepEqual(placeFrom(' 7 ', ' 0 '), { chunk: 7, word: 0 });
+    // No word means the start of the sentence.
+    assert.deepEqual(placeFrom('146', null), { chunk: 146, word: 0 });
+    assert.deepEqual(placeFrom('0', ''), { chunk: 0, word: 0 });
+  });
+
+  it('says no to junk, so the book opens where she left off', () => {
+    for (const chunk of [null, '', '  ', 'abc', '-1', '1.5', 'NaN', 'Infinity']) {
+      assert.equal(
+        placeFrom(chunk, '0'),
+        null,
+        `chunk ${JSON.stringify(chunk)} should name nothing`,
+      );
+    }
+    // A word that is there and is junk spoils the link rather than quietly meaning the first word.
+    for (const word of ['abc', '-1', '2.5', 'NaN']) {
+      assert.equal(placeFrom('3', word), null, `word ${JSON.stringify(word)} should name nothing`);
+    }
+  });
+
+  it('is only the coordinate a position and a bookmark already have, never a byte offset', () => {
+    assert.equal(placeFrom(null, null), null);
+  });
+});
+
+describe('what the address bar says about where she is', () => {
+  const at = (query: string) => new URLSearchParams(query);
+
+  it('names the chapter and the sentence, and a one-chapter document only the sentence', () => {
+    assert.equal(addressFor(3, 146, at('')), '?chapter=3&chunk=146');
+    assert.equal(addressFor(null, 146, at('')), '?chunk=146');
+    assert.equal(addressFor(3, null, at('')), '?chapter=3');
+    assert.equal(addressFor(null, null, at('')), null);
+  });
+
+  it('leaves a link alone while it is landing, and keeps its own word until she reads out of the sentence', () => {
+    // Before any word is current the chunk is unknown, so the sentence the link named is not overwritten.
+    assert.equal(addressFor(3, null, at('chapter=3&chunk=146&word=2')), null);
+    assert.equal(addressFor(3, 146, at('chapter=3&chunk=146&word=2')), null);
+    // Reading on to the next sentence tells the truth, and the old word goes with the old sentence.
+    assert.equal(addressFor(3, 147, at('chapter=3&chunk=146&word=2')), '?chapter=3&chunk=147');
+  });
+
+  it('corrects an address that names somewhere she is not, such as a stale link that fell back', () => {
+    assert.equal(addressFor(0, 12, at('chapter=0&chunk=zzz')), '?chapter=0&chunk=12');
+    assert.equal(addressFor(2, 80, at('chapter=9&chunk=999')), '?chapter=2&chunk=80');
   });
 });
