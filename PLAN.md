@@ -1150,6 +1150,23 @@ than the chapter on screen. Two widths, one component.
 wherever the last played word was. A chapter a *link* named does not move her position, which is D41's exception
 read the other way: following someone else's link is not settling into a page.
 
+**D44 — The shelf reports what is happening, not only what has happened.** Settled 2026-12-14, in the build of the
+second half of #48.
+
+*Why it changed.* A book being narrated said "Part narrated, 62%" on the shelf, which is stored narration and not
+what is going on. D43 made a running job visible in the player; the shelf was still blind to it.
+
+*The shape.* `GET /api/v1/jobs` answers every job still to come across the library, newest first, in the shape the
+document-scoped list already has. The status line is a function of the stored narration *and* the book's active
+job: "Narrating, N%" while one runs, "Waiting to narrate" while one is queued, and the stored wording otherwise.
+N is the job's own count, never a guess, and never 100 while it runs. A job counts for its book whatever the
+filter hides.
+
+*Polling.* One request for the whole shelf, every five seconds, only while any book is recording, and none when
+nothing is. A narration started from the shelf's own panel asks at once, so the first job arms the timer; one started
+on another device while the shelf is open and quiet is seen the next time the shelf loads. A failed ask leaves what was shown. When a book that was recording is no longer, the shelf reads its
+counts again.
+
 **D42 — The app asks for an update, and never performs one.** Settled 2026-12-13, in the build of U6, which is
 the app's half of D20.
 

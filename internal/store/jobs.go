@@ -214,17 +214,37 @@ func (s *Store) ActiveJobsForDocument(ctx context.Context, docID string) ([]Job,
 }
 
 func (s *Store) jobsFor(ctx context.Context, docID string, active bool) ([]Job, error) {
-	ctx, cancel := readCtx(ctx)
-	defer cancel()
 	query := `SELECT ` + jobColumns + ` FROM jobs WHERE doc_id = ?`
 	args := []any{docID}
 	if active {
 		query += ` AND state IN (?, ?)`
 		args = append(args, JobQueued, JobRunning)
 	}
-	rows, err := s.readDB().QueryContext(ctx, query+` ORDER BY created_at DESC, id`, args...)
+	jobs, err := s.listJobs(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list jobs of %s: %w", docID, err)
+	}
+	return jobs, nil
+}
+
+// ActiveJobs lists every job in the library that is waiting or running, newest first, with no document
+// filter. It is what the shelf asks, one query for every book, so it can say which are being recorded (#48).
+func (s *Store) ActiveJobs(ctx context.Context) ([]Job, error) {
+	jobs, err := s.listJobs(ctx,
+		`SELECT `+jobColumns+` FROM jobs WHERE state IN (?, ?)`, JobQueued, JobRunning)
+	if err != nil {
+		return nil, fmt.Errorf("list active jobs: %w", err)
+	}
+	return jobs, nil
+}
+
+// listJobs runs a job query on the read pool and returns the rows newest first, ties broken by id.
+func (s *Store) listJobs(ctx context.Context, query string, args ...any) ([]Job, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	rows, err := s.readDB().QueryContext(ctx, query+` ORDER BY created_at DESC, id`, args...)
+	if err != nil {
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	var out []Job

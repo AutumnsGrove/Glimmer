@@ -1,7 +1,7 @@
 // What the library screen decides, kept out of the components so Node can test it. The service reports
 // counts (docs/API.md); the words "finished", "narrated" and "reading" are defined here, once.
 
-import type { DocumentSummary, WouldRemove } from './api.ts';
+import type { DocumentSummary, Job, WouldRemove } from './api.ts';
 import { formatMoney } from './money.ts';
 
 export type Filter = 'all' | 'reading' | 'narrated' | 'pasted';
@@ -78,7 +78,36 @@ export function formatDuration(ms: number): string {
   return `${h} h ${String(minutes % 60).padStart(2, '0')} m`;
 }
 
-export function narrationStatus(d: DocumentSummary): string {
+/**
+ * The job that decides what a book says about itself: one that is running, else the newest that is waiting.
+ * The list is newest first, as the service answers it, so the first of each kind is the newest of it.
+ */
+export function recordingByDoc(jobs: Job[]): Map<string, Job> {
+  const out = new Map<string, Job>();
+  for (const j of jobs) {
+    if (j.state !== 'queued' && j.state !== 'running') continue;
+    const have = out.get(j.document);
+    if (!have || (have.state === 'queued' && j.state === 'running')) out.set(j.document, j);
+  }
+  return out;
+}
+
+/** Whether anything on the shelf is being recorded, which is the only time the shelf asks again. */
+export function anyRecording(jobs: Map<string, Job>): boolean {
+  return jobs.size > 0;
+}
+
+/**
+ * What is happening to a book, then what has happened to it. A job on the box is the present tense and the
+ * stored narration is the past (#48), so "Part narrated" is never shown for a book that is being recorded.
+ * The percentage is the job's own count, never a guess, and is left off when the job has no total yet.
+ */
+export function narrationStatus(d: DocumentSummary, job: Job | null = null): string {
+  if (job?.state === 'running') {
+    if (job.total <= 0) return 'Narrating';
+    return `Narrating, ${Math.min(99, Math.floor((job.done / job.total) * 100))}%`;
+  }
+  if (job?.state === 'queued') return 'Waiting to narrate';
   if (isFinished(d)) return 'Finished';
   if (isNarrated(d)) return 'Narrated';
   if (d.narrated > 0 && d.chunks > 0) {
@@ -93,7 +122,7 @@ export function narrationStatus(d: DocumentSummary): string {
  * when not. The price is a fact about the book, so it is on the shelf where the book is, and only when the
  * paid fallback was used at all (D36).
  */
-export function metaLine(d: DocumentSummary): string {
+export function metaLine(d: DocumentSummary, job: Job | null = null): string {
   const kind = kindLabel(d.source);
   const length =
     d.duration_ms !== null && isNarrated(d)
@@ -101,7 +130,7 @@ export function metaLine(d: DocumentSummary): string {
       : `${d.word_count.toLocaleString('en-US')} words`;
   const spent = formatMoney(d.spent_micro_usd);
   const paid = spent ? ` · ${spent} paid` : '';
-  return `${kind} · ${length} · ${narrationStatus(d)}${paid}`;
+  return `${kind} · ${length} · ${narrationStatus(d, job)}${paid}`;
 }
 
 /** How a source kind is worded on the shelf. A book is not a saved link, and a link is not a book. */

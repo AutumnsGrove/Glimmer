@@ -307,6 +307,8 @@ export const api = {
     call<{ job: Job; created: boolean }>('POST', `/documents/${id}/narrate`, opts),
   getJob: (id: string) => call<Job>('GET', `/jobs/${id}`),
   // What is narrating a document: queued and running only, newest first (#48).
+  /** What is queued or running anywhere in the library, newest first: the shelf's one question (#48). */
+  libraryJobs: () => call<{ jobs: Job[] }>('GET', '/jobs'),
   activeJobs: (id: string) => call<{ jobs: Job[] }>('GET', `/documents/${id}/jobs`),
   // A stop lands between sentences: every sentence already recorded stays, so asking again reuses it.
   cancelJob: (id: string) => call<{ job: Job }>('POST', `/jobs/${id}/cancel`),
