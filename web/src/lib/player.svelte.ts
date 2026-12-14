@@ -510,6 +510,11 @@ export class Player {
     const w = this.words[i];
     if (!w || !this.src) return;
     this.audio.pause();
+    // The element's `pause` event arrives later, and a seek that needs a newer file or another part reads these
+    // now to decide whether to carry on playing. A link must never start the audio, so they are cleared first.
+    this.playing = false;
+    this.waiting = false;
+    this.playWhenReady = false;
     this.seekMs(w[START_MS], false);
     this.linkedKey = `${w[CHUNK]}:${w[INDEX]}`;
   }
