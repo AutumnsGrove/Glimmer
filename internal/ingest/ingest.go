@@ -41,6 +41,11 @@ type Doc struct {
 	Source   string // the store's SourceKind: "paste", "epub", "md", "txt", "url"
 	Chapters []Chapter
 
+	// Raw is the bytes the document was made from, for the server to keep (#42): the file as it was uploaded, or
+	// the page as it was fetched. Empty for a paste, which has no source but its own text. It is not part of
+	// the document: nothing is derived from it after the parse.
+	Raw []byte
+
 	// Stats is diagnostics for the log line, never part of the document: how the chapter list was found and
 	// how many of its entries actually fired. A book read wrongly shows up here before anywhere else.
 	Stats Stats
@@ -115,7 +120,11 @@ func Ingest(ctx context.Context, src Source, f fetch.Fetcher) (Doc, error) {
 	case src.URL != "":
 		return ReadURL(ctx, src.URL, f)
 	case len(src.Data) > 0:
-		return fromFile(src)
+		doc, err := fromFile(src)
+		if err == nil {
+			doc.Raw = src.Data
+		}
+		return doc, err
 	}
 	// Everything else is text, including no text at all: an empty paste is a request with nothing in it, and
 	// the document builder refuses it as empty rather than this saying the format is unsupported.
@@ -131,4 +140,34 @@ func fromText(src Source) Doc {
 		Source:   "paste",
 		Chapters: []Chapter{{Title: src.Name, Text: src.Text, Level: 1}},
 	}
+}
+
+// Reparse reads a document's kept source again with the parser as it is now. kind is the document's source
+// kind, which is how the format is known when the upload's name is not: an epub is an epub, a page is a page.
+// A paste has no source and no kind it can be read as, so it is refused here rather than guessed at; the
+// caller has already said so before it gets this far.
+func Reparse(kind string, raw []byte) (Doc, error) {
+	if len(raw) > MaxUpload {
+		return Doc{}, fmt.Errorf("%w: %d bytes", ErrTooLarge, len(raw))
+	}
+	var (
+		doc Doc
+		err error
+	)
+	switch kind {
+	case "epub":
+		doc, err = ReadEPUB(raw)
+	case "md":
+		doc, err = ReadMarkdown(raw, "")
+	case "txt":
+		doc, err = ReadText(raw, "")
+	case "url":
+		doc, err = ReadPage(raw, "", "")
+	default:
+		return Doc{}, fmt.Errorf("%w: a %q document has no file to read again", ErrUnsupported, kind)
+	}
+	if err == nil {
+		doc.Raw = raw
+	}
+	return doc, err
 }

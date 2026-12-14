@@ -150,3 +150,15 @@ func TestFromDocTrimsChapterTitles(t *testing.T) {
 		t.Errorf("chapter title = %q, want %q", nd.Chapters[0].Title, nd.Title)
 	}
 }
+
+func TestFromDocCarriesTheAuthorTrimmedAndNothingForAPaste(t *testing.T) {
+	chapters := []ingest.Chapter{{Title: "One", Text: "Some words to read.", Level: 1}}
+	book, err := FromDoc(ingest.Doc{Title: "Hyperion", Author: "  Dan Simmons \n", Source: "epub", Chapters: chapters})
+	if err != nil || book.Author != "Dan Simmons" {
+		t.Fatalf("author = %q, %v; want Dan Simmons", book.Author, err)
+	}
+	paste, err := FromDoc(ingest.Doc{Chapters: chapters})
+	if err != nil || paste.Author != "" {
+		t.Fatalf("a paste's author = %q, %v; want none", paste.Author, err)
+	}
+}

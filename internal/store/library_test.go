@@ -764,3 +764,243 @@ func TestBookmarksRoundTripInDocumentOrderAndDeleteWithTheirDocument(t *testing.
 		t.Errorf("deleting a bookmark twice gave %v, want ErrNotFound", err)
 	}
 }
+
+func TestACancelledJobIsNeverClaimedAndTheNextAskIsANewJob(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	stopped, _, err := s.EnqueueJob(ctx, "stopped", "d-a", "{}", 3, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, _, _ := s.ClaimJob(ctx, t0)
+	if err = s.SetJobProgress(ctx, running.ID, 1, 3); err != nil {
+		t.Fatal(err)
+	}
+
+	cancelled, err := s.CancelJob(ctx, running.ID, t0.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if cancelled.State != store.JobCancelled || cancelled.FinishedAt.IsZero() {
+		t.Fatalf("cancelled job = %+v, want a terminal state with a finish time", cancelled)
+	}
+	// A stop is not an attempt, and the progress it reached is kept: it says how much was recorded.
+	if cancelled.Attempts != running.Attempts || cancelled.Done != 1 {
+		t.Errorf("cancelled job = %+v, want attempt %d and done 1", cancelled, running.Attempts)
+	}
+	if claim, ok, _ := s.ClaimJob(ctx, t0.Add(time.Hour)); ok && claim.ID == stopped.ID {
+		t.Error("a cancelled job was claimed again")
+	}
+
+	// Asking for the same narration again is a new job, not the stopped one: nothing it recorded is spent twice.
+	fresh, created, err := s.EnqueueJob(ctx, "fresh", "d-a", "{}", 3, t0.Add(time.Minute))
+	if err != nil || !created || fresh.ID != "fresh" {
+		t.Fatalf("a repeat ask = %+v, created %v, %v; want a new job", fresh, created, err)
+	}
+}
+
+func TestCancellingTwiceCostsNothingAndAFinishedJobIsRefused(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := s.CancelJob(ctx, "nobody", t0)
+	if !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("cancelling an unknown job gave %v, want ErrNotFound", err)
+	}
+
+	for _, id := range []string{"twice", "done", "failed"} {
+		if _, _, enqErr := s.EnqueueJob(ctx, id, "d-a", id, 1, t0); enqErr != nil {
+			t.Fatal(enqErr)
+		}
+	}
+	if _, err = s.CancelJob(ctx, "twice", t0); err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.CancelJob(ctx, "twice", t0)
+	if err != nil || again.State != store.JobCancelled {
+		t.Fatalf("cancelling twice = %+v, %v; want the same cancelled job", again, err)
+	}
+
+	done, _, _ := s.ClaimJob(ctx, t0)
+	if err := s.FinishJob(ctx, done.ID, t0); err != nil {
+		t.Fatal(err)
+	}
+	if job, err := s.CancelJob(ctx, done.ID, t0); !errors.Is(err, store.ErrJobEnded) || job.State != store.JobDone {
+		t.Errorf("cancelling a finished job = %+v, %v; want ErrJobEnded and the job unaffected", job, err)
+	}
+
+	failed, _, _ := s.ClaimJob(ctx, t0)
+	if err := s.FailJob(ctx, failed.ID, "nope", time.Time{}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if job, err := s.CancelJob(ctx, failed.ID, t0); !errors.Is(err, store.ErrJobEnded) || job.State != store.JobFailed {
+		t.Errorf("cancelling a failed job = %+v, %v; want ErrJobEnded and the job unaffected", job, err)
+	}
+}
+
+func TestStoppingAJobClearsTheReasonAnEarlierAttemptLeft(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.EnqueueJob(ctx, "retrier", "d-a", "{}", 2, t0); err != nil {
+		t.Fatal(err)
+	}
+	job, _, _ := s.ClaimJob(ctx, t0)
+	if err := s.FailJob(ctx, job.ID, "both Macs are asleep", t0.Add(time.Minute), t0); err != nil {
+		t.Fatal(err)
+	}
+	if queued, _ := s.Job(ctx, "retrier"); queued.LastError == "" || queued.State != store.JobQueued {
+		t.Fatalf("after a retry = %+v, want it queued with the reason of the attempt", queued)
+	}
+
+	stopped, err := s.CancelJob(ctx, "retrier", t0.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// She stopped this one, so there is nothing to report: the old reason would say it failed.
+	if stopped.State != store.JobCancelled || stopped.LastError != "" {
+		t.Errorf("stopped job = %+v, want cancelled with no reason", stopped)
+	}
+}
+
+func TestActiveJobsAreOnlyTheOnesStillToCome(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	// Queens first, so the oldest is the one the queue hands out and the one this test finishes.
+	for i, id := range []string{"queued", "running", "finished"} {
+		if _, _, err := s.EnqueueJob(ctx, id, "d-a", id, 1, t0.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claimed, ok, err := s.ClaimJob(ctx, t0.Add(time.Hour))
+	if err != nil || !ok {
+		t.Fatalf("claim = %v, %v", ok, err)
+	}
+	if err = s.FinishJob(ctx, claimed.ID, t0); err != nil {
+		t.Fatal(err)
+	}
+
+	active, err := s.ActiveJobsForDocument(ctx, "d-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var ids []string
+	for _, j := range active {
+		ids = append(ids, j.ID)
+	}
+	if len(active) != 2 || slices.Contains(ids, claimed.ID) {
+		t.Fatalf("active jobs = %v, want the two still waiting and not the finished one", ids)
+	}
+	// Newest first, so a player that adopts the first one adopts the most recent request.
+	if !slices.Equal(ids, []string{"finished", "running"}) {
+		t.Errorf("active jobs = %v, want newest first: finished, running", ids)
+	}
+	// The full list still has all three, which is what created_at review and the document's voice read.
+	if all, err := s.JobsForDocument(ctx, "d-a"); err != nil || len(all) != 3 {
+		t.Errorf("all jobs = %d, %v; want 3", len(all), err)
+	}
+	if none, err := s.ActiveJobsForDocument(ctx, "d-nobody"); err != nil || len(none) != 0 {
+		t.Errorf("a document nobody narrated = %v, %v; want none", none, err)
+	}
+}
+
+func TestActiveJobsOfTheLibraryAreEveryBooksAndNewestFirst(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	for _, id := range []string{"a", "b"} {
+		if _, _, err := s.AddDocument(ctx, doc(id), t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Oldest first in the queue: the first is claimed and finished, so it must be left out.
+	for i, j := range []struct{ id, doc string }{{"finished", "d-a"}, {"older", "d-a"}, {"newest", "d-b"}} {
+		if _, _, err := s.EnqueueJob(ctx, j.id, j.doc, j.id, 1, t0.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claimed, ok, err := s.ClaimJob(ctx, t0.Add(time.Hour))
+	if err != nil || !ok || claimed.ID != "finished" {
+		t.Fatalf("claim = %q, %v, %v; want the oldest", claimed.ID, ok, err)
+	}
+	if err = s.FinishJob(ctx, claimed.ID, t0); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.ActiveJobs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, j := range got {
+		ids = append(ids, j.ID+"@"+j.DocID)
+	}
+	if want := []string{"newest@d-b", "older@d-a"}; !slices.Equal(ids, want) {
+		t.Errorf("active jobs = %v, want %v: both books, newest first, the finished one left out", ids, want)
+	}
+
+	quiet, _ := open(t)
+	if none, err := quiet.ActiveJobs(ctx); err != nil || len(none) != 0 {
+		t.Errorf("a quiet library = %v, %v; want none", none, err)
+	}
+}
+
+func TestAnAuthorIsKeptListedAndFilledInByAReparse(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	nd := withSource("a", []byte("file"))
+	nd.Author = "Dan Simmons"
+	if _, _, err := s.AddDocument(ctx, nd, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.AddDocument(ctx, withSource("b", []byte("file")), t0); err != nil { // names nobody
+		t.Fatal(err)
+	}
+	got, err := s.Document(ctx, "d-a")
+	if err != nil || got.Author != "Dan Simmons" {
+		t.Fatalf("document = %+v, %v; want the author kept", got, err)
+	}
+	list, err := s.Documents(ctx, 10, time.Time{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]string{}
+	for _, sm := range list {
+		byID[sm.ID] = sm.Author
+	}
+	if byID["d-a"] != "Dan Simmons" || byID["d-b"] != "" {
+		t.Errorf("list authors = %v, want Dan Simmons and none", byID)
+	}
+
+	// A reparse that finds an author gives the row one, and one that names nobody leaves what it had.
+	again := func(name, author string) store.NewDocument {
+		nd := reparsed(name, "Uno.", "hash-"+name+"-"+author,
+			[]store.Chapter{{ID: "d-" + name + ":c0", Idx: 0, Title: "A", Level: 1, Start: 0, End: 4}},
+			[]store.Chunk{{ID: "d-" + name + ":0", Idx: 0, ChapterIdx: 0, Start: 0, End: 4, Text: "Uno."}})
+		nd.Author = author
+		return nd
+	}
+	if _, err := s.Reparse(ctx, "d-b", again("b", "Ursula Le Guin"), t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Reparse(ctx, "d-a", again("a", ""), t0); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"d-a": "Dan Simmons", "d-b": "Ursula Le Guin"} {
+		if d, _ := s.Document(ctx, id); d.Author != want {
+			t.Errorf("%s author after a reparse = %q, want %q", id, d.Author, want)
+		}
+	}
+}

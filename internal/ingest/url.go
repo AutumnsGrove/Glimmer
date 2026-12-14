@@ -24,7 +24,15 @@ func ReadURL(ctx context.Context, raw string, f fetch.Fetcher) (Doc, error) {
 	if err != nil {
 		return Doc{}, err
 	}
-	page, err := html.Parse(bytes.NewReader(decodeBody(link.Body, link.ContentType)))
+	return ReadPage(link.Body, link.ContentType, raw)
+}
+
+// ReadPage reads a fetched page that is already in hand: the body, the content type it came with (empty when
+// that is not known, as it is for a page kept on disk), and the address for the title of last resort. It is
+// what ReadURL does after the fetch, split out so a reparse reads the kept page and never goes back to the
+// network (#42).
+func ReadPage(body []byte, contentType, raw string) (Doc, error) {
+	page, err := html.Parse(bytes.NewReader(decodeBody(body, contentType)))
 	if err != nil {
 		return Doc{}, fmt.Errorf("%w: %w", ErrNotBook, err)
 	}
@@ -39,7 +47,9 @@ func ReadURL(ctx context.Context, raw string, f fetch.Fetcher) (Doc, error) {
 		Title:    title,
 		Source:   "url",
 		Chapters: []Chapter{{Title: title, Text: text, Level: 1}},
-		Stats:    Stats{TitleSource: from},
+		// What was fetched, not the address: the page may change or vanish, and the address is a request for it.
+		Raw:   body,
+		Stats: Stats{TitleSource: from},
 	}, nil
 }
 

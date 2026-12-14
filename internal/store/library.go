@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 )
@@ -29,8 +30,10 @@ func parseStamp(s string) time.Time {
 
 // Document is a row of docs. Text is the one canonical string every offset in the system points into.
 type Document struct {
-	ID         string
-	Title      string
+	ID    string
+	Title string
+	// Author is who the source says wrote it: an epub's creator. Empty when it names nobody.
+	Author     string
 	SourceKind string
 	SourceRef  string
 	Text       string
@@ -63,6 +66,9 @@ type Chunk struct {
 // NewDocument is everything AddDocument writes in one transaction.
 type NewDocument struct {
 	Document
+	// Source is the bytes the document was made from, kept under data/sources/<id> when there are any. A paste
+	// has none. AddDocument records where they went in SourceRef, so a caller leaves that empty (#42).
+	Source   []byte
 	Chapters []Chapter
 	// Chunks carry the index of their chapter in ChapterIdx; the chapter's id is looked up from Chapters.
 	Chunks []Chunk
@@ -80,51 +86,152 @@ func (s *Store) AddDocument(ctx context.Context, nd NewDocument, now time.Time) 
 	defer func() { _ = tx.Rollback() }()
 
 	var existing string
-	switch err := tx.QueryRowContext(ctx, "SELECT id FROM docs WHERE text_hash = ?", nd.TextHash).Scan(&existing); {
+	switch err = tx.QueryRowContext(ctx, "SELECT id FROM docs WHERE text_hash = ?", nd.TextHash).Scan(&existing); {
 	case err == nil:
 		return existing, false, nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", false, fmt.Errorf("look up document by hash: %w", err)
 	}
 
+	// An id is the hash of the text it was first saved with, and a reparse (D48) keeps it while the text moves on.
+	// So the old text can come back as a new upload with its own id already taken by the document that grew out
+	// of it. That is a new document, and it gets an id of its own; without this the insert fails on the key after
+	// the source file at that id has been overwritten.
+	if nd, err = freeID(ctx, tx, nd); err != nil {
+		return "", false, err
+	}
+
+	// The source is written inside the transaction, after the check that nothing is there and before the row that
+	// names it. The one writer means no other save can be at this id, so the file is ours until the commit, and a
+	// failure of any kind removes it again: there is never a file without a row, nor a row naming no file.
+	wroteSource := false
+	committed := false
+	defer func() {
+		if wroteSource && !committed {
+			_ = os.Remove(s.sourcePath(nd.ID))
+		}
+	}()
+	nd.SourceRef = ""
+	if len(nd.Source) > 0 {
+		path := s.sourcePath(nd.ID)
+		if path == "" {
+			return "", false, fmt.Errorf("document id %q cannot name a file", nd.ID)
+		}
+		if len(nd.Source) > MaxSourceBytes {
+			return "", false, fmt.Errorf("the file is %d bytes, over the %d MiB it may keep", len(nd.Source), MaxSourceBytes>>20)
+		}
+		if err := writeSource(path, nd.Source); err != nil {
+			return "", false, fmt.Errorf("keep the file of %s: %w", nd.ID, err)
+		}
+		wroteSource = true
+		nd.SourceRef = sourceRef(nd.ID)
+	}
+
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO docs (id, title, source_kind, source_ref, text, text_hash, word_count, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		nd.ID, nd.Title, nd.SourceKind, nd.SourceRef, nd.Text, nd.TextHash, nd.WordCount, Stamp(now)); err != nil {
+		`INSERT INTO docs (id, title, author, source_kind, source_ref, text, text_hash, word_count, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		nd.ID, nd.Title, nd.Author, nd.SourceKind, nd.SourceRef, nd.Text, nd.TextHash, nd.WordCount, Stamp(now)); err != nil {
 		return "", false, fmt.Errorf("insert document: %w", err)
 	}
+	if err := insertParts(ctx, tx, nd); err != nil {
+		return "", false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", false, fmt.Errorf("commit document: %w", err)
+	}
+	committed = true
+	return nd.ID, true, nil
+}
+
+// freeID gives nd an id no document has, when the one it came with is taken by a document with other text. The
+// new id is the old one and the first characters of the text's hash, and its chapter and sentence ids follow it.
+func freeID(ctx context.Context, tx *sql.Tx, nd NewDocument) (NewDocument, error) {
+	taken := func(id string) (bool, error) {
+		var one int
+		err := tx.QueryRowContext(ctx, "SELECT 1 FROM docs WHERE id = ?", id).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	if t, err := taken(nd.ID); err != nil || !t {
+		return nd, err
+	}
+	old := nd.ID
+	suffix := nd.TextHash
+	if len(suffix) > 8 {
+		suffix = suffix[:8]
+	}
+	for n := 0; n < 100; n++ {
+		id := old + "-" + suffix
+		if n > 0 {
+			id = fmt.Sprintf("%s-%s-%d", old, suffix, n)
+		}
+		t, err := taken(id)
+		if err != nil {
+			return nd, fmt.Errorf("look up document id %s: %w", id, err)
+		}
+		if t {
+			continue
+		}
+		nd.ID = id
+		chapters := make([]Chapter, len(nd.Chapters))
+		for i, c := range nd.Chapters {
+			c.ID = rekeyed(c.ID, old, id)
+			chapters[i] = c
+		}
+		chunks := make([]Chunk, len(nd.Chunks))
+		for i, c := range nd.Chunks {
+			c.ID = rekeyed(c.ID, old, id)
+			chunks[i] = c
+		}
+		nd.Chapters, nd.Chunks = chapters, chunks
+		return nd, nil
+	}
+	return nd, fmt.Errorf("no free id for a document that began as %s", old)
+}
+
+// rekeyed swaps the document id at the front of a chapter or sentence id.
+func rekeyed(id, old, now string) string {
+	if rest, ok := strings.CutPrefix(id, old+":"); ok {
+		return now + ":" + rest
+	}
+	return id
+}
+
+// insertParts writes a document's chapters and then its chunks, which name their chapter by index.
+func insertParts(ctx context.Context, tx *sql.Tx, nd NewDocument) error {
 	chapterIDs := make([]string, len(nd.Chapters))
 	for i, c := range nd.Chapters {
 		chapterIDs[i] = c.ID
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO chapters (id, doc_id, idx, title, level, start_off, end_off) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			c.ID, nd.ID, c.Idx, c.Title, c.Level, c.Start, c.End); err != nil {
-			return "", false, fmt.Errorf("insert chapter %d: %w", c.Idx, err)
+			return fmt.Errorf("insert chapter %d: %w", c.Idx, err)
 		}
 	}
 	for _, c := range nd.Chunks {
 		if c.ChapterIdx < 0 || c.ChapterIdx >= len(chapterIDs) {
-			return "", false, fmt.Errorf("chunk %d names chapter %d, which does not exist", c.Idx, c.ChapterIdx)
+			return fmt.Errorf("chunk %d names chapter %d, which does not exist", c.Idx, c.ChapterIdx)
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO chunks (id, doc_id, chapter_id, idx, start_off, end_off, text) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			c.ID, nd.ID, chapterIDs[c.ChapterIdx], c.Idx, c.Start, c.End, c.Text); err != nil {
-			return "", false, fmt.Errorf("insert chunk %d: %w", c.Idx, err)
+			return fmt.Errorf("insert chunk %d: %w", c.Idx, err)
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return "", false, fmt.Errorf("commit document: %w", err)
-	}
-	return nd.ID, true, nil
+	return nil
 }
 
 // Document returns one document with its text.
 func (s *Store) Document(ctx context.Context, id string) (Document, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var d Document
 	var created string
-	err := s.db.QueryRowContext(ctx,
-		`SELECT id, title, source_kind, source_ref, text, text_hash, word_count, created_at FROM docs WHERE id = ?`, id).
-		Scan(&d.ID, &d.Title, &d.SourceKind, &d.SourceRef, &d.Text, &d.TextHash, &d.WordCount, &created)
+	err := s.readDB().QueryRowContext(ctx,
+		`SELECT id, title, author, source_kind, source_ref, text, text_hash, word_count, created_at FROM docs WHERE id = ?`, id).
+		Scan(&d.ID, &d.Title, &d.Author, &d.SourceKind, &d.SourceRef, &d.Text, &d.TextHash, &d.WordCount, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Document{}, ErrNotFound
 	}
@@ -138,8 +245,10 @@ func (s *Store) Document(ctx context.Context, id string) (Document, error) {
 // DocumentExists reports whether the document is there, without reading it. Document loads the whole text,
 // which can be megabytes: a handler that only needs to refuse a stray id should not pay for the book.
 func (s *Store) DocumentExists(ctx context.Context, id string) error {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var one int
-	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM docs WHERE id = ?`, id).Scan(&one)
+	err := s.readDB().QueryRowContext(ctx, `SELECT 1 FROM docs WHERE id = ?`, id).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -153,6 +262,7 @@ func (s *Store) DocumentExists(ctx context.Context, id string) error {
 type Summary struct {
 	ID        string
 	Title     string
+	Author    string
 	WordCount int
 	Chapters  int
 	// Source is how the document arrived ("paste" today).
@@ -167,7 +277,9 @@ type Summary struct {
 // created-at and id of the last row seen, a keyset rather than an offset, so a document saved between two
 // pages neither repeats nor skips one. An empty afterID with a zero time starts at the top.
 func (s *Store) Documents(ctx context.Context, limit int, afterTime time.Time, afterID string) ([]Summary, error) {
-	query := `SELECT d.id, d.title, d.word_count, d.created_at, d.source_kind,
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	query := `SELECT d.id, d.title, d.author, d.word_count, d.created_at, d.source_kind,
 	                 (SELECT COUNT(*) FROM chapters c WHERE c.doc_id = d.id),
 	                 (SELECT COUNT(*) FROM chunks k WHERE k.doc_id = d.id)
 	          FROM docs d `
@@ -179,7 +291,7 @@ func (s *Store) Documents(ctx context.Context, limit int, afterTime time.Time, a
 	query += `ORDER BY d.created_at DESC, d.id ASC LIMIT ?`
 	args = append(args, limit)
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.readDB().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list documents: %w", err)
 	}
@@ -188,7 +300,7 @@ func (s *Store) Documents(ctx context.Context, limit int, afterTime time.Time, a
 	for rows.Next() {
 		var sm Summary
 		var created string
-		if err := rows.Scan(&sm.ID, &sm.Title, &sm.WordCount, &created, &sm.Source, &sm.Chapters, &sm.Chunks); err != nil {
+		if err := rows.Scan(&sm.ID, &sm.Title, &sm.Author, &sm.WordCount, &created, &sm.Source, &sm.Chapters, &sm.Chunks); err != nil {
 			return nil, fmt.Errorf("read document row: %w", err)
 		}
 		sm.CreatedAt = parseStamp(created)
@@ -199,7 +311,9 @@ func (s *Store) Documents(ctx context.Context, limit int, afterTime time.Time, a
 
 // Chapters returns a document's chapters in order.
 func (s *Store) Chapters(ctx context.Context, docID string) ([]Chapter, error) {
-	rows, err := s.db.QueryContext(ctx,
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	rows, err := s.readDB().QueryContext(ctx,
 		`SELECT id, idx, title, level, start_off, end_off FROM chapters WHERE doc_id = ? ORDER BY idx`, docID)
 	if err != nil {
 		return nil, fmt.Errorf("list chapters of %s: %w", docID, err)
@@ -219,6 +333,8 @@ func (s *Store) Chapters(ctx context.Context, docID string) ([]Chapter, error) {
 // Chunks returns a document's chunks in order, all of them when chapter is negative and otherwise those of
 // that chapter.
 func (s *Store) Chunks(ctx context.Context, docID string, chapter int) ([]Chunk, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	query := `SELECT k.id, k.idx, c.idx, k.start_off, k.end_off, k.text
 	          FROM chunks k JOIN chapters c ON c.id = k.chapter_id WHERE k.doc_id = ? `
 	args := []any{docID}
@@ -227,7 +343,7 @@ func (s *Store) Chunks(ctx context.Context, docID string, chapter int) ([]Chunk,
 		args = append(args, chapter)
 	}
 	query += `ORDER BY k.idx`
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.readDB().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list chunks of %s: %w", docID, err)
 	}
@@ -275,6 +391,8 @@ func readingsSQL(documents int) string {
 // hashing, and the text is only read back for chunks without a recording: a narrated chunk's text is never
 // needed to say that it is narrated.
 func (s *Store) Readings(ctx context.Context, docIDs []string, specJSON string) ([]Reading, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var out []Reading
 	const batch = 200 // documents per query, well inside SQLite's variable limit once the spec is added
 	for start := 0; start < len(docIDs); start += batch {
@@ -285,7 +403,7 @@ func (s *Store) Readings(ctx context.Context, docIDs []string, specJSON string) 
 			args = append(args, id)
 		}
 		query := readingsSQL(len(part)) //nolint:gosec // only "?" placeholders are joined in; every value is bound
-		rows, err := s.db.QueryContext(ctx, query, args...)
+		rows, err := s.readDB().QueryContext(ctx, query, args...)
 		if err != nil {
 			return nil, fmt.Errorf("read the narration of %d documents: %w", len(part), err)
 		}
@@ -318,8 +436,10 @@ type Footprint struct {
 
 // Footprint measures a document without changing it.
 func (s *Store) Footprint(ctx context.Context, id string) (Footprint, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var f Footprint
-	err := s.db.QueryRowContext(ctx,
+	err := s.readDB().QueryRowContext(ctx,
 		`SELECT word_count, length(CAST(text AS BLOB)), (SELECT COUNT(*) FROM chunks WHERE doc_id = docs.id)
 		 FROM docs WHERE id = ?`, id).Scan(&f.Words, &f.TextBytes, &f.Chunks)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -331,15 +451,55 @@ func (s *Store) Footprint(ctx context.Context, id string) (Footprint, error) {
 	return f, nil
 }
 
-// DeleteDocument removes a document, its chapters, chunks, position, bookmarks and jobs. Segments stay: the
-// recording is the expensive part and may be referenced by another document (PLAN.md, "Deleting").
-func (s *Store) DeleteDocument(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM docs WHERE id = ?", id)
+// DeleteDocument removes a document, its chapters, chunks, position, bookmarks and jobs, and the file it was
+// made from. Segments stay: the recording is the expensive part and may be referenced by another document
+// (PLAN.md, "Deleting"). The source is not a recording, it is hers, so it goes with the document it belongs to,
+// and only once the delete is certain: it is moved aside inside the transaction and removed after the commit, so a
+// delete that failed leaves the source where it was and a re-add of the same text cannot lose its own file.
+//
+// A file already gone is no error. One that cannot be removed is ErrSourceLeft, because the document is gone by
+// then and the caller should say so rather than report a failed delete.
+func (s *Store) DeleteDocument(ctx context.Context, id string) (err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("delete document %s: %w", id, err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	defer func() { _ = tx.Rollback() }()
+
+	var ref string
+	switch err := tx.QueryRowContext(ctx, "DELETE FROM docs WHERE id = ? RETURNING source_ref", id).Scan(&ref); {
+	case errors.Is(err, sql.ErrNoRows):
 		return ErrNotFound
+	case err != nil:
+		return fmt.Errorf("delete document %s: %w", id, err)
+	}
+
+	// The source is moved aside while the row's delete is still open, to a name only this delete knows. A
+	// re-add of the same text can start only after the commit, writes to the now free original path, and so
+	// can never be removed by this call. If the commit fails the file goes back.
+	path, aside := s.sourcePath(id), ""
+	if ref != "" && path != "" {
+		aside = fmt.Sprintf("%s.deleting-%d", path, time.Now().UnixNano())
+		if err := renameSource(path, aside); err != nil {
+			aside = "" // a source that is already gone is fine
+			if !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("delete document %s: move source aside: %w", id, err)
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		if aside != "" {
+			_ = os.Rename(aside, path)
+		}
+		return fmt.Errorf("delete document %s: %w", id, err)
+	}
+	if afterDeleteCommit != nil {
+		afterDeleteCommit()
+	}
+	if aside != "" {
+		if err := os.Remove(aside); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: %s: %w", ErrSourceLeft, aside, err)
+		}
 	}
 	return nil
 }
@@ -374,9 +534,11 @@ func (s *Store) SavePosition(ctx context.Context, docID string, chunkIdx, wordId
 
 // Position returns the saved position, or ErrNotFound if the document has never been read.
 func (s *Store) Position(ctx context.Context, docID string) (Position, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var p Position
 	var updated string
-	err := s.db.QueryRowContext(ctx,
+	err := s.readDB().QueryRowContext(ctx,
 		`SELECT k.idx, c.idx, p.word_idx, p.updated_at FROM positions p
 		 JOIN chunks k ON k.id = p.chunk_id JOIN chapters c ON c.id = k.chapter_id WHERE p.doc_id = ?`, docID).
 		Scan(&p.ChunkIdx, &p.ChapterIdx, &p.WordIdx, &updated)
@@ -426,6 +588,8 @@ func (s *Store) PutSegment(ctx context.Context, g Segment, now time.Time) (creat
 // Segments returns the segments among ids that exist, keyed by id. A missing one is simply absent from the
 // map: that is a sentence nobody has narrated yet, not an error.
 func (s *Store) Segments(ctx context.Context, ids []string) (map[string]Segment, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	out := make(map[string]Segment, len(ids))
 	// SQLite's default variable limit is 32766; stay well under it.
 	const batch = 500
@@ -446,7 +610,7 @@ func (s *Store) Segments(ctx context.Context, ids []string) (map[string]Segment,
 }
 
 func (s *Store) scanSegments(ctx context.Context, query string, args []any, into map[string]Segment) error {
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := s.readDB().QueryContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("read segments: %w", err)
 	}
@@ -499,8 +663,10 @@ func (s *Store) PutAssembly(ctx context.Context, a Assembly, now time.Time) erro
 
 // AssemblyByHash finds a cached chapter file by its hash.
 func (s *Store) AssemblyByHash(ctx context.Context, hash string) (Assembly, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var a Assembly
-	err := s.db.QueryRowContext(ctx,
+	err := s.readDB().QueryRowContext(ctx,
 		`SELECT chapter_id, spec_set_hash, path, bytes FROM assemblies WHERE spec_set_hash = ? LIMIT 1`, hash).
 		Scan(&a.ChapterID, &a.Hash, &a.Path, &a.Bytes)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -536,7 +702,9 @@ func (s *Store) MarkPlayed(ctx context.Context, ids []string, now time.Time) err
 
 // AssembliesOf lists a chapter's cached files, newest first, so the caller can keep a few and drop the rest.
 func (s *Store) AssembliesOf(ctx context.Context, chapterID string) ([]Assembly, error) {
-	rows, err := s.db.QueryContext(ctx,
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	rows, err := s.readDB().QueryContext(ctx,
 		`SELECT chapter_id, spec_set_hash, path, bytes FROM assemblies WHERE chapter_id = ? ORDER BY built_at DESC, spec_set_hash`,
 		chapterID)
 	if err != nil {
@@ -568,8 +736,10 @@ func (s *Store) DeleteAssembly(ctx context.Context, chapterID, hash string) erro
 
 // Setting returns a server setting's JSON, or ErrNotFound if it was never set.
 func (s *Store) Setting(ctx context.Context, key string) (string, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var v string
-	err := s.db.QueryRowContext(ctx, `SELECT value_json FROM settings WHERE key = ?`, key).Scan(&v)
+	err := s.readDB().QueryRowContext(ctx, `SELECT value_json FROM settings WHERE key = ?`, key).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -594,8 +764,10 @@ func (s *Store) PutSetting(ctx context.Context, key, valueJSON string, now time.
 // DocAppearance returns a document's own look, or ErrNotFound if it follows the global one (or does not
 // exist: the caller checks the document first when the difference matters).
 func (s *Store) DocAppearance(ctx context.Context, docID string) (string, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var v string
-	err := s.db.QueryRowContext(ctx, `SELECT value_json FROM doc_appearance WHERE doc_id = ?`, docID).Scan(&v)
+	err := s.readDB().QueryRowContext(ctx, `SELECT value_json FROM doc_appearance WHERE doc_id = ?`, docID).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}

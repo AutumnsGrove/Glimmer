@@ -84,7 +84,9 @@ pulls it by digest (`docs/BUILD.md` §6, `docs/INSTALL.md`).
   working page, and asking the file server for the index by name is a redirect loop. The fallback
   refuses to serve anything without a built index, and asks for the root rather than the file.
 - One SQLite writer. A second concurrent writer under WAL is how "database is locked" becomes a
-  support ticket.
+  support ticket. It is one *writer*, not one connection: reads go to their own pool
+  (`internal/store`, #76), because a slow read holding the only connection stops the whole app while
+  `/healthz` stays green.
 - MP3 frame concatenation is only valid at a constant bitrate and sample rate. Pin `output_format`
   per document and refuse to mix formats inside a chapter.
 - A missing segment file is a cache miss, not corruption. Pull it from R2 and carry on; never

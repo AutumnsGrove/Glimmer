@@ -143,14 +143,18 @@ def create_app(box: VoiceBox | None = None) -> FastAPI:
     async def voices() -> dict:
         return {"voices": [{"id": v} for v in voice_box().voices]}
 
+    # The two speech handlers are plain `def`, not `async def`, on purpose: FastAPI runs a plain handler in its
+    # threadpool, so a render of several seconds does not hold the event loop and `/health` keeps answering while
+    # it runs (#88). A probe has 500 ms, and a box that is busy must not look dead. `VoiceBox.synthesize`
+    # serialises on its own lock, so two threads still never render at once.
     @app.post("/v1/audio/speech")
-    async def speech(request: SpeechRequest) -> Response:
+    def speech(request: SpeechRequest) -> Response:
         synthesis, fmt = _speak(voice_box(), request)
         body, media_type = _render(synthesis, fmt)
         return Response(content=body, media_type=media_type)
 
     @app.post("/v1/audio/speech/timed", response_model=TimedSpeech)
-    async def timed_speech(request: SpeechRequest) -> JSONResponse:
+    def timed_speech(request: SpeechRequest) -> JSONResponse:
         synthesis, fmt = _speak(voice_box(), request)
         body, _ = _render(synthesis, fmt)
         duration = (

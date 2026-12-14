@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MessageSquare from '@lucide/svelte/icons/message-square';
   import { focus } from './focus.svelte.ts';
   import { currentChunk, isDimmed } from './focus.ts';
   import { annotations } from './annotations.svelte.ts';
@@ -315,7 +316,7 @@
             }}
             <!-- Whitespace is text here: a stray space inside a word span would be drawn. Hence one line. -->
             <!-- prettier-ignore -->
-            <span class="s" class:raw={s.chunk < 0} class:read={s.chunk >= 0 && s.chunk < nowChunk} class:now={s.chunk >= 0 && s.chunk === nowChunk} class:dim={focus.active && isDimmed(s.chunk, nowChunk)}>{#each s.runs as run, n (n)}{#if run.mark}<span class="marked" class:w={run.word !== undefined} data-w={run.word} data-o={run.o} data-e={run.e} data-id={run.mark.id} style="--mark: {line(run.mark.color)}; --tint: {tint(run.mark.color)}">{run.text}</span>{#if run.noteAtEnd}<span class="notes" role="img" aria-label="Has a note" style="--mark: {line(run.mark.color)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H11l-4 4v-4H5z" /></svg></span>{/if}{:else if run.word !== undefined}<span class="w" data-w={run.word} data-o={run.o} data-e={run.e}>{run.text}</span>{:else}<span data-o={run.o} data-e={run.e}>{run.text}</span>{/if}{/each}</span>
+            <span class="s" class:raw={s.chunk < 0} class:read={s.chunk >= 0 && s.chunk < nowChunk} class:now={s.chunk >= 0 && s.chunk === nowChunk} class:dim={focus.active && isDimmed(s.chunk, nowChunk)}>{#each s.runs as run, n (n)}{#if run.mark}<span class="marked" class:w={run.word !== undefined} data-w={run.word} data-o={run.o} data-e={run.e} data-id={run.mark.id} style="--mark: {line(run.mark.color)}; --tint: {tint(run.mark.color)}">{run.text}</span>{#if run.noteAtEnd}<span class="notes" role="img" aria-label="Has a note" style="--mark: {line(run.mark.color)}"><MessageSquare /></span>{/if}{:else if run.word !== undefined}<span class="w" data-w={run.word} data-o={run.o} data-e={run.e}>{run.text}</span>{:else}<span data-o={run.o} data-e={run.e}>{run.text}</span>{/if}{/each}</span>
           {/each}
         </p>
       {/if}
@@ -395,7 +396,7 @@
     color: var(--mark);
   }
 
-  .notes svg {
+  .notes :global(svg) {
     width: 0.8em;
     height: 0.8em;
     fill: none;

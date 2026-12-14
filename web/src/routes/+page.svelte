@@ -1,7 +1,12 @@
 <script lang="ts">
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Play from '@lucide/svelte/icons/play';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Search from '@lucide/svelte/icons/search';
+  import Settings from '@lucide/svelte/icons/settings';
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
-  import { api, messageOf, type DocumentSummary } from '#lib/api.ts';
+  import { api, messageOf, type DocumentSummary, type Job } from '#lib/api.ts';
   import AddSheet from '#lib/AddSheet.svelte';
   import Cover from '#lib/Cover.svelte';
   import Confirm from '#lib/Confirm.svelte';
@@ -9,13 +14,16 @@
   import { viewport } from '#lib/viewport.svelte.ts';
   import {
     FILTERS,
+    anyRecording,
     continueWith,
     deleteMessage,
     everyPage,
     kindLabel,
+    byline,
     metaLine,
     narrationStatus,
     readFraction,
+    recordingByDoc,
     visible,
     type Filter,
   } from '#lib/library.ts';
@@ -38,13 +46,39 @@
 
   const laptop = $derived(viewport.layout === 'laptop');
 
+  // What is recording, by book. A job counts for its book whatever the filter hides (#48).
+  let recording = $state<Map<string, Job>>(new Map());
+  const jobOf = (d: DocumentSummary): Job | null => recording.get(d.id) ?? null;
+  const RECORDING_POLL_MS = 5000;
+
   onMount(() => {
     const stop = viewport.watch();
     void load();
     return stop;
   });
 
+  /** One question for the whole shelf. A failure leaves what was shown: the shelf is not the player. */
+  async function refreshRecording() {
+    try {
+      const next = recordingByDoc((await api.libraryJobs()).jobs);
+      // A book that was recording and is not now has changed on the shelf: its counts are new.
+      const finished = [...recording.keys()].some((id) => !next.has(id));
+      recording = next;
+      if (finished) void load();
+    } catch {
+      // The next tick asks again.
+    }
+  }
+
+  // Ask every five seconds while anything is recording, and not at all when nothing is.
+  $effect(() => {
+    if (!anyRecording(recording)) return;
+    const timer = setInterval(() => void refreshRecording(), RECORDING_POLL_MS);
+    return () => clearInterval(timer);
+  });
+
   async function load() {
+    void refreshRecording();
     try {
       // Every page, not the first fifty: search, the pills and Continue all rank against the whole shelf.
       docs = await everyPage(async (cursor) => {
@@ -136,12 +170,17 @@
     <header>
       <h1>Library</h1>
       <button class="icon" aria-label="Search" aria-pressed={searching} onclick={toggleSearch}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
-        </svg>
+        <Search />
       </button>
+      {#if viewport.settingsDoor === 'header'}
+        <!-- The iPad and the laptop draw no bottom nav, so this is their only way to Settings (#78). It sits
+             in the header row with search and add, which is where the boards put it. -->
+        <a class="icon" href={resolve('/settings')} aria-label="Settings">
+          <Settings />
+        </a>
+      {/if}
       <button class="add" aria-label="Add something" onclick={() => sheet?.showModal()}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        <Plus />
         <span class="add-word">Add something</span>
       </button>
     </header>
@@ -195,7 +234,7 @@
               <Cover id={doc.id} title={doc.title} fill />
               <span class="card-name">{doc.title}</span>
               <span class="card-meta">{kindLabel(doc.source)}</span>
-              <span class="card-meta">{narrationStatus(doc)}</span>
+              <span class="card-meta">{narrationStatus(doc, jobOf(doc))}</span>
             </button>
           {/each}
         </div>
@@ -207,13 +246,13 @@
           <div class="body">
             <p id="continue" class="eyebrow">Continue</p>
             <h2>{resume.title}</h2>
-            <p class="meta">{metaLine(resume)}</p>
+            <p class="meta">{metaLine(resume, jobOf(resume))}</p>
             <div class="foot">
               <div class="bar" aria-hidden="true">
                 <span style="width: {readFraction(resume) * 100}%"></span>
               </div>
               <a class="resume" href={resolve('/read/[id]', { id: resume.id })}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                <Play />
                 Resume
               </a>
             </div>
@@ -223,11 +262,7 @@
             aria-label={`Actions for ${resume.title}`}
             onclick={() => void askDelete(resume)}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="5" cy="12" r="1.6" fill="currentColor" />
-              <circle cx="12" cy="12" r="1.6" fill="currentColor" />
-              <circle cx="19" cy="12" r="1.6" fill="currentColor" />
-            </svg>
+            <Ellipsis />
           </button>
         </section>
       {/if}
@@ -242,7 +277,8 @@
                 <Cover id={doc.id} title={doc.title} small />
                 <span class="text">
                   <span class="name">{doc.title}</span>
-                  <span class="meta">{metaLine(doc)}</span>
+                  {#if byline(doc)}<span class="byline">{byline(doc)}</span>{/if}
+                  <span class="meta">{metaLine(doc, jobOf(doc))}</span>
                   {#if doc.progress}
                     <span class="bar" aria-hidden="true">
                       <span style="width: {readFraction(doc) * 100}%"></span>
@@ -255,11 +291,7 @@
                 aria-label={`Actions for ${doc.title}`}
                 onclick={() => void askDelete(doc)}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="5" cy="12" r="1.6" fill="currentColor" />
-                  <circle cx="12" cy="12" r="1.6" fill="currentColor" />
-                  <circle cx="19" cy="12" r="1.6" fill="currentColor" />
-                </svg>
+                <Ellipsis />
               </button>
             </li>
           {/each}
@@ -269,7 +301,11 @@
   </section>
 
   {#if laptop && chosen}
-    <LibraryPanel doc={chosen} ondelete={() => void askDelete(chosen)} />
+    <LibraryPanel
+      doc={chosen}
+      ondelete={() => void askDelete(chosen)}
+      onnarrate={() => void refreshRecording()}
+    />
   {/if}
 </main>
 
@@ -346,7 +382,10 @@
     display: none;
   }
 
-  svg {
+  .icon :global(svg),
+  .add :global(svg),
+  .more :global(svg),
+  .resume :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -356,7 +395,7 @@
     stroke-linejoin: round;
   }
 
-  .add svg {
+  .add :global(svg) {
     stroke: var(--pill-ink);
   }
 
@@ -511,11 +550,11 @@
     text-decoration: none;
   }
 
-  .resume svg {
+  .resume :global(svg) {
     width: 1rem;
     height: 1rem;
     fill: var(--pill-ink);
-    stroke: none;
+    stroke: var(--pill-ink);
   }
 
   ul {
@@ -562,10 +601,11 @@
     color: var(--text-2);
   }
 
-  .more svg {
+  .more :global(svg) {
     width: 1.375rem;
     height: 1.375rem;
-    stroke: none;
+    fill: currentColor;
+    stroke: currentColor;
   }
 
   .text {
@@ -577,6 +617,12 @@
 
   .name {
     font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .byline {
+    font-size: 0.8125rem;
+    color: var(--text-2);
     overflow-wrap: anywhere;
   }
 

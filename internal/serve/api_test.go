@@ -16,6 +16,7 @@ import (
 
 	"github.com/AutumnsGrove/vesper/internal/chunk"
 	"github.com/AutumnsGrove/vesper/internal/fetch"
+	"github.com/AutumnsGrove/vesper/internal/ingest"
 	"github.com/AutumnsGrove/vesper/internal/narrate"
 	"github.com/AutumnsGrove/vesper/internal/store"
 	"github.com/AutumnsGrove/vesper/internal/voice"
@@ -82,7 +83,11 @@ type world struct {
 }
 
 // newWorld builds the whole stack behind the handler, with the workers running.
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T) *world { return newWorldWith(t, true) }
+
+// newWorldWith builds the whole stack behind the handler. Without workers nothing narrates: that is the state a
+// box is in before its workers start, and the only state in which a queued job stays queued.
+func newWorldWith(t *testing.T, workers bool) *world {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "data")
 	db, err := store.Open(t.Context(), dir)
@@ -95,10 +100,12 @@ func newWorld(t *testing.T) *world {
 	chain := voice.NewChain([]voice.Driver{box}, voice.Options{})
 	svc := narrate.New(narrate.Config{Store: db, Speaker: chain, DataDir: dir})
 
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() { defer close(done); _ = svc.Run(ctx) }()
-	t.Cleanup(func() { cancel(); <-done })
+	if workers {
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); _ = svc.Run(ctx) }()
+		t.Cleanup(func() { cancel(); <-done })
+	}
 
 	api := &API{Store: db, Narrate: svc, Voices: chain}
 	return &world{handler: New(Options{Version: testStamp, Static: testBuild(), API: api}), store: db, box: box, api: api, dir: dir}
@@ -990,5 +997,238 @@ func TestDeletingADocumentDeletesItsBookmarks(t *testing.T) {
 	}
 	if err := w.store.DeleteBookmark(t.Context(), b.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("bookmark survived its document: %v", err)
+	}
+}
+
+func TestStoppingAQueuedJobEndsItAndTheNextAskIsANewJob(t *testing.T) {
+	w := newWorldWith(t, false)
+	id := w.twoChapters(t)
+
+	rec := w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/narrate", "")
+	wantStatus(t, rec, http.StatusAccepted)
+	started := decodeBody[struct {
+		Job map[string]any `json:"job"`
+	}](t, rec).Job
+	jobID := started["id"].(string)
+	if started["state"] != "queued" {
+		t.Fatalf("a job with no worker = %v, want it queued", started)
+	}
+
+	rec = w.do(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/cancel", "")
+	wantStatus(t, rec, http.StatusOK)
+	stopped := decodeBody[struct {
+		Job map[string]any `json:"job"`
+	}](t, rec).Job
+	if stopped["state"] != "cancelled" {
+		t.Errorf("stopped job = %v, want it cancelled", stopped)
+	}
+	if stopped["last_error"] != "" {
+		t.Errorf("stopped job's reason = %v, want none: stopping is not failing", stopped["last_error"])
+	}
+	if stopped["finished_at"] == nil {
+		t.Error("stopped job has no finish time")
+	}
+	// A whole-book job has no chapter, which is how a client knows what was stopped.
+	if stopped["chapter"] != nil {
+		t.Errorf("cancelled job's chapter = %v, want null for a whole-book job", stopped["chapter"])
+	}
+
+	rec = w.do(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/cancel", "")
+	wantStatus(t, rec, http.StatusOK)
+	if again := decodeBody[struct {
+		Job map[string]any `json:"job"`
+	}](t, rec).Job; again["state"] != "cancelled" {
+		t.Errorf("the second stop = %v, want the same cancelled job", again)
+	}
+
+	// The same request again is a new job, because the stopped one is finished as far as the queue is concerned.
+	rec = w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/narrate", "")
+	wantStatus(t, rec, http.StatusAccepted)
+	if fresh := decodeBody[struct {
+		Job map[string]any `json:"job"`
+	}](t, rec).Job; fresh["id"] == jobID {
+		t.Error("asking again returned the stopped job")
+	}
+
+	rec = w.do(t, http.MethodPost, "/api/v1/jobs/0123456789abcdef/cancel", "")
+	wantStatus(t, rec, http.StatusNotFound)
+}
+
+func TestStoppingAFinishedJobIsRefusedRatherThanForgotten(t *testing.T) {
+	w := newWorld(t)
+	id := w.paste(t, sampleText)["id"].(string)
+	done := w.narrateAndWait(t, id, "")
+
+	rec := w.do(t, http.MethodPost, "/api/v1/jobs/"+done["id"].(string)+"/cancel", "")
+
+	wantStatus(t, rec, http.StatusConflict)
+	if got := decodeBody[map[string]string](t, rec)["error"]; !strings.Contains(got, "already finished") {
+		t.Errorf("refusal = %q, want it to say the narration has already finished", got)
+	}
+	if after := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/jobs/"+done["id"].(string), "")); after["state"] != "done" {
+		t.Errorf("a finished job after a refused stop = %v, want it left done", after["state"])
+	}
+}
+
+func TestADocumentsJobsAreTheOnesStillRunning(t *testing.T) {
+	w := newWorldWith(t, false)
+	id := w.twoChapters(t)
+
+	// Nothing narrating yet: an empty list, not an error, because that is the normal answer.
+	rec := w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/jobs", "")
+	wantStatus(t, rec, http.StatusOK)
+	if jobs := decodeBody[struct {
+		Jobs []map[string]any `json:"jobs"`
+	}](t, rec).Jobs; len(jobs) != 0 {
+		t.Errorf("jobs = %v, want none", jobs)
+	}
+	rec = w.do(t, http.MethodGet, "/api/v1/documents/ffffffffffffffff/jobs", "")
+	wantStatus(t, rec, http.StatusNotFound)
+
+	// A whole-book job and a chapter job, the latter newer: a player adopts the first one it is given.
+	for _, body := range []string{"", `{"chapter":1}`} {
+		rec = w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/narrate", body)
+		wantStatus(t, rec, http.StatusAccepted)
+	}
+	rec = w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/jobs", "")
+	wantStatus(t, rec, http.StatusOK)
+	jobs := decodeBody[struct {
+		Jobs []map[string]any `json:"jobs"`
+	}](t, rec).Jobs
+	if len(jobs) != 2 {
+		t.Fatalf("jobs = %v, want both", jobs)
+	}
+	// Both requests land in the same millisecond, so which is "newest" is the id, not the order they were made
+	// in. The store test covers newest-first with times that differ; here the set is what matters.
+	var whole, chapter string
+	for _, j := range jobs {
+		if j["chapter"] == nil {
+			whole = j["id"].(string)
+		} else if j["chapter"] == float64(1) {
+			chapter = j["id"].(string)
+		}
+	}
+	if whole == "" || chapter == "" {
+		t.Fatalf("jobs = %v, want a whole-book job and a chapter 1 job", jobs)
+	}
+
+	// A job that has finished is not in the answer: the list is what is still to come.
+	rec = w.do(t, http.MethodPost, "/api/v1/jobs/"+whole+"/cancel", "")
+	wantStatus(t, rec, http.StatusOK)
+	rec = w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/jobs", "")
+	wantStatus(t, rec, http.StatusOK)
+	if left := decodeBody[struct {
+		Jobs []map[string]any `json:"jobs"`
+	}](t, rec).Jobs; len(left) != 1 || left[0]["id"] == whole {
+		t.Errorf("jobs after a stop = %v, want only the chapter job", left)
+	}
+}
+
+func TestATimelineSaysWhereAnUnrecordedChapterStarts(t *testing.T) {
+	w := newWorldWith(t, false)
+	id := w.twoChapters(t)
+
+	// Nothing is recorded, so there are no words to point at; the chapter's first sentence is what a client
+	// needs to remember that she is here (#48).
+	rec := w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/timeline?chapter=1", "")
+	wantStatus(t, rec, http.StatusOK)
+	tl := decodeBody[struct {
+		Chunks     int   `json:"chunks"`
+		FirstChunk int   `json:"first_chunk"`
+		Words      []any `json:"words"`
+	}](t, rec)
+	if len(tl.Words) != 0 {
+		t.Fatalf("words = %v, want none before anything is recorded", tl.Words)
+	}
+	// Chapter 1 is "Beta one. Beta two. Beta three.", whose first sentence is the third chunk of the document.
+	if tl.FirstChunk != 2 {
+		t.Errorf("first_chunk = %d, want 2, the index of the chapter's first sentence", tl.FirstChunk)
+	}
+	// And a position saved there answers with the chapter it belongs to, which is what makes the write useful.
+	rec = w.do(t, http.MethodPut, "/api/v1/documents/"+id+"/progress", `{"chunk":2,"word":0}`)
+	wantStatus(t, rec, http.StatusOK)
+	if pos := decodeBody[map[string]any](t, rec); pos["chapter"] != float64(1) {
+		t.Errorf("saved position = %v, want it in chapter 1", pos)
+	}
+}
+
+func TestTheLibrarysJobsAreEveryBooksStillRunning(t *testing.T) {
+	w := newWorldWith(t, false)
+
+	// A quiet box answers an empty list, not an error and not null.
+	rec := w.do(t, http.MethodGet, "/api/v1/jobs", "")
+	wantStatus(t, rec, http.StatusOK)
+	if got := rec.Body.String(); !strings.Contains(got, `"jobs":[]`) {
+		t.Fatalf("a quiet box answered %s, want an empty list", got)
+	}
+
+	id := w.twoChapters(t)
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/narrate", ""), http.StatusAccepted)
+
+	rec = w.do(t, http.MethodGet, "/api/v1/jobs", "")
+	wantStatus(t, rec, http.StatusOK)
+	jobs := decodeBody[struct {
+		Jobs []map[string]any `json:"jobs"`
+	}](t, rec).Jobs
+	if len(jobs) != 1 || jobs[0]["document"] != id {
+		t.Fatalf("jobs = %v, want the one for %s", jobs, id)
+	}
+}
+
+// A file she uploads is kept, so a parse can be corrected later without asking for it again (#42). The bytes are
+// the ones that arrived, and the cap is the upload cap and not a second number.
+func TestAnUploadedFileIsKeptByteForByte(t *testing.T) {
+	w := newWorld(t)
+	data := []byte("# One\n\nThe first chapter, at enough length to be read aloud.\n\n# Two\n\nThe second, likewise.\n")
+
+	rec := w.post(t, "/api/v1/documents?name=book.md", data, "application/octet-stream")
+	wantStatus(t, rec, http.StatusCreated)
+	id := decodeBody[documentJSON](t, rec).ID
+
+	got, err := w.store.Source(t.Context(), id)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("Source = %q, %v; want the upload exactly", got, err)
+	}
+	if store.MaxSourceBytes != ingest.MaxUpload {
+		t.Errorf("a source may be %d bytes and an upload %d: the cap is one number", store.MaxSourceBytes, ingest.MaxUpload)
+	}
+}
+
+func TestAPasteKeepsNoSourceAndALinkKeepsWhatWasFetched(t *testing.T) {
+	w := newWorld(t)
+	body, _ := json.Marshal(map[string]string{"title": "Willows", "text": sampleText})
+	rec := w.do(t, http.MethodPost, "/api/v1/documents", string(body))
+	wantStatus(t, rec, http.StatusCreated)
+	if _, err := w.store.Source(t.Context(), decodeBody[documentJSON](t, rec).ID); !errors.Is(err, store.ErrNoSource) {
+		t.Errorf("a paste's source = %v, want none", err)
+	}
+
+	page := `<html><head><meta property="og:title" content="Linked"></head><body><article><p>Kept as it came, ` +
+		`so a changed page cannot change what she saved.</p></article></body></html>`
+	w.api.Fetch = fakePage{contentType: "text/html; charset=utf-8", body: page}
+	rec = w.do(t, http.MethodPost, "/api/v1/documents", `{"url": "https://example.com/piece"}`)
+	wantStatus(t, rec, http.StatusCreated)
+	got, err := w.store.Source(t.Context(), decodeBody[documentJSON](t, rec).ID)
+	if err != nil || string(got) != page {
+		t.Fatalf("a link's source = %q, %v; want the page that was fetched", got, err)
+	}
+	if strings.Contains(string(got), "https://example.com/piece") {
+		t.Error("the address was kept as if it were the source")
+	}
+}
+
+func TestDeletingADocumentOverTheAPIDeletesItsSource(t *testing.T) {
+	w := newWorld(t)
+	rec := w.post(t, "/api/v1/documents?name=notes.txt", []byte(sampleText), "application/octet-stream")
+	wantStatus(t, rec, http.StatusCreated)
+	id := decodeBody[documentJSON](t, rec).ID
+	path := filepath.Join(w.dir, store.SourcesDir, id)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the source was not kept: %v", err)
+	}
+
+	wantStatus(t, w.do(t, http.MethodDelete, "/api/v1/documents/"+id+"?confirm=1", ""), http.StatusNoContent)
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("after the delete the source is %v, want gone", err)
 	}
 }

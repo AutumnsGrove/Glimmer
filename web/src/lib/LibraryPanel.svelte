@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Play from '@lucide/svelte/icons/play';
   import { resolve } from '$app/paths';
   import {
     api,
@@ -8,15 +9,31 @@
     type Doc,
     type DocumentSummary,
   } from '#lib/api.ts';
-  import { chapterState, chapterTitle, hasUnnarrated, STATE_LABEL } from '#lib/chapters.ts';
+  import {
+    chapterState,
+    chapterTitle,
+    hasUnnarrated,
+    leftToRecord,
+    STATE_LABEL,
+  } from '#lib/chapters.ts';
   import { kindLabel, formatDuration, isNarrated, readFraction } from '#lib/library.ts';
   import { voiceInfo } from '#lib/voices.ts';
+  import Confirm from './Confirm.svelte';
   import Cover from './Cover.svelte';
 
   // The laptop's detail panel (mockups/LibraryLaptop.dc.html): what the selected document is, how far it is
   // recorded and read, and the two things the shelf does to it. It reads the selected document's chapter list
   // and narration, never every row's.
-  let { doc, ondelete }: { doc: DocumentSummary; ondelete: () => void } = $props();
+  let {
+    doc,
+    ondelete,
+    onnarrate,
+  }: {
+    doc: DocumentSummary;
+    ondelete: () => void;
+    /** A job was asked for from here, so the shelf can ask what is recording now rather than at its next tick. */
+    onnarrate: () => void;
+  } = $props();
 
   let detail = $state<Doc | null>(null);
   let chapters = $state<Chapter[]>([]);
@@ -26,6 +43,7 @@
   let actionError = $state('');
   let narrating = $state(false);
   let started = $state('');
+  let ask = $state<Confirm>();
 
   $effect(() => {
     const id = doc.id;
@@ -73,11 +91,22 @@
       const { job } = await api.narrate(doc.id, { voice: detail?.voice || undefined, ...body });
       started =
         job.state === 'done' ? 'Already recorded, so nothing was asked for.' : 'Narration started.';
+      onnarrate();
     } catch (e) {
       actionError = messageOf(e);
     } finally {
       narrating = false;
     }
+  }
+
+  const left = $derived(leftToRecord(narration));
+
+  /**
+   * The rest of a book is hours of synthesis and possibly money, so the shelf asks first, in the same numbers the
+   * reader's contents list uses. A chapter is one chapter, and stays a single tap.
+   */
+  function rest() {
+    ask?.showModal();
   }
 </script>
 
@@ -99,7 +128,7 @@
     </div>
 
     <a class="resume" href={resolve('/read/[id]', { id: doc.id })}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+      <Play />
       {doc.progress ? `Resume at chapter ${resumeChapter}` : 'Start reading'}
     </a>
 
@@ -109,9 +138,15 @@
         {#each chapters as c (c.idx)}
           {@const state = chapterState(c.idx, current, narration[c.idx])}
           <li data-state={state}>
-            <span class="num">{c.idx + 1}</span>
-            <span class="title">{chapterTitle(c)}</span>
-            <span class="state">{STATE_LABEL[state]}</span>
+            <!-- A row opens the reader at that chapter, which is what `?chapter=` is for. A link rather than a
+                 button: it is a place, so the middle click, the copy and the keyboard all work for free. The route
+                 is resolved; the chapter is a query the route cannot carry. -->
+            <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+            <a href={`${resolve('/read/[id]', { id: doc.id })}?chapter=${c.idx}`}>
+              <span class="num">{c.idx + 1}</span>
+              <span class="title">{chapterTitle(c)}</span>
+              <span class="state">{STATE_LABEL[state]}</span>
+            </a>
           </li>
         {/each}
       </ol>
@@ -119,7 +154,7 @@
 
     <div class="actions">
       {#if hasUnnarrated(narration)}
-        <button class="rest" disabled={narrating} onclick={() => void narrate({})}>
+        <button class="rest" disabled={narrating} onclick={rest}>
           Narrate the rest in {voice.name}
         </button>
       {/if}
@@ -146,6 +181,14 @@
     </div>
   {/if}
 </aside>
+
+<Confirm
+  bind:this={ask}
+  title="Narrate the rest?"
+  body={`${left.chapters} ${left.chapters === 1 ? 'chapter' : 'chapters'} and ${left.sentences.toLocaleString('en-US')} ${left.sentences === 1 ? 'sentence' : 'sentences'} left, in ${voice.name}. It runs in the background and can take hours.`}
+  confirmLabel="Narrate"
+  onconfirm={() => void narrate({})}
+/>
 
 <style>
   .panel {
@@ -199,7 +242,7 @@
     text-decoration: none;
   }
 
-  .resume svg {
+  .resume :global(svg) {
     width: 1rem;
     height: 1rem;
     fill: currentColor;
@@ -230,13 +273,24 @@
   }
 
   li {
+    border-top: 1px solid var(--line);
+  }
+
+  li a {
     display: grid;
     grid-template-columns: 1.5rem 1fr auto;
     align-items: center;
     gap: 0.5rem;
-    min-height: 2.5rem;
-    border-top: 1px solid var(--line);
+    min-height: var(--target);
+    padding: 0 0.25rem;
+    border-radius: 0.5rem;
     font-size: 0.875rem;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  li a:hover {
+    background: var(--raised);
   }
 
   .num {

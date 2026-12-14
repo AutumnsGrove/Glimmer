@@ -1,4 +1,9 @@
 <script lang="ts">
+  import Bookmark from '@lucide/svelte/icons/bookmark';
+  import Check from '@lucide/svelte/icons/check';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Download from '@lucide/svelte/icons/download';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
   import { SvelteMap } from 'svelte/reactivity';
   import { markGroups, type Mark } from '#lib/bookmarks.ts';
   import { bookmarks } from '#lib/bookmarks.svelte.ts';
@@ -117,9 +122,7 @@
         class:on={filter === f.id}
         onclick={() => (filter = f.id)}
       >
-        {#if filter === f.id}<svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12.5l4.5 4.5L19 7.5" />
-          </svg>{/if}
+        {#if filter === f.id}<Check />{/if}
         {f.label}
       </button>
     {/each}
@@ -142,7 +145,7 @@
             <button class="row" data-kind={m.kind} onclick={() => go(m)}>
               {#if m.kind === 'bookmark'}
                 <span class="glyph" aria-hidden="true">
-                  <svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z" /></svg>
+                  <Bookmark />
                 </span>
               {:else}
                 <span class="glyph" aria-hidden="true" style="--mark: {line(m.color)}">
@@ -157,9 +160,7 @@
                 <span class="excerpt">{m.excerpt}</span>
                 {#if m.note}
                   <span class="note-line" style="--mark: {line(m.color)}">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M5 5h14v10H11l-4 4v-4H5z" />
-                    </svg>
+                    <MessageSquare />
                     {m.note}
                   </span>
                 {/if}
@@ -174,15 +175,11 @@
   {#if annotations.list.length > 0 && player.doc}
     <div class="export">
       <button onclick={() => void copyMarkdown()} disabled={copying}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="8" y="8" width="11" height="12" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h8" />
-        </svg>
+        <Copy />
         {copied ? 'Copied' : 'Copy Markdown'}
       </button>
       <button class="download" onclick={() => void downloadMarkdown()}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" />
-        </svg>
+        <Download />
         Download .md
       </button>
     </div>
@@ -227,7 +224,7 @@
     color: var(--pill-ink);
   }
 
-  .filters svg {
+  .filters :global(svg) {
     width: 1rem;
     height: 1rem;
     fill: none;
@@ -277,7 +274,7 @@
     color: var(--pill);
   }
 
-  .glyph svg {
+  .glyph :global(svg) {
     width: 1.375rem;
     height: 1.375rem;
     fill: none;
@@ -336,7 +333,7 @@
     line-height: 1.45;
   }
 
-  .note-line svg {
+  .note-line :global(svg) {
     flex: none;
     width: 0.9375rem;
     height: 0.9375rem;
@@ -380,7 +377,7 @@
     color: var(--pill-ink);
   }
 
-  .export svg {
+  .export :global(svg) {
     width: 1.25rem;
     height: 1.25rem;
     fill: none;

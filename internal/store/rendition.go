@@ -68,7 +68,9 @@ func (s *Store) PutRendition(ctx context.Context, r Rendition, now time.Time) er
 // Renditions returns the chapter's recording in this voice, in part order. An empty list is ErrNotFound's
 // meaning: nothing recorded whole.
 func (s *Store) Renditions(ctx context.Context, chapterID, specJSON string) ([]Rendition, error) {
-	rows, err := s.db.QueryContext(ctx,
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	rows, err := s.readDB().QueryContext(ctx,
 		`SELECT id, chapter_id, spec_json, part, parts_total, audio_path, bytes, duration_ms, cost_micros,
 		        sample_rate, channels, timing_json, timing_kind, engine, model, voice, created_at
 		 FROM renditions WHERE chapter_id = ? AND spec_json = ? ORDER BY part`, chapterID, specJSON)
@@ -104,7 +106,9 @@ func (s *Store) DeleteRenditionParts(ctx context.Context, chapterID, specJSON st
 
 // RenditionByID returns the part with this audio hash, which is what the URL carries.
 func (s *Store) RenditionByID(ctx context.Context, id string) (Rendition, error) {
-	r, err := scanRendition(s.db.QueryRowContext(ctx,
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	r, err := scanRendition(s.readDB().QueryRowContext(ctx,
 		`SELECT id, chapter_id, spec_json, part, parts_total, audio_path, bytes, duration_ms, cost_micros,
 		        sample_rate, channels, timing_json, timing_kind, engine, model, voice, created_at
 		 FROM renditions WHERE id = ?`, id))
@@ -141,6 +145,8 @@ type RenditionDuration struct {
 // cheap query the narration counts need: a chapter with a rendition is done, whatever its sentences say,
 // because there are no sentence rows to look at.
 func (s *Store) RenditionDurations(ctx context.Context, docIDs []string, specJSON string) ([]RenditionDuration, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	var out []RenditionDuration
 	const batch = 200
 	for start := 0; start < len(docIDs); start += batch {
@@ -159,7 +165,7 @@ func (s *Store) RenditionDurations(ctx context.Context, docIDs []string, specJSO
 		const tail = `) GROUP BY c.doc_id, c.idx
 		                HAVING COUNT(*) = MAX(r.parts_total) AND MIN(r.part) = 0`
 		//nolint:gosec // only "?" placeholders are joined in; every value is bound
-		rows, err := s.db.QueryContext(ctx, head+marks+tail, args...)
+		rows, err := s.readDB().QueryContext(ctx, head+marks+tail, args...)
 		if err != nil {
 			return nil, fmt.Errorf("read whole-chapter renditions: %w", err)
 		}
@@ -186,6 +192,8 @@ func (s *Store) RenditionDurations(ctx context.Context, docIDs []string, specJSO
 // recording cost is what it cost when it was made (D36). Every voice is counted, since the question is about
 // the money and not about which entry took it.
 func (s *Store) SpentBy(ctx context.Context, docIDs []string) (map[string]int, error) {
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
 	out := make(map[string]int, len(docIDs))
 	const batch = 200
 	for start := 0; start < len(docIDs); start += batch {
@@ -195,11 +203,15 @@ func (s *Store) SpentBy(ctx context.Context, docIDs []string) (map[string]int, e
 			args = append(args, id)
 		}
 		marks := "?" + strings.Repeat(",?", len(part)-1)
-		const query = `SELECT c.doc_id, SUM(r.cost_micros)
-		               FROM renditions r JOIN chapters c ON c.id = r.chapter_id
-		               WHERE c.doc_id IN (`
+		// What a reparse retired counts too: the money was spent on a recording whose chapter was replaced.
+		const query = `SELECT doc_id, SUM(micros) FROM (
+		                   SELECT c.doc_id AS doc_id, r.cost_micros AS micros
+		                   FROM renditions r JOIN chapters c ON c.id = r.chapter_id WHERE c.doc_id IN (`
+		const middle = `)
+		                   UNION ALL
+		                   SELECT doc_id, cost_micros FROM retired_spend WHERE doc_id IN (`
 		//nolint:gosec // only "?" placeholders are joined in; every value is bound
-		rows, err := s.db.QueryContext(ctx, query+marks+`) GROUP BY c.doc_id`, args...)
+		rows, err := s.readDB().QueryContext(ctx, query+marks+middle+marks+`)) GROUP BY doc_id`, append(args, args...)...)
 		if err != nil {
 			return nil, fmt.Errorf("read what narration cost: %w", err)
 		}
@@ -223,10 +235,14 @@ func (s *Store) SpentBy(ctx context.Context, docIDs []string) (map[string]int, e
 
 // SpentByChapter is the same sum, split by chapter index, for one document.
 func (s *Store) SpentByChapter(ctx context.Context, docID string) (map[int]int, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT c.idx, SUM(r.cost_micros)
-		 FROM renditions r JOIN chapters c ON c.id = r.chapter_id
-		 WHERE c.doc_id = ? GROUP BY c.idx`, docID)
+	ctx, cancel := readCtx(ctx)
+	defer cancel()
+	rows, err := s.readDB().QueryContext(ctx,
+		`SELECT idx, SUM(micros) FROM (
+		     SELECT c.idx AS idx, r.cost_micros AS micros
+		     FROM renditions r JOIN chapters c ON c.id = r.chapter_id WHERE c.doc_id = ?
+		     UNION ALL
+		     SELECT chapter_idx, cost_micros FROM retired_spend WHERE doc_id = ?) GROUP BY idx`, docID, docID)
 	if err != nil {
 		return nil, fmt.Errorf("read what each chapter of %s cost: %w", docID, err)
 	}

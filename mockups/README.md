@@ -18,7 +18,10 @@ opening a `.dc.html` straight in a browser shows raw placeholders. To view or ed
 
 The stills were rendered by substituting the default pill color (Amber) and the Appearance board's
 initial state into each board, then screenshotting in headless Chromium at the board's own size with
-the real Google Fonts. Regenerate them the same way after any change to a board.
+the real Google Fonts. Regenerate them the same way after any change to a board. Reset the body margin
+when you do: the stills before 2026-12-13 were captured with the browser's own 8 px margin, so their
+content sits 8 px right of the board's geometry and the right edge is clipped. `library-laptop.png` is
+the first one re-rendered without it.
 
 | Board | Width | Preview |
 |---|---|---|
@@ -36,8 +39,24 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
 | `Annotate.dc.html` | phone, a selection with its chip menu, an existing highlight with a note, the header's bookmark toggle | `previews/annotate-phone.png` |
 | `Note.dc.html` | phone, the note sheet: the quote, the note, the color, delete, cancel, save | `previews/note-phone.png` |
 | `Marks.dc.html` | phone, the Marks list: bookmarks, highlights and notes by chapter, with export | `previews/marks-phone.png` |
+| `Book.dc.html` | phone, the Book tab: what the recording adds up to, and the two things she can ask of the whole book | `previews/book-phone.png` |
+| `BookNarrating.dc.html` | phone, the same tab while a whole-book job runs: its count, its bar and its Stop | `previews/book-narrating.png` |
 | `Settings.dc.html` | phone, the build, updates, voice boxes and appearance | `previews/settings-phone.png` |
 | `AnnotateLaptop.dc.html` | laptop, the rail's Marks tab, the edit menu on an existing note, the bookmark button, two new keys | `previews/annotate-laptop.png` |
+
+## The icon board
+
+`Icon.html` is not a canvas board. It is a plain page that opens straight in a browser with no runtime
+and nothing fetched, because the Home Screen icon is judged under a launcher's crop and at 32 px rather
+than drawn on a board at three widths. It holds the direction for #99: a cream open book with six gold
+sparks drifting up over it, three small and low, two between, one twinkle at the crown, shown from 512
+down to 32, under the circle and squircle masks, and on a light and a dark Home Screen. The two masters it
+shows are `web/static/icon.svg` and `web/static/icon-maskable.svg`; the rest of the file set comes from
+`homelab/scripts/make_icons.sh`.
+
+The mark retires the evening star and the dashed text with the highlighted word (#101), which never read
+as anything but a label on a book. There is no lettering in the icon now, so the rename to Glimmer or to
+anything else never touches the art.
 
 ## Decisions the boards encode
 
@@ -55,6 +74,16 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
 - **Targets.** Every control is at least 44 px, including the seek bar and the sliders, which draw a 16 px thumb inside a 44 px hit row. The switch has a moving thumb, a check when on, and an On or Off label, so state never rests on color.
 - **Layout.** The current line sits in the middle of the screen, and the screen stays awake while audio plays. Phone has the transport in the thumb zone, iPad
   a floating transport, laptop a contents rail, the pane, and transport and voice on the right.
+- **The breakpoints are the design's, not the boards'.** 768 and 1280 (`web/src/lib/viewport.ts`). 1280 is the
+  laptop reader's own arithmetic: 280 px of contents, the 660 px text column and 340 px of marks and
+  transport add up to it. A window narrower than that gets the iPad shape, with its 640 px measure, because
+  the laptop shape has nowhere to go below it (#79). The boards are drawn at 1440; nothing is measured from
+  that number.
+- **Every layout has a door to Settings.** The phone's is the bottom navigation. The iPad and the laptop draw
+  no navigation at all, so the door is a button in the library's header row, beside search and add (#78). A
+  screen nobody can open is not done, however good it looks. `LibraryLaptop.dc.html` draws it, and its still
+  is rendered from it; the iPad's library is the phone board's single column with this header in place of the
+  nav, and it still has no board of its own.
 - **Placeholders.** The sample book is Moby-Dick (public domain). Titles, durations and percentages
   in the library are made up. The typeface choices on the Appearance board are not final.
 
@@ -64,16 +93,39 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
   underline in its own color, so it never looks like the read tint or the pill, and a note adds a small
   speech-bubble glyph after the text: the state is the underline and the glyph, and the color only says which.
   The four mark colors (Sky, Rose, Green, Violet) are separate from the pill color and do not change with it.
-- **Marks list.** One sheet on a phone, the rail's second tab on a laptop (Contents | Marks). Filters are
+- **Marks list.** One sheet on a phone, the rail's second tab on a laptop (Contents | Marks | Book). Filters are
   All, Bookmarks, Highlights, Notes, with the selected one carrying a check as well as its fill. Each row
   seeks on tap. Export is two buttons: Copy Markdown and Download .md.
-- **The header.** A phone's header has the bookmark toggle, Aa and More, as before; More opens the contents sheet, whose second tab is Marks, the same Contents | Marks pair as the laptop rail. The laptop pane's header has the
-  bookmark toggle beside Focus and Aa. The bookmark toggle is the one new control the bookmark slice builds.
+- **The book's own tab (S-slice, #83).** The third tab is what she can ask of the book rather than of the chapter in
+  front of her: four rows of fact (chapters, recorded length, what is left, and what the paid voice charged,
+  that last one only when it charged anything) and two actions. "Narrate the rest" is the whole book and is
+  the one action that asks first, in the numbers it will spend: a book is hours of synthesis and possibly
+  money. "Re-narrate chapter N" is the chapter on screen and takes one tap, because one chapter is not a
+  decision. While a job runs the first of those becomes "Stop narrating", which asks nothing: stopping is the
+  safe direction. Neither action is a one-item menu pretending to be one, and the tab has room for the
+  whole-book voice pass when that lands. While anything is recording, the actions are replaced by one row per
+  running job (what it covers, how far it has got, a bar, a Stop each), because the queue runs two and a
+  whole-book job used to run with no sign of it anywhere (`BookNarrating.dc.html`, #48).
+- **The header.** A phone's header has the bookmark toggle, Aa and More, as before; More opens the sheet, whose
+  tabs are Contents, Marks and Book, the same trio as the laptop rail. The laptop pane's header has the
+  bookmark toggle beside Focus and Aa. The bookmark toggle is the one new control the bookmark slice builds,
+  and the book's actions cost no control at all: they went into the tab rather than into a sixth button the
+  phone's header row has no room for.
 - **Keys on a laptop.** `H` highlights the selection and `N` opens the note.
+- **A chapter row is a door (#84).** The detail panel's chapters open the reader at that chapter, as every
+  other chapter row does: the reader carries `?chapter=3`, so a chapter can be linked to, bookmarked or pasted
+  into a note. The address bar keeps it true as she moves between chapters, without a history entry per chapter,
+  which is what makes the URL of a book worth copying. Junk in the query, or an index the book does not have,
+  falls back to where she left off. Rows are 44 px targets. The address also names the sentence she is on
+  (`&chunk=146`, and `&word=2` for a word in it), and a link carrying one opens on that word without playing and
+  without moving her saved position (D46). A `chunk` with no `chapter` is looked for in her saved chapter only.
 - **Confirmation.** Remove (the edit menu) and Delete (the note sheet) are destructive, so each asks first, with the
   same dialog the library's delete uses. That dialog is not part of these boards.
 - **Not drawn here.** The on-screen keyboard (the note sheet lifts above it), selection handles' hit areas
   beyond the system's own, and what a mark looks like on text the narration has not reached (it is the same).
+- **Icons.** The glyphs drawn on these boards are placeholders. The app uses Lucide (`@lucide/svelte`, bundled at
+  build time, D51), so where a board's drawing and the built icon differ, the built icon is the spec. The map is in
+  D51. The skip buttons keep their "15" as text over the icon.
 
 ## Not drawn yet
 

@@ -1,18 +1,25 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import X from '@lucide/svelte/icons/x';
+  import BookPanel from './BookPanel.svelte';
   import ContentsList from './ContentsList.svelte';
   import MarksList from './MarksList.svelte';
   import type { Player } from './player.svelte.ts';
 
-  // The phone's contents sheet. Its second tab is Marks (mockups/Marks.dc.html), the same Contents | Marks
-  // pair the laptop's rail carries, so there is one list of chapters and one list of marks behind both.
+  // The phone's contents sheet. Its other tabs are Marks (mockups/Marks.dc.html) and Book (mockups/Book.dc.html),
+  // the same trio the laptop's rail carries, so there is one list of chapters, one list of marks and one pair of
+  // book actions behind both.
   let { player, dialog = $bindable() }: { player: Player; dialog?: HTMLDialogElement } = $props();
 
   let list = $state<ContentsList>();
   let marksList = $state<MarksList>();
-  let tab = $state<'contents' | 'marks'>('contents');
+  let book = $state<BookPanel>();
+  let tab = $state<Tab>('contents');
 
-  /** Opens the sheet and reads how far each chapter is recorded, or the marks, which change while jobs run. */
-  export async function open(which: 'contents' | 'marks' = 'contents') {
+  type Tab = 'contents' | 'marks' | 'book';
+
+  /** Opens the sheet and reads the tab it opens on, which changes while jobs run. */
+  export async function open(which: Tab = 'contents') {
     tab = which;
     dialog?.showModal();
     await refresh();
@@ -20,10 +27,11 @@
 
   async function refresh() {
     if (tab === 'contents') await list?.reload();
-    else await marksList?.reload();
+    else if (tab === 'marks') await marksList?.reload();
+    else await book?.reload();
   }
 
-  function choose(next: 'contents' | 'marks') {
+  function choose(next: Tab) {
     tab = next;
     void refresh();
   }
@@ -49,14 +57,22 @@
         aria-controls="panel-marks"
         onclick={() => choose('marks')}
       >
-        {#if tab === 'marks'}<svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12.5l4.5 4.5L19 7.5" />
-          </svg>{/if}
+        {#if tab === 'marks'}<Check />{/if}
         Marks
+      </button>
+      <button
+        role="tab"
+        id="tab-book"
+        aria-selected={tab === 'book'}
+        aria-controls="panel-book"
+        onclick={() => choose('book')}
+      >
+        {#if tab === 'book'}<Check />{/if}
+        Book
       </button>
     </div>
     <button class="close" aria-label="Close" onclick={() => dialog?.close()}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      <X />
     </button>
   </header>
 
@@ -70,6 +86,9 @@
   </div>
   <div id="panel-marks" role="tabpanel" aria-labelledby="tab-marks" hidden={tab !== 'marks'}>
     <MarksList bind:this={marksList} {player} onnavigate={() => dialog?.close()} />
+  </div>
+  <div id="panel-book" role="tabpanel" aria-labelledby="tab-book" hidden={tab !== 'book'}>
+    <BookPanel bind:this={book} {player} onnavigate={() => dialog?.close()} />
   </div>
 </dialog>
 
@@ -161,7 +180,7 @@
     color: var(--pill-ink);
   }
 
-  .tabs svg {
+  .tabs :global(svg) {
     width: 0.9375rem;
     height: 0.9375rem;
     fill: none;
@@ -181,7 +200,7 @@
     background: transparent;
   }
 
-  .close svg {
+  .close :global(svg) {
     width: 1.375rem;
     height: 1.375rem;
     fill: none;

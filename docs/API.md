@@ -23,10 +23,12 @@ sends, what it gets, and the few places it differs from the sketch in `PLAN.md` 
 
 | | |
 |---|---|
-| `POST /api/v1/documents` | Three shapes. **JSON** `{"text": "...", "title": "..."}`, or `{"url": ...}`, which fetches that one page and reads its prose (see below). **A file**, as the raw request body with `?name=<filename>`, which is how an epub, a markdown file or a text file arrives: the name tells the box what it was given, because browsers send `application/octet-stream` for an epub as often as the right type. `.epub` gets its chapters from the book's own contents, `.md` from its level 1 and 2 headings, and `.txt` is one chapter. `201` with the document, or `200` with the existing one if the text, once normalised, is already saved. |
+| `POST /api/v1/documents` | Three shapes. **JSON** `{"text": "...", "title": "..."}`, or `{"url": ...}`, which fetches that one page and reads its prose (see below). **A file**, as the raw request body with `?name=<filename>`, which is how an epub, a markdown file or a text file arrives: the name tells the box what it was given, because browsers send `application/octet-stream` for an epub as often as the right type. `.epub` gets its chapters from the book's own contents, `.md` from its level 1 and 2 headings, and `.txt` is one chapter. `201` with the document, or `200` with the existing one if the text, once normalised, is already saved. A document and a list row carry `author`: an epub's creator, or an empty string for a paste, a link and a book that names nobody. A book added before the field existed gets it when it is read again (`reparse`). |
 | `GET /api/v1/documents` | `?limit=1..100` (50) `&cursor=`. `{"documents": [...], "next_cursor": "..." or null}`, newest first. A cursor is opaque. Each row has `id`, `title`, `source`, `word_count`, `chapters`, `chunks`, `narrated`, `duration_ms` and `progress`. `narrated` counts the chunks that need nothing more in the document's own voice (recorded, or with nothing to say), so `narrated == chunks` is a finished recording; `duration_ms` is the recorded length so far, or null before any; `spent_micro_usd` is what the paid fallback was billed for this book, in millionths of a dollar (D36), zero when the boxes narrated it; `progress` is as in the document, or null. |
 | `GET /api/v1/documents/{id}` | The document: `id`, `title`, `word_count`, `chunks`, `chapters` (`idx`, `title`, `level`, `start`, `end`), `progress` (`chunk`, `chapter`, `word`, `updated_at`, or null), `model`, `voice` (see below), `spent_micro_usd` (what the paid fallback was billed for it, in millionths of a dollar, D36) and `text`. `?text=none` leaves `text` out, for a client that takes one chapter at a time from its timeline. |
-| `DELETE /api/v1/documents/{id}` | Without `?confirm=1` it changes nothing and answers `409` with `would_remove` (`chunks`, `words`, `text_bytes`). With it, `204`. Recordings are never removed. |
+| `DELETE /api/v1/documents/{id}` | Without `?confirm=1` it changes nothing and answers `409` with `would_remove` (`chunks`, `words`, `text_bytes`). With it, `204`. Recordings are never removed; the saved copy of the file the document was made from is. |
+| `GET /api/v1/documents/{id}/search?q=<words>&limit=<n>` | The sentences of one document that hold every word typed, in document order: `{"query", "hits": [{"chunk", "chapter", "word", "start", "end", "text"}], "more"}`. `chunk`, `chapter` and `word` are the address a bookmark and a link use, so a hit opens where a link would (`word` is where the first typed word is, or 0); `start` and `end` are the sentence's offsets into the text; `text` is the sentence, cut at 240 characters. The words are matched case- and accent-blind, the last one as a prefix unless it is in double quotes, and a phrase in double quotes is kept whole. What is typed is words, never query syntax: `NOT`, a bare quote or a hyphen are not an error. `limit` is 20 by default and at most 50; `more` says there were further hits. A blank query is an empty list, a query over 200 characters, or with more than 12 words or phrases, is `400` (it is refused, not shortened), an unknown document is `404`. The index is derived from the sentences by triggers, so it follows a reparse and a delete in the same transaction. |
+| `POST /api/v1/documents/{id}/reparse` | Reads the document's saved file again with the parser as it is now and replaces its chapters and sentences in place, in one transaction. The id, title, source kind, creation date and saved file stay. Without `?confirm=1` it parses and changes nothing, answering `409` with `would_change` (`text_changed` and `before`/`after` for `chapters`, `chunks`, `words`). With it, `200`: `text_changed`, the same three pairs, `chunks_reused` (sentences whose exact text the old parse had, so their recordings are still valid), `position` (`none`, `kept`, `moved`, or `chapter` when her sentence is gone and she is at the start of its chapter), `bookmarks` and `annotations` (each `kept`, `moved`, `stale`) and a `message` sentence when her place moved. A stale highlight or bookmark is kept, never dropped. `409` when the document has no saved file ("upload the file again to replace it"), is being recorded, or would become exactly another document's text; `400` when the new parse has no text. |
 
 The id is the first 16 hex characters of the SHA-256 of the normalised text, so the same text is the same
 document wherever it is saved. `internal/ingest` reads the source into chapters and `text.Assemble` builds the
@@ -68,7 +70,7 @@ a chapter that does not exist; `404` for a document that does not.
 `GET /api/v1/jobs/{id}`:
 
 ```json
-{"id": "...", "document": "...", "state": "queued|running|done|failed", "model": "kokoro-82m",
+{"id": "...", "document": "...", "state": "queued|running|done|failed|cancelled", "model": "kokoro-82m",
  "voice": "af_heart", "chapter": null, "attempts": 1, "done": 3, "total": 3, "last_error": "",
  "created_at": "...", "finished_at": null, "retry_at": null}
 ```
@@ -78,6 +80,28 @@ again then (growing waits, eight attempts). `failed` is final and `last_error` s
 not have, or the eighth failed attempt. `done` and `total` count speakable sentences, and a sentence that
 repeats counts once for each place it appears, so a finished job always reads `done` of `total`. A line of
 asterisks has nothing to say and is not counted.
+
+`GET /api/v1/documents/{id}/jobs` lists what is narrating for that document, newest first:
+`{"jobs": [{"id", "document", "state", "model", "voice", "chapter", "attempts", "done", "total", ...}]}`. It is
+only what is still to come, `queued` or `running`, because a player asks it to find the narration it was
+following and to draw its progress (#48). A document with nothing under way answers `{"jobs": []}`, and a
+document that does not exist is `404`. A job that has finished is not in the answer, so a client that needs to
+know how one ended asks `GET /jobs/{id}` for it.
+
+`GET /api/v1/jobs` is the same list for the whole library, newest first and in the same shape: every job that
+is `queued` or `running`, whichever book it belongs to. The shelf asks it to say which books are being recorded,
+so it is one request however many books there are, and a quiet box answers `{"jobs": []}`. Each job's
+`document` says which book it is for.
+
+`POST /api/v1/jobs/{id}/cancel` stops a job that has not finished and answers `200` with `{"job": {...}}`, its
+state `cancelled` and its `finished_at` set. It stops between sentences, never mid-render, and every sentence
+already recorded stays in the vault: the audio is a cache, so asking for the same narration again reuses all of
+it and spends nothing on those sentences. `done` keeps the count it reached, which is how far a stopped job got.
+
+A stopped job is not a failed one. It is not retried, it does not increment `attempts`, and `last_error` is left
+empty, because nothing was refused and something was deliberately stopped. Asking twice is `200` with the same
+job, so a client that lost an answer can simply ask again. It is `409` for a job that has already finished and
+`404` for one that does not exist.
 
 `GET /api/v1/documents/{id}/narration` says how far each chapter is recorded in the document's voice, for a
 contents list: `{"model", "voice", "chapters": [{"idx", "chunks", "narrated", "duration_ms", "spent_micro_usd"}]}`. A chapter's spend is what the provider charged for its recording, in millionths of a dollar, zero when a box narrated it (D36). It is separate
@@ -91,11 +115,15 @@ right one without knowing where each chapter's sentences begin; `PUT .../progres
 
 ```json
 {"chapter": {"idx": 0, "title": "...", "level": 1, "start": 0, "end": 70},
- "model": "kokoro-82m", "voice": "af_heart", "chunks": 3, "narrated": 3, "ready": true,
+ "model": "kokoro-82m", "voice": "af_heart", "chunks": 3, "narrated": 3, "ready": true, "first_chunk": 0,
  "duration_ms": 2600, "audio": "/audio/assembly/<hash>", "audio_bytes": 71,
  "parts": [],
  "words": [[0, 3, 0, 200, 0, 0], [4, 8, 200, 400, 0, 1]]}
 ```
+
+`first_chunk` is the document-wide index of the chapter's first speakable sentence, or `-1` for a chapter with
+nothing to read. It is what a client needs to save a reading position in a chapter that has not been recorded
+yet, where `words` is empty because there is no audio to time.
 
 Each word is `[start, end, start_ms, end_ms, chunk, index]`: byte offsets into the document text, milliseconds
 into the chapter audio, and the sentence number and the word's place in it, which is what `progress` takes.

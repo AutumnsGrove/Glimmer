@@ -6,11 +6,11 @@ Vesper turns any medium into clean text, narrates it in a voice you chose, and m
 each word as the audio plays. You read and listen at the same time, which is the thing that makes
 reading possible on a bad attention day.
 
-**Status:** stage 1, a way in, is built: CI publishes a multi-arch image, the box pulls it by digest and
-serves it behind `tailscale serve`. S1, the player, is the work in hand: paste text, narrate through two
-voice boxes, and read along with the highlight is all live on the box, and the layouts for the iPad and
-the laptop are next. S2, ingest, has not started. The plan is still the source of truth for **what** and
-**why**.
+**Status:** S1, the player, is done: the reading pane, the transport, resume, and every screen at 390, 1024
+and 1440. S2, ingest, is in hand: txt, md and epub land in Go, and the url pass lands next. S3, the library,
+and S7, annotations, are done. S4, the voice box, has both boxes in the chain and the catalogue editor and
+re-narrate left. S5, the vault, and S6, a consumer, have not started. S8 is an idea, and S9's spike is done with
+its design next. The plan is still the source of truth for **what** and **why**.
 **Repo:** [github.com/AutumnsGrove/vesper](https://github.com/AutumnsGrove/vesper), public, MIT
 **Port:** 8900, reserved 2026-12-07. Loopback only; `tailscale serve` is the only way in.
 **Box doc:** [homelab/docs/vesper.md](https://github.com/AutumnsGrove/homelab/blob/main/docs/vesper.md)
@@ -1107,6 +1107,13 @@ document's position, resets the audio and the state, and loads the new one ("rep
 replace uses, because the instance is the tab's player and must stay usable; `destroy()` is the one final
 teardown, on the tab closing, and is idempotent. A route change is neither.
 
+*One exception to keep, and it settles #84.* A link that names a chapter (`/read/{id}?chapter=3`) is a request
+for that chapter, so `keep` still adopts the player and does not reload, but it moves to the named chapter and
+does not start playback: the link asked where to open, not to listen. Without this, arriving from the shelf's
+own chapter rows would show the word that is playing and ignore the row that was tapped. An index the document
+does not have falls back to the saved position, and the address bar is kept true with `replaceState` as she
+moves, so a book's URL always names where she is without a history entry per chapter.
+
 *What the layout draws.* The mini player and the bottom navigation live above the routes, so they outlive every
 screen: the mini player on the phone and the iPad when a document is loaded (title, chapter, play/pause, a
 thin progress line, and a tap back to the reader), hidden on the reader itself, and the bottom navigation on
@@ -1117,6 +1124,164 @@ draws neither. Both are drawn in `mockups/Library.dc.html` and the still is re-r
 handlers are the player's own; a seek forward or back is fifteen seconds, the transport's own step. Nothing
 here touches the chapter-growth rules: the newest recording is still taken up only when the loaded file is
 drained or a seek lands past its end (#47, #53), and `audio.ts` and its tests are unchanged.
+
+**D43 — A job belongs to the document, and the player adopts what is running.** Settled 2026-12-14, in the
+build of #48.
+
+*Why it changed.* The player used to hold one job, assigned by whatever started it and dropped by a chapter
+change or a reload. That made a running narration invisible: after a refresh nothing knew a job existed, so a
+book quietly kept recording while the screen said it had stopped, and a whole-book job started from the contents
+list had nowhere to show how far it had got. It also made the stop unreliable, because the job it reached was
+whichever one the player happened to hold.
+
+*The shape.* A job belongs to the document. `GET /api/v1/documents/{id}/jobs` answers with the ones still to
+come, `queued` and `running`, newest first, and the player asks it when a book opens and once a second while
+anything is. The list is the truth: the job a control acts on is derived from it (this chapter's, else a
+whole-book one, else the newest) rather than assigned, so no second action can take the first one's controls
+away. One timer per document, not one per job, and a job that has gone is asked about once so a failure can say
+why. A background re-read of the chapter is not an alarm: it retries on the next tick rather than reporting a
+failed poll as the box being unreachable.
+
+*Where it shows.* The book tab lists every running job with its own count and a Stop each, because the queue
+runs two; the transport says "recording the rest of the book, 40 of 300 sentences" for a job that covers more
+than the chapter on screen. Two widths, one component.
+
+*The position.* A chapter she opens is where she is, even before a word plays, so a reload reopens it rather than
+wherever the last played word was. A chapter a *link* named does not move her position, which is D41's exception
+read the other way: following someone else's link is not settling into a page.
+
+**D51 — The icons are Lucide, bundled at build time, and the boards' hand-drawn glyphs are placeholders.** Settled 2026-12-14, on Autumn's say that the app's icons looked homemade.
+
+*The choice.* Every inline `<svg>` in the app (about 45, copied between 16 components, each with its own path data and stroke) is now a Lucide icon imported one by one from `@lucide/svelte` (ISC licence, a devDependency like the `@fontsource` fonts). Vite tree-shakes them into the embedded build: nothing is fetched at runtime, so the rule in `docs/STANDARDS.md` §5 (no third-party icon at runtime, bundled or absent) holds, and `scripts/check-no-external.mjs` still passes. The cost is about 12 KB on the uncompressed build.
+
+*The map.* close X; selected Check; back ChevronLeft; shelf and Library Library; Reading BookOpenText; Settings Settings; search Search; add Plus; row menu Ellipsis; play and pause Play and Pause; skip RotateCcw and RotateCw with a 15 set over them; bookmark Bookmark; note MessageSquare; highlight Highlighter; copy Copy; save Download; remove Trash2; contents TextAlignStart; focus Focus.
+
+*What stayed.* The skip number is a text span over the icon, because Lucide has no turn arrow with a number in it. The cover and the `Aa` button are type, not icons. Sizes and stroke widths are still set per place by CSS, so the 44 px targets are untouched.
+
+*The boards.* `mockups/*.dc.html` still draw the old glyphs. They are exported canvases, and redrawing 40 of them by hand would fake a fidelity the build does not need; `mockups/README.md` says so, and names Lucide as the icon set the boards stand for. The next time a board is re-exported it should use Lucide's own paths.
+
+**D50 — Search inside a book is a derived index over the sentences, and it cannot go stale.** Settled 2026-12-14, in the build of #70's server half.
+
+*The choice.* FTS5, as #70 asked, over the `chunks` table: an external-content virtual table (`chunks_fts`, migration 0011) that stores no text of its own, kept by triggers on insert, update and delete of the sentences it describes. FTS5 is in the `modernc.org/sqlite` build with `CGO_ENABLED=0`; a store test fails with that sentence if it is ever not. The unit is the sentence because that is what a position, a bookmark and a link already address (D25, D37, D46), so a hit opens the way they do and there is no second coordinate space.
+
+*Why it cannot go stale.* A reparse (D48) deletes and re-inserts a document's sentences in one transaction and the triggers rebuild the index in it, so nothing can find text that is gone or point at an old offset; a delete cascades the same way. A hit is read back from the live `chunks` row, never from the index. Books already on the shelf are indexed once, by the migration.
+
+*What a query is.* Words. Each word is quoted before it reaches FTS5 and a phrase in double quotes is kept whole, so `NOT`, a stray quote or a hyphen is never syntax and never a 500. All words must be present, the last bare one is a prefix so results follow the typing, case and accents fold, and a query is bounded (200 characters, 12 words or phrases, 50 hits) and one over a bound is refused with a 400, never shortened, because a shortened query would return sentences that lack a word that was typed. The `word` of a hit is worked out from the same parse as the query, so it is the first word that is the first thing typed, whole for an earlier term and a prefix only for the last. Results come in document order, not by rank: in a book she is looking for where, not which is best.
+
+*Not done.* The reader has no search box yet: it needs a mockup first (D26) and a place in the reading pane, and that is the next slice. Semantic search over embeddings is a later decision, because embedding a book sends its text off the box (it would be hers to start, per document, like #40).
+
+**D49 — A document knows its author, from the file and nothing else.** Settled 2026-12-14, in the build of #87's offline half.
+
+*The choice.* An epub's package file names its creator and the parser already read it, then threw it away. It is now `docs.author` (migration 0010), carried by `FromDoc`, listed and returned by the API, and drawn as the line under a title on the shelf, which is where `mockups/Library.dc.html` already puts it; the search box finds an author as it finds a title. It is catalogue data on the row, never part of the text, the hash or an offset.
+
+*What it is not.* No network and no new outbound host: this is not the Open Library idea in #87, which stays its own decision. No cover image either: the drawn cover stays, and an image from the file would need a bounded, sniffed, same-origin endpoint of its own. A paste, a link and a book that names nobody have an empty author and the row shows nothing rather than a guess.
+
+*Books already on the shelf.* They have no author until they are read again: a reparse (D48) takes the new parse's author, and one that finds none leaves what the row had.
+
+**D48 — A reparse is an explicit replace, and the words decide where her marks go.** Settled 2026-12-14, in the build of #42's second half.
+
+*The choice.* `POST /api/v1/documents/{id}/reparse` reads the file D47 kept with the parser as it is today and replaces the chapters and sentences of the same row, in one transaction. It is not a new document, so D11 stands: the id stays, and it is the hash of the old text, not the new, while the row stores the new text's hash. Chapter and sentence ids are built from the row's id (`FromDocAs`) so nothing that points at them moves. The title, source kind, creation date and saved file stay; the title changes only if it was empty.
+
+*Her marks.* Everything of hers that hung on a sentence is read before the old sentences go and written back after the new ones exist, by the words and never by the old offsets, because a parser fix can move every offset. A place or bookmark looks for its whole sentence (nearest occurrence wins when a sentence repeats), then for the first word at or after it that survives with the few words after it, then falls back to the start of the chapter with the same title. The answer says `kept`, `moved` or `chapter`, and a `chapter` fallback is told to her in a sentence. A highlight is found by its quote, nearest first; one whose words are gone keeps its old offsets and reads as stale, which `annotations` already does on every read. Nothing is dropped.
+
+*Audio.* Segments are keyed by text and voice, so a sentence the new parse shares with the old one costs nothing to narrate again; a changed sentence costs one recording. A paid whole-chapter rendition does not carry over, because it hangs on the chapter row and its timings name sentences that may have moved. What it cost does (D36): before the chapters go, each chapter's bill is written to `retired_spend` (migration 0009), which `SpentBy` and `SpentByChapter` add to the live renditions, so a reparse, even one that changes nothing, never resets what a book cost. The audio files stay in the vault, as they do for a deleted document.
+
+*The id is not the hash any more.* After a reparse the row keeps `hash(old text)[:16]` while it stores the new text's hash, so the old text uploaded again is a new document whose id is taken. `AddDocument` gives it the old id plus the first eight characters of its own hash, rekeying its chapters and sentences, rather than overwrite the first document's saved file and then fail on the key.
+
+*What stops it.* No saved file is a `409` that says to upload the file again; a text-only re-chunk could not recover an epub's chapters, so there is none. A queued or running recording is a `409`, because the sentences it is for are about to change. A new text equal to another document's is a `409`. Without `?confirm=1` it only parses and reports what would change, as delete does.
+
+*Judge call: no snapshot.* The runbook asks for a snapshot first. The replace is one transaction, so a failure of any kind leaves the old document whole, and a test pins that; a `VACUUM INTO` of the whole library before each reparse would add seconds and a second copy of every book for a guarantee the transaction already gives. The nightly snapshot is still the answer to "the parser was wrong and I want the old text".
+
+**D47 — What she uploaded is kept, and it is hers, not a cache.** Settled 2026-12-14, in the build of #42's first half.
+
+*The choice.* A reparse needs the original bytes, and the text in the database is already a reading of them. So an
+upload is saved as `data/sources/<doc-id>`, one file per document, mode `0600` in a `0700` directory, and the
+document row's `source_ref` says `sources/<doc-id>`. It is not under `data/audio/`: audio may be deleted and rebuilt,
+this may not, because nothing can rebuild a file she chose.
+
+*What is kept.* A file upload keeps its own bytes, byte for byte, bounded by the 25 MiB upload cap (the store
+refuses a larger one, and a test pins the two numbers together). A paste has no source. A link keeps the page that was
+fetched, not the address, so a reparse never goes back to the network; the content type is not kept, which slice 5
+must guess from the bytes.
+
+*The lifecycle.* The file is written inside the add transaction after the duplicate check and before the insert, and
+removed if the insert does not commit, so a failed add leaves nothing behind. A duplicate keeps the first source; a
+second upload of the same text does not replace it. Delete moves the file aside inside the row's delete transaction and removes it after the commit, so a re-add of the same text cannot lose its own file; a file
+already gone is fine, and one that cannot be removed is a warning, not a failed delete, because the document is
+already gone.
+
+*Not done here.* No endpoint reads it yet: the verb is the next slice. The nightly backup does not copy
+`data/sources/`, and `docs/BACKUP.md` says so; whether other people's books should leave the box is the owner's call.
+
+**D46 — A link lands on a sentence, and the sentence is a chunk and a word.** Settled 2026-12-14, in the build of #92.
+
+*The choice.* The question was a chunk and a word, or a byte offset. The reader's URL carries the chunk and the
+word: `/read/{id}?chapter=3&chunk=146&word=2`, and `?chunk=146` alone is the start of that sentence. It is what a
+saved position and a bookmark already store (D25), so a bookmark's own link needs no conversion. A highlight is
+named by the sentence its first word is in, which the reader can say from the chapter's words, so a byte offset is
+not accepted: it would be a second way to say the same thing, with its own parser. One parser (`placeFrom`, beside
+`chapterFrom`) and one rule.
+
+*What it does.* The book opens on that chapter and puts that word under her, paused, and the same when the tab already holds the book (a link followed from the mini player). A place carries no chapter of its own, so it is looked for in the chapter that opens: the one `chapter` names, else her saved one. The address bar always writes both for a book with chapters, and a hand-written `?chunk=` on its own lands only when the sentence is in her saved chapter; finding the chapter from a chunk would cost a request for every book's chunk counts, and is not worth it for a link nobody generates. It is D41's exception again:
+a link says where to open and never starts playback, and the place a link names is not a place she has settled in,
+so it is not written as her position until she plays or seeks there. A chunk the chapter does not have, one that
+is not recorded yet, a word past the end of its sentence or junk is not a place: the chapter opens and the saved
+position is left alone, which is what a stale link should do.
+
+*The address bar.* It names where she is by `replaceState`: the chapter on screen and the sentence the current
+word is in (a one-chapter document names only the sentence). It changes with the sentence, not the word, so it
+moves a few times a minute. The address is read from the browser and not from `page.url`, which `replaceState`
+leaves behind: a guard that read `page.url` never saw its own write, so a book opened without a `?chapter=`
+rewrote its address forever and froze the tab.
+
+*What it fixes on the way.* Opening a chapter by a link, and any open that fell back to the chapter's first word,
+used to save that first word as her position when she left, which was the very thing D41's exception forbids.
+The word an audio load puts under her after a link is now held as the link's, not hers.
+
+*Not done.* A bookmark row that copies its own link. Rows are one button, a copy control inside would be a second
+control in a button or a restructure of the row, and the board would change with it; the address bar is the link
+to copy for now.
+
+**D45 — A start does not burn an attempt, and the chain is where that is decided.** Settled 2026-12-14, in the
+build of #57.
+
+*Why it changed.* A container that has just started can fail its first probes because its networking is not up,
+with nothing wrong with the box or the provider. All three entries failed inside four seconds, the job went back
+to the queue with `attempts` at 3, and a few updates spread over a long book could fail it for good without one
+real error.
+
+*The choice.* Of the issue's two shapes, a grace period in the chain, not a service that stops counting. The chain
+is the only place that knows *why* nothing answered: a probe that could not connect is a request that sent and
+billed nothing. The service only sees "no voice", and teaching it to forgive some of those would also forgive the
+real ones. So the service is unchanged, `attempts` still counts every claim, and the eighth attempt still fails a
+job (a test pins that).
+
+*The shape.* `Options.StartGrace` is a window after the chain is built, 30 seconds in the server and none by
+default. Inside it a probe that fails is logged and not counted against the breaker, and a pass over the chain
+that found nobody only because of such probes is repeated after two seconds instead of being returned. So the
+run waits out the start-up and the job never sees it. Only probes are forgiven: a render that fails was sent
+somewhere, and counts as before. Past the window the first pass is the only one, exactly as before. A stop or a
+shutdown ends the wait at once.
+
+*What it costs.* A box that is truly down at start delays a run by up to the grace, once per process, before the
+paid fallback is considered for that sentence. That is the price of not mistaking a start-up for an outage.
+
+**D44 — The shelf reports what is happening, not only what has happened.** Settled 2026-12-14, in the build of the
+second half of #48.
+
+*Why it changed.* A book being narrated said "Part narrated, 62%" on the shelf, which is stored narration and not
+what is going on. D43 made a running job visible in the player; the shelf was still blind to it.
+
+*The shape.* `GET /api/v1/jobs` answers every job still to come across the library, newest first, in the shape the
+document-scoped list already has. The status line is a function of the stored narration *and* the book's active
+job: "Narrating, N%" while one runs, "Waiting to narrate" while one is queued, and the stored wording otherwise.
+N is the job's own count, never a guess, and never 100 while it runs. A job counts for its book whatever the
+filter hides.
+
+*Polling.* One request for the whole shelf, every five seconds, only while any book is recording, and none when
+nothing is. A narration started from the shelf's own panel asks at once, so the first job arms the timer; one started
+on another device while the shelf is open and quiet is seen the next time the shelf loads. A failed ask leaves what was shown. When a book that was recording is no longer, the shelf reads its
+counts again.
 
 **D42 — The app asks for an update, and never performs one.** Settled 2026-12-13, in the build of U6, which is
 the app's half of D20.

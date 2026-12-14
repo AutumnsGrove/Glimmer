@@ -1,4 +1,5 @@
 <script lang="ts">
+  import X from '@lucide/svelte/icons/x';
   import { onMount } from 'svelte';
   import { api, type Catalogue } from '#lib/api.ts';
   import type { Player } from '#lib/player.svelte.ts';
@@ -47,7 +48,7 @@
   <header>
     <h2 id="voice-title">Voice</h2>
     <button class="close" aria-label="Close" onclick={() => dialog?.close()}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      <X />
     </button>
   </header>
 
@@ -179,7 +180,7 @@
     background: transparent;
   }
 
-  .close svg {
+  .close :global(svg) {
     width: 1.375rem;
     height: 1.375rem;
     fill: none;

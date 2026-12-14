@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
   import { api, messageOf, type Catalogue, type SystemInfo, type UpdateState } from '#lib/api.ts';
@@ -90,7 +91,7 @@
 <main>
   <header>
     <a class="back" href={resolve('/')} aria-label="Back to the library">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+      <ChevronLeft />
     </a>
     <h1>Settings</h1>
   </header>
@@ -201,7 +202,7 @@
     color: var(--text);
   }
 
-  .back svg {
+  .back :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;

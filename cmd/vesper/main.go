@@ -245,7 +245,7 @@ func voiceChain(env map[string]string, logger *slog.Logger) (*voice.Chain, error
 		}
 		drivers = append(drivers, paid)
 	}
-	return voice.NewChain(drivers, voice.Options{Logger: logger}), nil
+	return voice.NewChain(drivers, voice.Options{Logger: logger, StartGrace: voice.DefaultStartGrace}), nil
 }
 
 // snapshot is the subcommand the update watcher calls before it replaces the image. It writes

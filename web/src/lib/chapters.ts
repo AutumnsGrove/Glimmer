@@ -34,6 +34,109 @@ export function hasUnnarrated(list: readonly ChapterNarration[]): boolean {
   return list.some((n) => n.chunks > 0 && n.narrated < n.chunks);
 }
 
+/**
+ * What is left to record, for the confirm that comes before asking for it: the chapters with something missing,
+ * and the sentences inside them. A whole book is hours of synthesis and possibly money, so the number she is
+ * agreeing to is the number on the button's dialog rather than a guess.
+ */
+export function leftToRecord(list: readonly ChapterNarration[]): {
+  chapters: number;
+  sentences: number;
+} {
+  let chapters = 0;
+  let sentences = 0;
+  for (const n of list) {
+    if (n.chunks <= 0 || n.narrated >= n.chunks) continue;
+    chapters++;
+    sentences += n.chunks - n.narrated;
+  }
+  return { chapters, sentences };
+}
+
+/**
+ * What the whole book adds up to: how much audio exists, and what the paid fallback charged for it (D36). A
+ * stopped job leaves both short of the book, which is the honest answer rather than a lie about the total.
+ */
+export function bookTotals(list: readonly ChapterNarration[]): {
+  durationMs: number;
+  spentMicroUSD: number;
+} {
+  let durationMs = 0;
+  let spentMicroUSD = 0;
+  for (const n of list) {
+    durationMs += n.duration_ms;
+    spentMicroUSD += n.spent_micro_usd;
+  }
+  return { durationMs, spentMicroUSD };
+}
+
+/** True when this one chapter has nothing left to record. */
+export function chapterComplete(n: ChapterNarration | undefined): boolean {
+  return !!n && n.chunks > 0 && n.narrated >= n.chunks;
+}
+
+/**
+ * The chapter a link names, when it names one. A reader URL can carry `?chapter=3`, which is how a chapter row on
+ * the shelf, a bookmark or a pasted link lands where it points. Junk is not a chapter and neither is a negative
+ * index; an index past the end of the document is caught where the document is known, not here.
+ */
+export function chapterFrom(value: string | null): number | null {
+  return wholeNumber(value);
+}
+
+/** A sentence a link names: its number in the document and a word in it (the first, when the link says none). */
+export interface Place {
+  chunk: number;
+  word: number;
+}
+
+/**
+ * The sentence a link names, when it names one: `?chunk=146` for the start of a sentence, `?chunk=146&word=2` for
+ * a word in it. It is the coordinate a saved position and a bookmark already carry (D25), so a bookmark's own
+ * link needs no conversion, and a highlight is named by the sentence its first word is in. A byte offset is
+ * deliberately not accepted: it would be a second way to say the same thing.
+ *
+ * Junk is not a place: a chunk that is not a whole number from 0, or a word that is present and not one, names
+ * nothing, and the book opens where she left off. A sentence the document does not have, or a word past the end
+ * of its sentence, is caught where the words are known, not here.
+ */
+export function placeFrom(chunk: string | null, word: string | null): Place | null {
+  const c = wholeNumber(chunk);
+  if (c === null) return null;
+  if (word === null || word.trim() === '') return { chunk: c, word: 0 };
+  const w = wholeNumber(word);
+  return w === null ? null : { chunk: c, word: w };
+}
+
+function wholeNumber(value: string | null): number | null {
+  if (value === null || value.trim() === '') return null;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/**
+ * The query the address bar should carry for where she is: the chapter on screen (null for a document with one,
+ * which needs none) and the sentence the current word is in (null before a word is current). Null when the
+ * address already says so, which is how a link's own `word` survives until she reads out of its sentence, and how
+ * the address is left alone while a link is still landing. Only these two are ever written; nothing else the
+ * page was opened with is kept, because the address is a statement of where she is and not a record of how she
+ * got there.
+ */
+export function addressFor(
+  chapter: number | null,
+  chunk: number | null,
+  now: Pick<URLSearchParams, 'get'>,
+): string | null {
+  const chapterOk = chapter === null || now.get('chapter') === String(chapter);
+  const chunkOk = chunk === null || now.get('chunk') === String(chunk);
+  if (chapterOk && chunkOk) return null;
+  const query = new URLSearchParams();
+  if (chapter !== null) query.set('chapter', String(chapter));
+  if (chunk !== null) query.set('chunk', String(chunk));
+  const text = query.toString();
+  return text === '' ? '' : `?${text}`;
+}
+
 /** The chapter after this one, or null at the end of the book. */
 export function nextChapter(count: number, idx: number): number | null {
   return idx + 1 < count ? idx + 1 : null;

@@ -686,7 +686,7 @@ func TestOnlyOneCallRunsPerKeyAndLateCallersShareItsOutcome(t *testing.T) {
 	errs := make([]error, 6)
 	for i := range errs {
 		wg.Go(func() {
-			errs[i] = f.do("same", func() error {
+			errs[i] = f.do(t.Context(), "same", func() error {
 				runs.Add(1)
 				<-gate
 				return boom
@@ -707,7 +707,7 @@ func TestOnlyOneCallRunsPerKeyAndLateCallersShareItsOutcome(t *testing.T) {
 			t.Errorf("caller %d got %v, want the shared outcome", i, err)
 		}
 	}
-	if err := f.do("same", func() error { return nil }); err != nil {
+	if err := f.do(t.Context(), "same", func() error { return nil }); err != nil {
 		t.Errorf("the next call for a finished key = %v, want it to run afresh", err)
 	}
 }
@@ -734,4 +734,161 @@ func pasteText(t *testing.T, title, raw string) (store.NewDocument, error) {
 		return store.NewDocument{}, err
 	}
 	return FromDoc(doc)
+}
+
+func TestAStopEndsAJobBetweenSentencesAndKeepsWhatItRecorded(t *testing.T) {
+	r := newRig(t)
+	reached := make(chan struct{})
+	var once sync.Once
+	r.voice.hook = func(ctx context.Context, n int, _ voice.Request) error {
+		if n == 1 { // the second sentence: hold it open until the job is stopped
+			once.Do(func() { close(reached) })
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	r.start(t)
+	doc := r.add(t, story)
+	job, _, err := r.svc.Narrate(t.Context(), doc.ID, defaultSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	<-reached
+	stopped, err := r.svc.Cancel(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stopped.State != store.JobCancelled {
+		t.Fatalf("cancelled job = %+v, want it cancelled", stopped)
+	}
+
+	// The sentence in flight is abandoned, not finished, so the stop costs one call and records nothing of it.
+	deadline := time.Now().Add(5 * time.Second)
+	for len(r.voice.spoken()) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	after, err := r.store.Job(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A stop is not an attempt and not a failure: the worker records nothing after the cancel wrote the state.
+	if after.State != store.JobCancelled || after.Attempts != 1 || after.Done != 1 {
+		t.Errorf("stopped job = %+v, want cancelled, attempt 1, one sentence done", after)
+	}
+	if after.LastError != "" {
+		t.Errorf("stopped job's reason = %q, want none: she stopped it, nothing failed", after.LastError)
+	}
+	if n := len(r.voice.spoken()); n != 2 {
+		t.Fatalf("%d synthesis calls, want 2: the first sentence and the one that was stopped", n)
+	}
+
+	// Asking again is a new job that reuses the sentence already recorded, and spends nothing on it.
+	r.voice.hook = nil
+	second, created, err := r.svc.Narrate(t.Context(), doc.ID, defaultSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created || second.ID == job.ID {
+		t.Fatalf("a repeat ask = %+v, created %v; want a new job", second, created)
+	}
+	finished := r.await(t, second.ID, store.JobDone)
+	if finished.Done != 3 {
+		t.Errorf("the second job = %+v, want 3 of 3", finished)
+	}
+	if n := len(r.voice.spoken()); n != 4 {
+		t.Errorf("%d synthesis calls in total, want 4: the stopped job's first sentence must not be recorded twice", n)
+	}
+}
+
+func TestAWaitingCallerDoesNotInheritACancellation(t *testing.T) {
+	var f flight
+	leading := make(chan struct{})
+	stopped := make(chan struct{})
+	reborn := make(chan struct{})
+	release := make(chan struct{})
+	var shared, third atomic.Int64
+
+	// The call that owns the key, cancelled by her stop: it fails with a cancellation that belongs to it alone.
+	stoppedCtx, stop := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	var stoppedErr, waitingErr, thirdErr error
+	wg.Go(func() {
+		stoppedErr = f.do(stoppedCtx, "same", func() error {
+			close(leading)
+			<-stopped
+			return context.Canceled
+		})
+	})
+	<-leading
+	// The waiter: its own context is alive, so the cancellation it sees is not its outcome. It goes round again
+	// and leads the retry itself, which is what this test is about. It needs a moment to pile up behind the call
+	// that is running, as in the test above.
+	wg.Go(func() {
+		waitingErr = f.do(t.Context(), "same", func() error {
+			shared.Add(1)
+			close(reborn)
+			<-release
+			return nil
+		})
+	})
+	time.Sleep(50 * time.Millisecond)
+	stop()
+	close(stopped)
+	<-reborn
+	// A third caller arrives while the retry is in flight. It must wait for that one rather than start a second
+	// render of the same sentence: two of those write the same temp file and bill twice.
+	wg.Go(func() {
+		thirdErr = f.do(t.Context(), "same", func() error {
+			third.Add(1)
+			return nil
+		})
+	})
+	time.Sleep(50 * time.Millisecond)
+	if n := third.Load(); n != 0 {
+		t.Errorf("a third caller ran alongside the retry %d times, want 0: the key was left unwatched", n)
+	}
+	close(release)
+	wg.Wait()
+
+	if !errors.Is(stoppedErr, context.Canceled) {
+		t.Errorf("the stopped caller got %v, want its cancellation", stoppedErr)
+	}
+	if waitingErr != nil || shared.Load() != 1 {
+		t.Errorf("the waiting caller got %v after running the call %d times; a cancellation that is not its own is not its outcome", waitingErr, shared.Load())
+	}
+	if thirdErr != nil || third.Load() != 0 {
+		t.Errorf("the third caller got %v after running the call %d times, want it to share the retry's outcome", thirdErr, third.Load())
+	}
+}
+
+func TestRealFailuresStillFailAJobForGoodAtTheEighthAttempt(t *testing.T) {
+	// The start-up grace lives in the voice chain (#57), so the service's own count is untouched. This pins
+	// that: a job that really failed eight times is failed for good, and one that failed seven is still waiting.
+	r := newRig(t)
+	doc := r.add(t, story)
+	job, _, err := r.svc.Narrate(t.Context(), doc.ID, defaultSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		claimed, ok, err := r.store.ClaimJob(t.Context(), time.Now().Add(time.Duration(attempt)*24*time.Hour))
+		if err != nil || !ok || claimed.ID != job.ID || claimed.Attempts != attempt {
+			t.Fatalf("claim %d = %+v, %v, %v; want this job on attempt %d", attempt, claimed, ok, err, attempt)
+		}
+		r.svc.finish(t.Context(), t.Context(), claimed, errors.New("the box refused to speak"))
+
+		after, err := r.store.Job(t.Context(), job.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := store.JobQueued
+		if attempt == maxAttempts {
+			want = store.JobFailed
+		}
+		if after.State != want {
+			t.Fatalf("after attempt %d the job is %q, want %q", attempt, after.State, want)
+		}
+	}
 }

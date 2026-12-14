@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/AutumnsGrove/vesper/internal/appearance"
 	"github.com/AutumnsGrove/vesper/internal/fetch"
@@ -93,10 +94,12 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/documents", a.listDocuments)
 	mux.HandleFunc("GET /api/v1/documents/{id}", a.getDocument)
 	mux.HandleFunc("DELETE /api/v1/documents/{id}", a.deleteDocument)
+	mux.HandleFunc("POST /api/v1/documents/{id}/reparse", a.reparse)
 	mux.HandleFunc("POST /api/v1/documents/{id}/narrate", a.narrate)
 	mux.HandleFunc("GET /api/v1/documents/{id}/timeline", a.timeline)
 	mux.HandleFunc("GET /api/v1/documents/{id}/narration", a.docNarration)
 	mux.HandleFunc("PUT /api/v1/documents/{id}/progress", a.putProgress)
+	mux.HandleFunc("GET /api/v1/documents/{id}/search", a.searchDocument)
 	mux.HandleFunc("GET /api/v1/documents/{id}/bookmarks", a.listBookmarks)
 	mux.HandleFunc("POST /api/v1/documents/{id}/bookmarks", a.addBookmark)
 	mux.HandleFunc("DELETE /api/v1/bookmarks/{id}", a.deleteBookmark)
@@ -110,7 +113,10 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/documents/{id}/appearance", a.getDocAppearance)
 	mux.HandleFunc("PUT /api/v1/documents/{id}/appearance", a.putDocAppearance)
 	mux.HandleFunc("DELETE /api/v1/documents/{id}/appearance", a.deleteDocAppearance)
+	mux.HandleFunc("GET /api/v1/documents/{id}/jobs", a.documentJobs)
+	mux.HandleFunc("GET /api/v1/jobs", a.activeJobs)
 	mux.HandleFunc("GET /api/v1/jobs/{id}", a.getJob)
+	mux.HandleFunc("POST /api/v1/jobs/{id}/cancel", a.cancelJob)
 	mux.HandleFunc("GET /api/v1/voices", a.voices)
 	mux.HandleFunc("GET /api/v1/system", a.getSystem)
 	mux.HandleFunc("GET /api/v1/system/update", a.getUpdate)
@@ -215,6 +221,18 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, narrate.ErrMixedFormats):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, store.ErrTooManyTerms):
+		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, store.ErrNoSource):
+		writeError(w, http.StatusConflict, "this document has no saved file to read again; upload the file again to replace it")
+	case errors.Is(err, store.ErrBusy):
+		writeError(w, http.StatusConflict, "this document is being recorded; stop the recording, or wait for it, then read it again")
+	case errors.Is(err, store.ErrTextTaken):
+		writeError(w, http.StatusConflict, "another document in the library already has exactly that text, so this one cannot become it")
+	case errors.Is(err, store.ErrJobEnded):
+		// The request was for a job that has already finished, which is a state the client can see rather than a
+		// failure: it asks again with a fresh job or not at all.
+		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, narrate.ErrAudioMissing), errors.Is(err, voice.ErrNoVoice):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 	case r.Context().Err() != nil:
@@ -252,6 +270,7 @@ type progressJSON struct {
 type documentJSON struct {
 	ID        string `json:"id"`
 	Title     string `json:"title"`
+	Author    string `json:"author"`
 	Source    string `json:"source"`
 	WordCount int    `json:"word_count"`
 	Chunks    int    `json:"chunks"`
@@ -294,7 +313,7 @@ func (a *API) document(ctx context.Context, id string) (documentJSON, error) {
 		return documentJSON{}, err
 	}
 	out := documentJSON{
-		ID: d.ID, Title: d.Title, Source: d.SourceKind, WordCount: d.WordCount, Chunks: foot.Chunks,
+		ID: d.ID, Title: d.Title, Author: d.Author, Source: d.SourceKind, WordCount: d.WordCount, Chunks: foot.Chunks,
 		Model: spec.Model, Voice: spec.Voice,
 		CreatedAt: stamp(d.CreatedAt), Text: d.Text, Chapters: make([]chapterJSON, 0, len(chapters)),
 		SpentMicroUSD: spent[id],
@@ -427,6 +446,7 @@ func (a *API) listDocuments(w http.ResponseWriter, r *http.Request) {
 	type item struct {
 		ID         string `json:"id"`
 		Title      string `json:"title"`
+		Author     string `json:"author"`
 		Source     string `json:"source"`
 		WordCount  int    `json:"word_count"`
 		Chapters   int    `json:"chapters"`
@@ -479,7 +499,7 @@ func (a *API) listDocuments(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		n := narrations[row.ID]
 		it := item{
-			ID: row.ID, Title: row.Title, Source: row.Source, WordCount: row.WordCount, Chapters: row.Chapters,
+			ID: row.ID, Title: row.Title, Author: row.Author, Source: row.Source, WordCount: row.WordCount, Chapters: row.Chapters,
 			Chunks: row.Chunks, Narrated: n.Done, CreatedAt: stamp(row.CreatedAt), SpentMicroUSD: spent[row.ID],
 		}
 		if n.DurationMS > 0 {
@@ -534,11 +554,99 @@ func (a *API) deleteDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.Store.DeleteDocument(r.Context(), id); err != nil {
-		a.fail(w, r, err)
-		return
+		if !errors.Is(err, store.ErrSourceLeft) {
+			a.fail(w, r, err)
+			return
+		}
+		// The document is gone, which is what was asked. The leftover file is for the log, not for a failure.
+		a.log().Warn("document deleted, its saved file was left", "doc", id, "error", err)
 	}
 	a.log().Info("document deleted", "doc", id, "login", Identity(r.Context()), "words", foot.Words)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// reparse reads the document's kept file again with the parser as it is now and replaces the chapters and
+// sentences in place (#42, D48). Without ?confirm=1 it parses and changes nothing, and says what would change.
+func (a *API) reparse(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	doc, err := a.Store.Document(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	raw, err := a.Store.Source(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	parsed, err := ingest.Reparse(doc.SourceKind, raw)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	nd, err := narrate.FromDocAs(parsed, id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	chapters, err := a.Store.Chapters(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	foot, err := a.Store.Footprint(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	pair := func(before, after int) map[string]int { return map[string]int{"before": before, "after": after} }
+	if r.URL.Query().Get("confirm") != "1" {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "nothing was changed: this reads the saved file again and replaces the chapters and sentences. " +
+				"Your place, bookmarks and highlights are moved to where their words are now, and a sentence that is unchanged keeps its recording. A whole-chapter recording from the paid voice is not carried over, but what it cost still counts. " +
+				"Repeat the request with ?confirm=1 to go ahead.",
+			"would_change": map[string]any{
+				"text_changed": doc.Text != nd.Text,
+				"chapters":     pair(len(chapters), len(nd.Chapters)),
+				"chunks":       pair(foot.Chunks, len(nd.Chunks)),
+				"words":        pair(foot.Words, nd.WordCount),
+			},
+		})
+		return
+	}
+	rep, err := a.Store.Reparse(r.Context(), id, nd, a.now())
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.log().Info("document read again", "doc", id, "login", Identity(r.Context()), "chapters", rep.NewChapters,
+		"chunks", rep.NewChunks, "position", rep.Position)
+	mark := func(m store.Remapped) map[string]int {
+		return map[string]int{"kept": m.Kept, "moved": m.Moved, "stale": m.Stale}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"text_changed":  rep.TextChanged,
+		"chapters":      pair(rep.OldChapters, rep.NewChapters),
+		"chunks":        pair(rep.OldChunks, rep.NewChunks),
+		"words":         pair(rep.OldWords, rep.NewWords),
+		"chunks_reused": rep.ChunksReused,
+		"position":      rep.Position,
+		"bookmarks":     mark(rep.Bookmarks),
+		"annotations":   mark(rep.Annotations),
+		"message":       reparseMessage(rep),
+	})
+}
+
+// reparseMessage says in a sentence what became of her place, which is the one thing a reparse can get wrong
+// where she would notice.
+func reparseMessage(rep store.ReparseReport) string {
+	switch rep.Position {
+	case store.PlaceChapter:
+		return "The sentence you were on is gone from the new reading, so you are at the start of its chapter."
+	case store.PlaceMoved:
+		return "Your place moved with its words."
+	}
+	return ""
 }
 
 // ---- narration ------------------------------------------------------------------------------------------
@@ -634,6 +742,46 @@ func (a *API) narrate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, map[string]any{"job": jobView(job), "created": created})
 }
 
+// documentJobs lists what is narrating for a document: the queue and the run, and nothing that has ended. A
+// player asks this when it opens a book, so a page that was reloaded finds the narration it was following (#48).
+func (a *API) documentJobs(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	jobs, err := a.Store.ActiveJobsForDocument(r.Context(), id)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	// An empty list and a document that does not exist are different answers, so the second is checked rather
+	// than reported as "nothing is narrating" forever.
+	if len(jobs) == 0 {
+		if _, err := a.Store.Document(r.Context(), id); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
+	out := make([]jobJSON, 0, len(jobs))
+	for _, j := range jobs {
+		out = append(out, jobView(j))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": out})
+}
+
+// activeJobs lists what is narrating anywhere in the library: the queue and the run, newest first, in the same
+// shape the document-scoped list answers. The shelf asks it, once, to say which books are being recorded (#48).
+// A quiet box answers an empty list, which is the normal answer.
+func (a *API) activeJobs(w http.ResponseWriter, r *http.Request) {
+	jobs, err := a.Store.ActiveJobs(r.Context())
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	out := make([]jobJSON, 0, len(jobs))
+	for _, j := range jobs {
+		out = append(out, jobView(j))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": out})
+}
+
 func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 	job, err := a.Store.Job(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -641,6 +789,19 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, jobView(job))
+}
+
+// cancelJob stops a narration that has not finished. Every sentence already recorded stays in the vault, so a
+// stop is a pause in what was paid for rather than a refund, and asking again reuses all of it.
+func (a *API) cancelJob(w http.ResponseWriter, r *http.Request) {
+	job, err := a.Narrate.Cancel(r.Context(), r.PathValue("id"))
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.log().Info("narration stopped", "job", job.ID, "doc", job.DocID, "done", job.Done, "total", job.Total,
+		"login", Identity(r.Context()))
+	writeJSON(w, http.StatusOK, map[string]any{"job": jobView(job)})
 }
 
 func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
@@ -698,6 +859,7 @@ func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
 		"voice":       spec.Voice,
 		"chunks":      tl.Chunks,
 		"narrated":    tl.Narrated,
+		"first_chunk": tl.FirstChunk,
 		"ready":       tl.Ready(),
 		"duration_ms": tl.DurationMS,
 		"audio":       audio,
@@ -780,6 +942,71 @@ func newID() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
+}
+
+// Search is bounded because a query is typed, not pasted: a hundred characters is a sentence, and the limit keeps
+// one request from asking for the whole book back.
+const (
+	maxSearchQuery   = 200
+	defaultSearchHit = 20
+	maxSearchHits    = 50
+	snippetRunes     = 240
+)
+
+type hitJSON struct {
+	// Chunk, Chapter and Word are the place a hit opens at: the same address a bookmark and a link use (D46).
+	Chunk   int `json:"chunk"`
+	Chapter int `json:"chapter"`
+	Word    int `json:"word"`
+	// Start and End are the sentence's offsets into the document's text (D25).
+	Start int    `json:"start"`
+	End   int    `json:"end"`
+	Text  string `json:"text"`
+}
+
+// searchDocument finds the sentences of one document that hold every word typed (#70, D50).
+func (a *API) searchDocument(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := a.Store.DocumentExists(r.Context(), id); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if utf8.RuneCountInString(query) > maxSearchQuery {
+		writeError(w, http.StatusBadRequest, "that search is too long; use a few words")
+		return
+	}
+	limit := defaultSearchHit
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			writeError(w, http.StatusBadRequest, "limit is a whole number of at least 1")
+			return
+		}
+		limit = min(n, maxSearchHits)
+	}
+	hits, more, err := a.Store.Search(r.Context(), id, query, limit)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	out := make([]hitJSON, 0, len(hits))
+	for _, h := range hits {
+		out = append(out, hitJSON{
+			Chunk: h.ChunkIdx, Chapter: h.ChapterIdx, Word: h.Word,
+			Start: h.Start, End: h.End, Text: clip(h.Text, snippetRunes),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"query": query, "hits": out, "more": more})
+}
+
+// clip shortens a long sentence to n runes with an ellipsis. A sentence is the unit of a hit, and a long one
+// is still shown from its start.
+func clip(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n]) + "..."
 }
 
 func (a *API) listBookmarks(w http.ResponseWriter, r *http.Request) {

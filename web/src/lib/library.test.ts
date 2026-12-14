@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { DocumentSummary } from './api.ts';
+import type { DocumentSummary, Job } from './api.ts';
 import {
   continueWith,
   countWords,
@@ -11,8 +11,12 @@ import {
   formatDuration,
   isFinished,
   isReading,
+  byline,
   metaLine,
+  narrationStatus,
   readFraction,
+  recordingByDoc,
+  anyRecording,
   visible,
 } from './library.ts';
 
@@ -20,6 +24,7 @@ function doc(over: Partial<DocumentSummary> = {}): DocumentSummary {
   return {
     id: 'a',
     title: 'Notes',
+    author: '',
     source: 'paste',
     word_count: 1200,
     chapters: 1,
@@ -176,6 +181,90 @@ describe('the delete dialog wording', () => {
     assert.equal(
       deleteMessage({ chunks: 0, words: 0, text_bytes: 0 }),
       'This removes the text and your place: no sentences and no words. Recordings stay in the vault.',
+    );
+  });
+});
+
+function job(over: Partial<Job> = {}): Job {
+  return {
+    id: 'j1',
+    document: 'a',
+    state: 'running',
+    model: 'kokoro-82m',
+    voice: 'af_heart',
+    chapter: null,
+    attempts: 1,
+    done: 62,
+    total: 100,
+    last_error: '',
+    created_at: '2026-12-02T00:00:00.000Z',
+    finished_at: null,
+    retry_at: null,
+    ...over,
+  };
+}
+
+describe('what is recording', () => {
+  it('says a book is being narrated while a job runs, not what was stored', () => {
+    // Stored narration says 60%; the job says 62%. The present tense wins.
+    const d = doc({ narrated: 6, duration_ms: 120_000 });
+    assert.equal(narrationStatus(d, job()), 'Narrating, 62%');
+    assert.equal(metaLine(d, job()), 'Text · 1,200 words · Narrating, 62%');
+    assert.equal(narrationStatus(d), 'Part narrated, 60%');
+  });
+
+  it('is never 100 while it runs, and leaves the number off when it has none', () => {
+    assert.equal(narrationStatus(doc(), job({ done: 100, total: 100 })), 'Narrating, 99%');
+    assert.equal(narrationStatus(doc(), job({ done: 0, total: 0 })), 'Narrating');
+  });
+
+  it('says a queued job is waiting, with no percentage to invent', () => {
+    assert.equal(narrationStatus(doc(), job({ state: 'queued', done: 0 })), 'Waiting to narrate');
+  });
+
+  it('does not let a job on one document touch another', () => {
+    const jobs = recordingByDoc([job({ document: 'a' })]);
+    const a = doc({ id: 'a' });
+    const b = doc({ id: 'b', narrated: 5 });
+    assert.equal(narrationStatus(a, jobs.get(a.id) ?? null), 'Narrating, 62%');
+    assert.equal(narrationStatus(b, jobs.get(b.id) ?? null), 'Part narrated, 50%');
+  });
+
+  it('prefers the running job to a queued one, and ignores jobs that ended', () => {
+    const jobs = recordingByDoc([
+      job({ id: 'q', state: 'queued' }),
+      job({ id: 'r', state: 'running' }),
+      job({ id: 'x', document: 'c', state: 'done' }),
+    ]);
+    assert.equal(jobs.get('a')?.id, 'r');
+    assert.equal(jobs.has('c'), false);
+  });
+
+  it('asks again only while something is recording', () => {
+    assert.equal(anyRecording(recordingByDoc([])), false);
+    assert.equal(anyRecording(recordingByDoc([job()])), true);
+  });
+});
+
+describe('author', () => {
+  it('is the line under a title, and is nothing when the source names nobody', () => {
+    assert.equal(byline(doc({ author: 'Dan Simmons' })), 'Dan Simmons');
+    assert.equal(byline(doc({ author: '  ' })), '');
+    assert.equal(byline(doc()), '');
+  });
+
+  it('is found by the search box beside the title', () => {
+    const docs = [
+      doc({ id: '1', title: 'Hyperion', author: 'Dan Simmons' }),
+      doc({ id: '2', title: 'Notes' }),
+    ];
+    assert.deepEqual(
+      visible(docs, 'all', 'simmons').map((d) => d.id),
+      ['1'],
+    );
+    assert.deepEqual(
+      visible(docs, 'all', 'notes').map((d) => d.id),
+      ['2'],
     );
   });
 });

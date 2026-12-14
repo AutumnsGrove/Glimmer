@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import Bookmark from '@lucide/svelte/icons/bookmark';
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import Focus from '@lucide/svelte/icons/focus';
+  import TextAlignStart from '@lucide/svelte/icons/text-align-start';
+  import X from '@lucide/svelte/icons/x';
+  import { onMount, untrack } from 'svelte';
+  import { replaceState } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import Reader from '#lib/Reader.svelte';
@@ -9,7 +15,8 @@
   import ContentsRail from '#lib/ContentsRail.svelte';
   import ContentsSheet from '#lib/ContentsSheet.svelte';
   import ReaderPanel from '#lib/ReaderPanel.svelte';
-  import { chapterTitle } from '#lib/chapters.ts';
+  import { addressFor, chapterFrom, chapterTitle, placeFrom } from '#lib/chapters.ts';
+  import { CHUNK } from '#lib/timeline.ts';
   import { bookmarks } from '#lib/bookmarks.svelte.ts';
   import { placeOf } from '#lib/bookmarks.ts';
   import { annotations } from '#lib/annotations.svelte.ts';
@@ -59,7 +66,12 @@
   onMount(() => {
     focus.load();
     const stopWatching = viewport.watch();
-    void player.open(page.params.id!).then(() => {
+    // `?chapter=3` is a link that names a chapter, which is how a chapter row on the shelf, a bookmark or a
+    // pasted link lands where it points; `&chunk=146&word=2` names a sentence and a word in it. A link says where
+    // to open, never to listen, and does not move her saved position. Junk falls back to where she left off.
+    const asked = chapterFrom(page.url.searchParams.get('chapter'));
+    const place = placeFrom(page.url.searchParams.get('chunk'), page.url.searchParams.get('word'));
+    void player.open(page.params.id!, asked, place).then(() => {
       // "Add and listen" lands here asking for narration; a document that is already narrated just plays.
       if (page.state.listen && !player.ready) void player.narrate();
     });
@@ -81,6 +93,36 @@
    * does the transport move into the right panel; focus mode takes them away again and floats the bar.
    */
   const laptop = $derived(viewport.layout === 'laptop');
+
+  // The address bar follows where she is, so the URL of a book always says so and can be sent on: the chapter on
+  // screen, and the sentence the current word is in. `replaceState`, not `pushState`: turning a page is not a new
+  // page, and Back still leaves the book. The sentence, not the word, so it changes a few times a minute and not
+  // several times a second. A one-chapter document names no chapter.
+  //
+  // What the address says now is read from the browser, not from `page.url`: `replaceState` changes the address
+  // and `page.state` but leaves `page.url` at the last real navigation, so a guard that read it never saw its own
+  // write, ran again, wrote again, and froze the tab for a book opened without a `?chapter=`. Nothing here depends
+  // on the page's URL or state, only on where she is.
+  $effect(() => {
+    const doc = player.doc;
+    const at = player.chapter;
+    if (!doc) return;
+    const w = player.words[player.current];
+    const chunk = w ? w[CHUNK] : null;
+    untrack(() => {
+      // Effects do not run on the server, so `window` is the browser's own.
+      const url = addressFor(
+        doc.chapters.length > 1 ? at : null,
+        chunk,
+        new URLSearchParams(window.location.search),
+      );
+      if (url === null) return;
+      // The route is resolved; the query is not part of it, and the lint rule does not look through the template
+      // to find the resolve().
+      // eslint-disable-next-line svelte/no-navigation-without-resolve
+      void replaceState(`${resolve('/read/[id]', { id: doc.id })}${url}`, page.state);
+    });
+  });
 
   /** The chapter on screen, named only when there are several: a pasted text's one chapter is just its title. */
   const chapter = $derived(
@@ -303,7 +345,7 @@
           bookmarks.writeError = '';
         }}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        <X />
       </button>
     </div>
   {/if}
@@ -322,7 +364,7 @@
         {/if}
       {:else}
         <a class="back" href={resolve('/')} aria-label="Back to the library">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          <ChevronLeft />
         </a>
         <div class="heading">
           {#if !focus.active}
@@ -334,7 +376,7 @@
              only Marks entry point, for bookmarks and highlights alike. -->
         {#if !focus.active && player.doc && (player.doc.chapters.length > 1 || bookmarks.list.length > 0 || annotations.list.length > 0 || bookmarks.error || annotations.error)}
           <button class="contents" aria-label="Contents and marks" onclick={() => contents?.open()}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" /></svg>
+            <TextAlignStart />
           </button>
         {/if}
       {/if}
@@ -346,9 +388,7 @@
         aria-label={focus.active ? 'Leave focus' : 'Focus mode'}
         onclick={() => focus.toggle()}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="2.6" /><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" />
-        </svg>
+        <Focus />
         {#if focus.active}<span>Leave focus</span>{/if}
       </button>
       {#if !focus.active}
@@ -359,7 +399,7 @@
           disabled={!place || !bookmarks.ready}
           onclick={toggleBookmark}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z" /></svg>
+          <Bookmark />
         </button>
         <button class="aa" aria-label="Appearance" onclick={() => sheet?.showModal()}>Aa</button>
       {/if}
@@ -475,7 +515,7 @@
     margin-left: -0.75rem;
   }
 
-  .back svg {
+  .back :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -495,7 +535,7 @@
     background: transparent;
   }
 
-  .contents svg {
+  .contents :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -544,7 +584,7 @@
     opacity: 0.4;
   }
 
-  .mark svg {
+  .mark :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -555,7 +595,7 @@
   }
 
   /* Filled, not just tinted, so the pressed state is not carried by color alone. */
-  .mark[aria-pressed='true'] svg {
+  .mark[aria-pressed='true'] :global(svg) {
     fill: var(--pill);
     stroke: var(--pill);
   }
@@ -571,7 +611,7 @@
     color: inherit;
   }
 
-  .mode svg {
+  .mode :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -675,7 +715,7 @@
     color: var(--text-2);
   }
 
-  .write-error svg {
+  .write-error :global(svg) {
     width: 1.1rem;
     height: 1.1rem;
     fill: none;

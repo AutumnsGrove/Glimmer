@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Pause from '@lucide/svelte/icons/pause';
+  import Play from '@lucide/svelte/icons/play';
   import { resolve } from '$app/paths';
   import { chapterTitle } from '#lib/chapters.ts';
   import { player } from '#lib/player.svelte.ts';
@@ -28,14 +30,9 @@
       onclick={() => player.toggle()}
     >
       {#if player.playing}
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" />
-          <rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" />
-        </svg>
+        <Pause />
       {:else}
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
-        </svg>
+        <Play />
       {/if}
     </button>
     <span class="line" aria-hidden="true"><span style="width: {percent}%"></span></span>
@@ -109,9 +106,10 @@
     opacity: 0.4;
   }
 
-  .toggle svg {
+  .toggle :global(svg) {
     width: 1.375rem;
     height: 1.375rem;
+    fill: currentColor;
   }
 
   .line {

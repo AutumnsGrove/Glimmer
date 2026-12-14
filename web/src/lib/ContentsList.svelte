@@ -1,13 +1,6 @@
 <script lang="ts">
   import { api, type ChapterNarration } from '#lib/api.ts';
-  import {
-    STATE_LABEL,
-    chapterCost,
-    chapterState,
-    chapterTitle,
-    hasUnnarrated,
-  } from '#lib/chapters.ts';
-  import { voiceInfo } from '#lib/voices.ts';
+  import { STATE_LABEL, chapterCost, chapterState, chapterTitle } from '#lib/chapters.ts';
   import type { Player } from './player.svelte.ts';
 
   // One contents list for the phone's sheet and the laptop's rail: same chapters, same wording for how far
@@ -22,27 +15,33 @@
   let failed = $state(false);
   let nav = $state<HTMLElement | null>(null);
 
-  /** The recorded state is read when the list appears, not kept: it changes while a job runs. */
+  /**
+   * The recorded state is read when the list appears, and again when a job the player was following ends: the
+   * rail keeps this list on screen, so otherwise every row would still say "Not narrated" after a book recorded.
+   */
   export async function reload() {
+    if (!player.doc) return;
     failed = false;
     try {
-      narration = (await api.getNarration(player.doc!.id)).chapters;
+      narration = (await api.getNarration(player.doc.id)).chapters;
     } catch {
       failed = true;
     }
   }
 
   const chapters = $derived(player.doc?.chapters ?? []);
-  const voiceName = $derived(voiceInfo(player.voice).name);
+
+  // Not `$state`: the effect writes it, and a value it both reads and writes would keep waking itself.
+  let wasRunning = false;
+  $effect(() => {
+    const running = player.jobs.length > 0;
+    if (wasRunning && !running) void reload();
+    wasRunning = running;
+  });
 
   function go(idx: number) {
     onnavigate?.();
     void player.openChapter(idx);
-  }
-
-  function rest() {
-    onnavigate?.();
-    void player.narrateRest();
   }
 
   // A long book's rail only shows a window of chapters, so the one being read is brought into the middle of
@@ -82,8 +81,6 @@
     <p class="note" role="alert">
       How far each chapter is recorded could not be read. The chapters still open.
     </p>
-  {:else if hasUnnarrated(narration)}
-    <button class="rest" onclick={rest}>Narrate the rest in {voiceName}</button>
   {/if}
 </nav>
 
@@ -159,16 +156,6 @@
     color: var(--text-2);
   }
 
-  .rest {
-    width: 100%;
-    min-height: 3.25rem;
-    margin-top: 0.5rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: transparent;
-    font-weight: 600;
-  }
-
   /* The rail: the chapter being read is a raised row, and its state sits under the title. Rows are padded
      out to the rail's edges, so the highlight reaches them. */
   .rail {
@@ -203,9 +190,5 @@
 
   .rail .state {
     font-size: 0.75rem;
-  }
-
-  .rail .rest {
-    margin-top: 0.75rem;
   }
 </style>

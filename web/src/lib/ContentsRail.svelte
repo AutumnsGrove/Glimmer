@@ -1,5 +1,8 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import Library from '@lucide/svelte/icons/library';
   import { resolve } from '$app/paths';
+  import BookPanel from './BookPanel.svelte';
   import Cover from './Cover.svelte';
   import ContentsList from './ContentsList.svelte';
   import MarksList from './MarksList.svelte';
@@ -7,20 +10,23 @@
   import type { Player } from './player.svelte.ts';
 
   // The laptop's left rail (mockups/Laptop.dc.html, AnnotateLaptop.dc.html): the way back to the library,
-  // what is open, and the Contents | Marks pair. It holds the same lists the phone's sheet does, so there is
-  // one place the labels are written.
+  // what is open, and the Contents | Marks | Book trio. It holds the same lists the phone's sheet does, so
+  // there is one place the labels are written.
   let { player }: { player: Player } = $props();
 
-  let tab = $state<'contents' | 'marks'>('contents');
+  type Tab = 'contents' | 'marks' | 'book';
+  let tab = $state<Tab>('contents');
   let list = $state<ContentsList>();
   let marksList = $state<MarksList>();
+  let book = $state<BookPanel>();
 
   async function refresh() {
     if (tab === 'contents') await list?.reload();
-    else await marksList?.reload();
+    else if (tab === 'marks') await marksList?.reload();
+    else await book?.reload();
   }
 
-  function choose(next: 'contents' | 'marks') {
+  function choose(next: Tab) {
     tab = next;
     void refresh();
   }
@@ -28,7 +34,7 @@
   // Reads how far each chapter is recorded once the list exists, and again when the tab changes. The sheet
   // reloads on every open; the rail is always open, so it does not re-ask as she reads.
   $effect(() => {
-    if (list || marksList) void refresh();
+    if (list || marksList || book) void refresh();
   });
 
   const percent = $derived(player.doc ? Math.round(readFraction(player.doc) * 100) : 0);
@@ -38,9 +44,7 @@
   <div class="brand">
     <span class="word">Vesper</span>
     <a class="back" href={resolve('/')} aria-label="Back to the library">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M5 4v16M10 4v16M15 5.5l4 14.5" />
-      </svg>
+      <Library />
     </a>
   </div>
 
@@ -71,10 +75,18 @@
       aria-controls="rail-panel-marks"
       onclick={() => choose('marks')}
     >
-      {#if tab === 'marks'}<svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>{/if}
+      {#if tab === 'marks'}<Check />{/if}
       Marks
+    </button>
+    <button
+      role="tab"
+      id="rail-tab-book"
+      aria-selected={tab === 'book'}
+      aria-controls="rail-panel-book"
+      onclick={() => choose('book')}
+    >
+      {#if tab === 'book'}<Check />{/if}
+      Book
     </button>
   </div>
 
@@ -96,6 +108,15 @@
       class="panel"
     >
       <MarksList bind:this={marksList} {player} variant="rail" />
+    </div>
+    <div
+      id="rail-panel-book"
+      role="tabpanel"
+      aria-labelledby="rail-tab-book"
+      hidden={tab !== 'book'}
+      class="panel"
+    >
+      <BookPanel bind:this={book} {player} />
     </div>
   {/if}
 </aside>
@@ -138,7 +159,7 @@
     color: var(--text);
   }
 
-  .back svg {
+  .back :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -204,7 +225,7 @@
     color: var(--pill-ink);
   }
 
-  .tabs svg {
+  .tabs :global(svg) {
     width: 0.9375rem;
     height: 0.9375rem;
     fill: none;
