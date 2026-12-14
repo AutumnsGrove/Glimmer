@@ -151,6 +151,20 @@ func checkDataDir(dir string) (Check, bool) {
 	}, true
 }
 
+// structuralCheckResult words what quick_check said. A check that did not finish is not a verdict on the file:
+// reporting a timeout, or a Ctrl-C, as damage sends someone to their backups for nothing, and an operator has
+// to be able to tell "it is broken" from "it was not looked at".
+func structuralCheckResult(path string, checkErr error) Check {
+	if errors.Is(checkErr, context.DeadlineExceeded) || errors.Is(checkErr, context.Canceled) {
+		return Check{
+			Name:   "database",
+			Status: Warn,
+			Detail: fmt.Sprintf("%s: quick_check did not finish (%v); the file was not checked, and that is no verdict on it", path, checkErr),
+		}
+	}
+	return Check{Name: "database", Status: Fail, Detail: fmt.Sprintf("%s is damaged: %v", path, checkErr)}
+}
+
 func checkDatabase(ctx context.Context, dir string, dirOK bool) (Check, *store.Store) {
 	if !dirOK {
 		return Check{Name: "database", Status: Fail, Detail: "not checked: the data directory is unusable"}, nil
@@ -174,7 +188,7 @@ func checkDatabase(ctx context.Context, dir string, dirOK bool) (Check, *store.S
 		return Check{Name: "database", Status: Fail, Detail: fmt.Sprintf("%s: %v", path, err)}, nil
 	}
 	if checkErr := s.QuickCheck(ctx); checkErr != nil {
-		return Check{Name: "database", Status: Fail, Detail: fmt.Sprintf("%s is damaged: %v", path, checkErr)}, s
+		return structuralCheckResult(path, checkErr), s
 	}
 	applied, known, err := s.SchemaVersion(ctx)
 	if err != nil {
