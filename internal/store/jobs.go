@@ -128,14 +128,15 @@ func (s *Store) FinishJob(ctx context.Context, id string, now time.Time) error {
 }
 
 // CancelJob stops a job that has not finished: queued or running, and nothing else. The state becomes
-// cancelled, which is terminal, so the queue never claims it again.
+// cancelled, which is terminal, so the queue never claims it again, and `last_error` is cleared: a job she
+// stopped has no reason, even when an earlier attempt left one behind.
 //
 // Asking twice costs nothing and answers with the job already cancelled. A job that has already finished is
 // ErrJobEnded, with the job, so the caller can say which way it ended. Nothing recorded is removed: the audio
 // is a cache entry, and the next request for the same narration reuses all of it.
 func (s *Store) CancelJob(ctx context.Context, id string, now time.Time) (Job, error) {
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE jobs SET state = ?, finished_at = ?, not_before = NULL WHERE id = ? AND state IN (?, ?)`,
+		`UPDATE jobs SET state = ?, last_error = '', finished_at = ?, not_before = NULL WHERE id = ? AND state IN (?, ?)`,
 		JobCancelled, Stamp(now), id, JobQueued, JobRunning)
 	if err != nil {
 		return Job{}, fmt.Errorf("cancel job %s: %w", id, err)

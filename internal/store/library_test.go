@@ -844,3 +844,30 @@ func TestCancellingTwiceCostsNothingAndAFinishedJobIsRefused(t *testing.T) {
 		t.Errorf("cancelling a failed job = %+v, %v; want ErrJobEnded and the job unaffected", job, err)
 	}
 }
+
+func TestStoppingAJobClearsTheReasonAnEarlierAttemptLeft(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.EnqueueJob(ctx, "retrier", "d-a", "{}", 2, t0); err != nil {
+		t.Fatal(err)
+	}
+	job, _, _ := s.ClaimJob(ctx, t0)
+	if err := s.FailJob(ctx, job.ID, "both Macs are asleep", t0.Add(time.Minute), t0); err != nil {
+		t.Fatal(err)
+	}
+	if queued, _ := s.Job(ctx, "retrier"); queued.LastError == "" || queued.State != store.JobQueued {
+		t.Fatalf("after a retry = %+v, want it queued with the reason of the attempt", queued)
+	}
+
+	stopped, err := s.CancelJob(ctx, "retrier", t0.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// She stopped this one, so there is nothing to report: the old reason would say it failed.
+	if stopped.State != store.JobCancelled || stopped.LastError != "" {
+		t.Errorf("stopped job = %+v, want cancelled with no reason", stopped)
+	}
+}
