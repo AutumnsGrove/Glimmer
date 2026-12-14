@@ -34,7 +34,14 @@ const titleRunes = 80
 // Chunks are cut per chapter and offset by the chapter's start. Splitting the whole document in one pass would
 // let a sentence run across a chapter boundary, and a chunk carries the index of the chapter it belongs to, so
 // that chunk would send the wrong chapter to a voice box and start a job that cannot finish.
-func FromDoc(doc ingest.Doc) (store.NewDocument, error) {
+func FromDoc(doc ingest.Doc) (store.NewDocument, error) { return fromDoc(doc, "") }
+
+// FromDocAs is FromDoc for a reparse: the same document, built under the id it already has. The text's hash is
+// still the hash of the new text, because that is what the row stores, but the id and every chapter and chunk
+// id made from it stay the old document's, so nothing that points at it has to move (#42, D48).
+func FromDocAs(doc ingest.Doc, id string) (store.NewDocument, error) { return fromDoc(doc, id) }
+
+func fromDoc(doc ingest.Doc, as string) (store.NewDocument, error) {
 	chapters := make([]text.Chapter, 0, len(doc.Chapters))
 	for _, ch := range doc.Chapters {
 		chapters = append(chapters, text.Chapter{Title: ch.Title, Text: ch.Text, Level: ch.Level})
@@ -52,6 +59,9 @@ func FromDoc(doc ingest.Doc) (store.NewDocument, error) {
 
 	hash := Hash(body)
 	id := hash[:16]
+	if as != "" {
+		id = as
+	}
 	title := strings.TrimSpace(doc.Title)
 	if title == "" {
 		title = firstLine(body)

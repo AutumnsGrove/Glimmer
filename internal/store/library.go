@@ -84,11 +84,19 @@ func (s *Store) AddDocument(ctx context.Context, nd NewDocument, now time.Time) 
 	defer func() { _ = tx.Rollback() }()
 
 	var existing string
-	switch err := tx.QueryRowContext(ctx, "SELECT id FROM docs WHERE text_hash = ?", nd.TextHash).Scan(&existing); {
+	switch err = tx.QueryRowContext(ctx, "SELECT id FROM docs WHERE text_hash = ?", nd.TextHash).Scan(&existing); {
 	case err == nil:
 		return existing, false, nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", false, fmt.Errorf("look up document by hash: %w", err)
+	}
+
+	// An id is the hash of the text it was first saved with, and a reparse (D48) keeps it while the text moves on.
+	// So the old text can come back as a new upload with its own id already taken by the document that grew out
+	// of it. That is a new document, and it gets an id of its own; without this the insert fails on the key after
+	// the source file at that id has been overwritten.
+	if nd, err = freeID(ctx, tx, nd); err != nil {
+		return "", false, err
 	}
 
 	// The source is written inside the transaction, after the check that nothing is there and before the row that
@@ -123,30 +131,94 @@ func (s *Store) AddDocument(ctx context.Context, nd NewDocument, now time.Time) 
 		nd.ID, nd.Title, nd.SourceKind, nd.SourceRef, nd.Text, nd.TextHash, nd.WordCount, Stamp(now)); err != nil {
 		return "", false, fmt.Errorf("insert document: %w", err)
 	}
-	chapterIDs := make([]string, len(nd.Chapters))
-	for i, c := range nd.Chapters {
-		chapterIDs[i] = c.ID
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO chapters (id, doc_id, idx, title, level, start_off, end_off) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			c.ID, nd.ID, c.Idx, c.Title, c.Level, c.Start, c.End); err != nil {
-			return "", false, fmt.Errorf("insert chapter %d: %w", c.Idx, err)
-		}
-	}
-	for _, c := range nd.Chunks {
-		if c.ChapterIdx < 0 || c.ChapterIdx >= len(chapterIDs) {
-			return "", false, fmt.Errorf("chunk %d names chapter %d, which does not exist", c.Idx, c.ChapterIdx)
-		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO chunks (id, doc_id, chapter_id, idx, start_off, end_off, text) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			c.ID, nd.ID, chapterIDs[c.ChapterIdx], c.Idx, c.Start, c.End, c.Text); err != nil {
-			return "", false, fmt.Errorf("insert chunk %d: %w", c.Idx, err)
-		}
+	if err := insertParts(ctx, tx, nd); err != nil {
+		return "", false, err
 	}
 	if err := tx.Commit(); err != nil {
 		return "", false, fmt.Errorf("commit document: %w", err)
 	}
 	committed = true
 	return nd.ID, true, nil
+}
+
+// freeID gives nd an id no document has, when the one it came with is taken by a document with other text. The
+// new id is the old one and the first characters of the text's hash, and its chapter and sentence ids follow it.
+func freeID(ctx context.Context, tx *sql.Tx, nd NewDocument) (NewDocument, error) {
+	taken := func(id string) (bool, error) {
+		var one int
+		err := tx.QueryRowContext(ctx, "SELECT 1 FROM docs WHERE id = ?", id).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	if t, err := taken(nd.ID); err != nil || !t {
+		return nd, err
+	}
+	old := nd.ID
+	suffix := nd.TextHash
+	if len(suffix) > 8 {
+		suffix = suffix[:8]
+	}
+	for n := 0; n < 100; n++ {
+		id := old + "-" + suffix
+		if n > 0 {
+			id = fmt.Sprintf("%s-%s-%d", old, suffix, n)
+		}
+		t, err := taken(id)
+		if err != nil {
+			return nd, fmt.Errorf("look up document id %s: %w", id, err)
+		}
+		if t {
+			continue
+		}
+		nd.ID = id
+		chapters := make([]Chapter, len(nd.Chapters))
+		for i, c := range nd.Chapters {
+			c.ID = rekeyed(c.ID, old, id)
+			chapters[i] = c
+		}
+		chunks := make([]Chunk, len(nd.Chunks))
+		for i, c := range nd.Chunks {
+			c.ID = rekeyed(c.ID, old, id)
+			chunks[i] = c
+		}
+		nd.Chapters, nd.Chunks = chapters, chunks
+		return nd, nil
+	}
+	return nd, fmt.Errorf("no free id for a document that began as %s", old)
+}
+
+// rekeyed swaps the document id at the front of a chapter or sentence id.
+func rekeyed(id, old, now string) string {
+	if rest, ok := strings.CutPrefix(id, old+":"); ok {
+		return now + ":" + rest
+	}
+	return id
+}
+
+// insertParts writes a document's chapters and then its chunks, which name their chapter by index.
+func insertParts(ctx context.Context, tx *sql.Tx, nd NewDocument) error {
+	chapterIDs := make([]string, len(nd.Chapters))
+	for i, c := range nd.Chapters {
+		chapterIDs[i] = c.ID
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO chapters (id, doc_id, idx, title, level, start_off, end_off) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			c.ID, nd.ID, c.Idx, c.Title, c.Level, c.Start, c.End); err != nil {
+			return fmt.Errorf("insert chapter %d: %w", c.Idx, err)
+		}
+	}
+	for _, c := range nd.Chunks {
+		if c.ChapterIdx < 0 || c.ChapterIdx >= len(chapterIDs) {
+			return fmt.Errorf("chunk %d names chapter %d, which does not exist", c.Idx, c.ChapterIdx)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO chunks (id, doc_id, chapter_id, idx, start_off, end_off, text) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			c.ID, nd.ID, chapterIDs[c.ChapterIdx], c.Idx, c.Start, c.End, c.Text); err != nil {
+			return fmt.Errorf("insert chunk %d: %w", c.Idx, err)
+		}
+	}
+	return nil
 }
 
 // Document returns one document with its text.
