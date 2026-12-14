@@ -764,3 +764,83 @@ func TestBookmarksRoundTripInDocumentOrderAndDeleteWithTheirDocument(t *testing.
 		t.Errorf("deleting a bookmark twice gave %v, want ErrNotFound", err)
 	}
 }
+
+func TestACancelledJobIsNeverClaimedAndTheNextAskIsANewJob(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+	stopped, _, err := s.EnqueueJob(ctx, "stopped", "d-a", "{}", 3, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, _, _ := s.ClaimJob(ctx, t0)
+	if err = s.SetJobProgress(ctx, running.ID, 1, 3); err != nil {
+		t.Fatal(err)
+	}
+
+	cancelled, err := s.CancelJob(ctx, running.ID, t0.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if cancelled.State != store.JobCancelled || cancelled.FinishedAt.IsZero() {
+		t.Fatalf("cancelled job = %+v, want a terminal state with a finish time", cancelled)
+	}
+	// A stop is not an attempt, and the progress it reached is kept: it says how much was recorded.
+	if cancelled.Attempts != running.Attempts || cancelled.Done != 1 {
+		t.Errorf("cancelled job = %+v, want attempt %d and done 1", cancelled, running.Attempts)
+	}
+	if claim, ok, _ := s.ClaimJob(ctx, t0.Add(time.Hour)); ok && claim.ID == stopped.ID {
+		t.Error("a cancelled job was claimed again")
+	}
+
+	// Asking for the same narration again is a new job, not the stopped one: nothing it recorded is spent twice.
+	fresh, created, err := s.EnqueueJob(ctx, "fresh", "d-a", "{}", 3, t0.Add(time.Minute))
+	if err != nil || !created || fresh.ID != "fresh" {
+		t.Fatalf("a repeat ask = %+v, created %v, %v; want a new job", fresh, created, err)
+	}
+}
+
+func TestCancellingTwiceCostsNothingAndAFinishedJobIsRefused(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	if _, _, err := s.AddDocument(ctx, doc("a"), t0); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := s.CancelJob(ctx, "nobody", t0)
+	if !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("cancelling an unknown job gave %v, want ErrNotFound", err)
+	}
+
+	for _, id := range []string{"twice", "done", "failed"} {
+		if _, _, enqErr := s.EnqueueJob(ctx, id, "d-a", id, 1, t0); enqErr != nil {
+			t.Fatal(enqErr)
+		}
+	}
+	if _, err = s.CancelJob(ctx, "twice", t0); err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.CancelJob(ctx, "twice", t0)
+	if err != nil || again.State != store.JobCancelled {
+		t.Fatalf("cancelling twice = %+v, %v; want the same cancelled job", again, err)
+	}
+
+	done, _, _ := s.ClaimJob(ctx, t0)
+	if err := s.FinishJob(ctx, done.ID, t0); err != nil {
+		t.Fatal(err)
+	}
+	if job, err := s.CancelJob(ctx, done.ID, t0); !errors.Is(err, store.ErrJobEnded) || job.State != store.JobDone {
+		t.Errorf("cancelling a finished job = %+v, %v; want ErrJobEnded and the job unaffected", job, err)
+	}
+
+	failed, _, _ := s.ClaimJob(ctx, t0)
+	if err := s.FailJob(ctx, failed.ID, "nope", time.Time{}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if job, err := s.CancelJob(ctx, failed.ID, t0); !errors.Is(err, store.ErrJobEnded) || job.State != store.JobFailed {
+		t.Errorf("cancelling a failed job = %+v, %v; want ErrJobEnded and the job unaffected", job, err)
+	}
+}
