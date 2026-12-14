@@ -1150,6 +1150,16 @@ than the chapter on screen. Two widths, one component.
 wherever the last played word was. A chapter a *link* named does not move her position, which is D41's exception
 read the other way: following someone else's link is not settling into a page.
 
+**D50 — Search inside a book is a derived index over the sentences, and it cannot go stale.** Settled 2026-12-14, in the build of #70's server half.
+
+*The choice.* FTS5, as #70 asked, over the `chunks` table: an external-content virtual table (`chunks_fts`, migration 0011) that stores no text of its own, kept by triggers on insert, update and delete of the sentences it describes. FTS5 is in the `modernc.org/sqlite` build with `CGO_ENABLED=0`; a store test fails with that sentence if it is ever not. The unit is the sentence because that is what a position, a bookmark and a link already address (D25, D37, D46), so a hit opens the way they do and there is no second coordinate space.
+
+*Why it cannot go stale.* A reparse (D48) deletes and re-inserts a document's sentences in one transaction and the triggers rebuild the index in it, so nothing can find text that is gone or point at an old offset; a delete cascades the same way. A hit is read back from the live `chunks` row, never from the index. Books already on the shelf are indexed once, by the migration.
+
+*What a query is.* Words. Each word is quoted before it reaches FTS5 and a phrase in double quotes is kept whole, so `NOT`, a stray quote or a hyphen is never syntax and never a 500. All words must be present, the last bare one is a prefix so results follow the typing, case and accents fold, and a query is bounded (200 characters, 12 words or phrases, 50 hits) and one over a bound is refused with a 400, never shortened, because a shortened query would return sentences that lack a word that was typed. The `word` of a hit is worked out from the same parse as the query, so it is the first word that is the first thing typed, whole for an earlier term and a prefix only for the last. Results come in document order, not by rank: in a book she is looking for where, not which is best.
+
+*Not done.* The reader has no search box yet: it needs a mockup first (D26) and a place in the reading pane, and that is the next slice. Semantic search over embeddings is a later decision, because embedding a book sends its text off the box (it would be hers to start, per document, like #40).
+
 **D49 — A document knows its author, from the file and nothing else.** Settled 2026-12-14, in the build of #87's offline half.
 
 *The choice.* An epub's package file names its creator and the parser already read it, then threw it away. It is now `docs.author` (migration 0010), carried by `FromDoc`, listed and returned by the API, and drawn as the line under a title on the shelf, which is where `mockups/Library.dc.html` already puts it; the search box finds an author as it finds a title. It is catalogue data on the row, never part of the text, the hash or an offset.
