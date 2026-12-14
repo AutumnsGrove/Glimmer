@@ -108,8 +108,9 @@ func Run(ctx context.Context, addr string, opts Options) error {
 }
 
 // immutablePrefix is the only part of the build that may be cached forever: SvelteKit names those files by
-// a hash of their content, so a name can never mean two different bytes.
-const immutablePrefix = "/_app/immutable/"
+// a hash of their content, so a name can never mean two different bytes. It is matched against the resolved
+// file name, never the requested path, because a miss under it falls back to the shell.
+const immutablePrefix = "_app/immutable/"
 
 // spa serves the embedded build, with the client-side fallback. The path is cleaned against "/" before
 // it reaches the filesystem, so a request for "/../etc/passwd" is a miss that gets the fallback document
@@ -149,9 +150,11 @@ func spa(build fs.FS) http.Handler {
 		}
 
 		// Hashed assets may be kept forever; everything else, the shell included, must be revalidated. The
-		// ETag is only the shell's, so a conditional request for the favicon cannot be answered 304 with the
-		// shell's identity.
-		if strings.HasPrefix(r.URL.Path, immutablePrefix) {
+		// decision is made from the file that will be served, not from the request: a missing asset under
+		// the immutable prefix falls back to the shell above, and a shell handed a one-year immutable cache
+		// at an asset URL would stay on the browser past any rollback. The ETag is only the shell's, so a
+		// conditional request for the favicon cannot be answered 304 with the shell's identity.
+		if name != indexDocument && strings.HasPrefix(name, immutablePrefix) {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "no-cache")

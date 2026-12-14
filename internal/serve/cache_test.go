@@ -3,6 +3,7 @@ package serve
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -58,5 +59,36 @@ func TestTheShellIsRevalidatedAndTheAssetsAreImmutable(t *testing.T) {
 	handler.ServeHTTP(assetRec, asset)
 	if got := assetRec.Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
 		t.Errorf("asset Cache-Control = %q, want the immutable one", got)
+	}
+}
+
+// The immutable header belongs to the file that is served, not to the path that was asked for. An asset
+// URL that misses falls back to the shell, and a shell kept for a year under an asset URL is the stale
+// build this all exists to prevent.
+func TestAMissingAssetIsTheShellAndNotImmutable(t *testing.T) {
+	handler := New(Options{Version: testStamp, Static: testBuild()})
+
+	for _, path := range []string{
+		"/_app/immutable/gone.js",
+		"/_app/immutable/also/gone.css",
+	} {
+		// The mux cleans an unclean path before this handler sees it, so the miss is the case to pin.
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		req.Header.Set(identityHeader, "autumn@grove.place")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s = %d, want the shell as 200 (%s)", path, rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+			t.Errorf("%s Cache-Control = %q, want no-cache", path, got)
+		}
+		if rec.Header().Get("ETag") == "" {
+			t.Errorf("%s is the shell, so it carries the shell's ETag", path)
+		}
+		if !strings.Contains(rec.Body.String(), "<!doctype html>") {
+			t.Errorf("%s body = %q, want the shell document", path, rec.Body.String())
+		}
 	}
 }
