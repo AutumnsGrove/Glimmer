@@ -1107,6 +1107,13 @@ document's position, resets the audio and the state, and loads the new one ("rep
 replace uses, because the instance is the tab's player and must stay usable; `destroy()` is the one final
 teardown, on the tab closing, and is idempotent. A route change is neither.
 
+*One exception to keep, and it settles #84.* A link that names a chapter (`/read/{id}?chapter=3`) is a request
+for that chapter, so `keep` still adopts the player and does not reload, but it moves to the named chapter and
+does not start playback: the link asked where to open, not to listen. Without this, arriving from the shelf's
+own chapter rows would show the word that is playing and ignore the row that was tapped. An index the document
+does not have falls back to the saved position, and the address bar is kept true with `replaceState` as she
+moves, so a book's URL always names where she is without a history entry per chapter.
+
 *What the layout draws.* The mini player and the bottom navigation live above the routes, so they outlive every
 screen: the mini player on the phone and the iPad when a document is loaded (title, chapter, play/pause, a
 thin progress line, and a tap back to the reader), hidden on the reader itself, and the bottom navigation on
