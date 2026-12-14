@@ -1164,7 +1164,7 @@ must guess from the bytes.
 
 *The lifecycle.* The file is written inside the add transaction after the duplicate check and before the insert, and
 removed if the insert does not commit, so a failed add leaves nothing behind. A duplicate keeps the first source; a
-second upload of the same text does not replace it. Delete removes the file after the row's delete commits; a file
+second upload of the same text does not replace it. Delete moves the file aside inside the row's delete transaction and removes it after the commit, so a re-add of the same text cannot lose its own file; a file
 already gone is fine, and one that cannot be removed is a warning, not a failed delete, because the document is
 already gone.
 

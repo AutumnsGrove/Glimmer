@@ -379,22 +379,48 @@ func (s *Store) Footprint(ctx context.Context, id string) (Footprint, error) {
 // DeleteDocument removes a document, its chapters, chunks, position, bookmarks and jobs, and the file it was
 // made from. Segments stay: the recording is the expensive part and may be referenced by another document
 // (PLAN.md, "Deleting"). The source is not a recording, it is hers, so it goes with the document it belongs to,
-// and only after the delete has committed: a delete that failed leaves the source where it was.
+// and only once the delete is certain: it is moved aside inside the transaction and removed after the commit, so a
+// delete that failed leaves the source where it was and a re-add of the same text cannot lose its own file.
 //
 // A file already gone is no error. One that cannot be removed is ErrSourceLeft, because the document is gone by
 // then and the caller should say so rather than report a failed delete.
-func (s *Store) DeleteDocument(ctx context.Context, id string) error {
-	var ref string
-	err := s.db.QueryRowContext(ctx, "DELETE FROM docs WHERE id = ? RETURNING source_ref", id).Scan(&ref)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
+func (s *Store) DeleteDocument(ctx context.Context, id string) (err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("delete document %s: %w", id, err)
 	}
-	if path := s.sourcePath(id); ref != "" && path != "" {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("%w: %s: %w", ErrSourceLeft, path, err)
+	defer func() { _ = tx.Rollback() }()
+
+	var ref string
+	switch err := tx.QueryRowContext(ctx, "DELETE FROM docs WHERE id = ? RETURNING source_ref", id).Scan(&ref); {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return fmt.Errorf("delete document %s: %w", id, err)
+	}
+
+	// The source is moved aside while the row's delete is still open, to a name only this delete knows. A
+	// re-add of the same text can start only after the commit, writes to the now free original path, and so
+	// can never be removed by this call. If the commit fails the file goes back.
+	path, aside := s.sourcePath(id), ""
+	if ref != "" && path != "" {
+		aside = fmt.Sprintf("%s.deleting-%d", path, time.Now().UnixNano())
+		if err := os.Rename(path, aside); err != nil {
+			aside = "" // a source that is already gone is fine
+			if !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("%w: %s: %w", ErrSourceLeft, path, err)
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		if aside != "" {
+			_ = os.Rename(aside, path)
+		}
+		return fmt.Errorf("delete document %s: %w", id, err)
+	}
+	if aside != "" {
+		if err := os.Remove(aside); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: %s: %w", ErrSourceLeft, aside, err)
 		}
 	}
 	return nil

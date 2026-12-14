@@ -208,3 +208,23 @@ func TestAnIDThatCouldEscapeTheDirectoryNamesNoFile(t *testing.T) {
 		t.Error("a file was written outside the sources directory")
 	}
 }
+
+func TestAddingTheSameTextAfterADeleteKeepsTheNewSource(t *testing.T) {
+	ctx := t.Context()
+	s, dir := open(t)
+	if _, _, err := s.AddDocument(ctx, withSource("a", []byte("old")), t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteDocument(ctx, "d-a"); err != nil {
+		t.Fatal(err)
+	}
+	if files := sourceFiles(t, dir); len(files) != 0 {
+		t.Fatalf("sources after the delete = %v, want none, and no leftover aside file", files)
+	}
+	if _, _, err := s.AddDocument(ctx, withSource("a", []byte("new")), t0); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Source(ctx, "d-a"); err != nil || string(got) != "new" {
+		t.Errorf("source after delete and re-add = %q, %v; want the new bytes", got, err)
+	}
+}
