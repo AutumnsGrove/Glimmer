@@ -189,8 +189,8 @@ func (c *Chain) inGrace() bool {
 // grace the first pass is the only one, exactly as before.
 func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Result, error) {
 	for {
-		res, forgiven, err := c.pass(ctx, req, granularity)
-		if err == nil || !forgiven || !c.inGrace() || !errors.Is(err, ErrNoVoice) {
+		res, retry, err := c.pass(ctx, req, granularity)
+		if err == nil || !retry || !c.inGrace() || !errors.Is(err, ErrNoVoice) {
 			return res, err
 		}
 		if sleepErr := c.opts.Sleep(ctx, c.opts.StartRetry); sleepErr != nil {
@@ -199,10 +199,13 @@ func (c *Chain) speak(ctx context.Context, req Request, granularity string) (Res
 	}
 }
 
-// pass tries each entry once, in order. forgiven says that at least one probe failed inside the grace and was
-// not counted, so the caller knows a later pass may do better.
-func (c *Chain) pass(ctx context.Context, req Request, granularity string) (res Result, forgiven bool, err error) {
+// pass tries each entry once, in order. retry says that the pass found nobody only because probes failed inside
+// the grace and were not counted: at least one was forgiven, and nothing was counted against any entry. A pass
+// in which a render also failed is not retried, because a retry would send that render again and could open the
+// breaker from inside one call, so it returns with its real reasons on the first try.
+func (c *Chain) pass(ctx context.Context, req Request, granularity string) (res Result, retry bool, err error) {
 	var reasons []string
+	var forgiven, counted bool
 	for _, e := range c.entries {
 		name := e.driver.Name()
 		if e.driver.Model() != req.Model {
@@ -212,7 +215,7 @@ func (c *Chain) pass(ctx context.Context, req Request, granularity string) (res 
 			continue
 		}
 		if err := ctx.Err(); err != nil {
-			return Result{}, forgiven, err
+			return Result{}, forgiven && !counted, err
 		}
 		if until, open := e.open(c.opts.Now()); open {
 			reasons = append(reasons, fmt.Sprintf("%s: skipped, breaker open until %s", name, until.Format("15:04:05")))
@@ -225,7 +228,7 @@ func (c *Chain) pass(ctx context.Context, req Request, granularity string) (res 
 			cancel()
 			if err != nil {
 				if ctx.Err() != nil {
-					return Result{}, forgiven, ctx.Err()
+					return Result{}, forgiven && !counted, ctx.Err()
 				}
 				if c.inGrace() {
 					// Nothing was sent and nothing was billed, and the process has only just started: the
@@ -234,6 +237,7 @@ func (c *Chain) pass(ctx context.Context, req Request, granularity string) (res 
 					c.opts.Logger.Info("voice entry did not answer its probe during start-up, not counted",
 						"entry", name, "error", err)
 				} else {
+					counted = true
 					c.fail(e, "probe", err)
 				}
 				reasons = append(reasons, name+": "+err.Error())
@@ -252,23 +256,24 @@ func (c *Chain) pass(ctx context.Context, req Request, granularity string) (res 
 			if res.CostMicros == 0 {
 				res.CostMicros = e.driver.Capability().CostMicros(res.DurationMS)
 			}
-			return res, forgiven, nil
+			return res, forgiven && !counted, nil
 		case ctx.Err() != nil:
-			return Result{}, forgiven, ctx.Err()
+			return Result{}, forgiven && !counted, ctx.Err()
 		case errors.Is(err, ErrRejected):
 			// The request is the problem. The entry answered, so it is healthy.
 			e.succeed(c.opts.Now().Add(trustedFor))
-			return Result{}, forgiven, err
+			return Result{}, forgiven && !counted, err
 		default:
+			counted = true
 			c.fail(e, "speak", err)
 			reasons = append(reasons, name+": "+err.Error())
 		}
 	}
 
 	if len(reasons) == 0 {
-		return Result{}, forgiven, fmt.Errorf("%w: no entry serves model %q", ErrNoVoice, req.Model)
+		return Result{}, forgiven && !counted, fmt.Errorf("%w: no entry serves model %q", ErrNoVoice, req.Model)
 	}
-	return Result{}, forgiven, fmt.Errorf("%w: %s", ErrNoVoice, strings.Join(reasons, "; "))
+	return Result{}, forgiven && !counted, fmt.Errorf("%w: %s", ErrNoVoice, strings.Join(reasons, "; "))
 }
 
 // fail records one failure, opens the breaker at the threshold, and logs why the chain is moving on.

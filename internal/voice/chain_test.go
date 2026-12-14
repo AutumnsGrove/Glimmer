@@ -567,3 +567,25 @@ func TestWithNoGraceAFailedProbeCountsAtOnce(t *testing.T) {
 		t.Errorf("failures = %d, want 1", got.Failures)
 	}
 }
+
+func TestAPassWithARealRenderFailureIsNotRetriedBecauseAnotherProbeWasForgiven(t *testing.T) {
+	// One box is not up yet and another really failed a render. Retrying would send the render again and could
+	// open its breaker inside one call, so the pass returns at once with the render's own reason.
+	air := &fake{name: "air", probeErr: errors.New("no route")}
+	mini := &fake{name: "mini", speakErr: errors.New("model crashed")}
+	chain, _, waits := graceChain([]Driver{air, mini}, 30*time.Second)
+
+	_, err := chain.Speak(t.Context(), req)
+	if !errors.Is(err, ErrNoVoice) || !strings.Contains(err.Error(), "model crashed") {
+		t.Fatalf("speak = %v, want ErrNoVoice with the render's reason kept", err)
+	}
+	if mini.speaks != 1 || len(*waits) != 0 {
+		t.Errorf("the render was sent %d times after %d waits, want once and none", mini.speaks, len(*waits))
+	}
+	if got := chain.Statuses()[1]; got.Failures != 1 || !got.OpenUntil.IsZero() {
+		t.Errorf("mini = %+v, want one failure and no open breaker", got)
+	}
+	if got := chain.Statuses()[0]; got.Failures != 0 {
+		t.Errorf("air = %+v, want its forgiven probe not counted", got)
+	}
+}
