@@ -916,3 +916,43 @@ func TestActiveJobsAreOnlyTheOnesStillToCome(t *testing.T) {
 		t.Errorf("a document nobody narrated = %v, %v; want none", none, err)
 	}
 }
+
+func TestActiveJobsOfTheLibraryAreEveryBooksAndNewestFirst(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	for _, id := range []string{"a", "b"} {
+		if _, _, err := s.AddDocument(ctx, doc(id), t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Oldest first in the queue: the first is claimed and finished, so it must be left out.
+	for i, j := range []struct{ id, doc string }{{"finished", "d-a"}, {"older", "d-a"}, {"newest", "d-b"}} {
+		if _, _, err := s.EnqueueJob(ctx, j.id, j.doc, j.id, 1, t0.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claimed, ok, err := s.ClaimJob(ctx, t0.Add(time.Hour))
+	if err != nil || !ok || claimed.ID != "finished" {
+		t.Fatalf("claim = %q, %v, %v; want the oldest", claimed.ID, ok, err)
+	}
+	if err = s.FinishJob(ctx, claimed.ID, t0); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.ActiveJobs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, j := range got {
+		ids = append(ids, j.ID+"@"+j.DocID)
+	}
+	if want := []string{"newest@d-b", "older@d-a"}; !slices.Equal(ids, want) {
+		t.Errorf("active jobs = %v, want %v: both books, newest first, the finished one left out", ids, want)
+	}
+
+	quiet, _ := open(t)
+	if none, err := quiet.ActiveJobs(ctx); err != nil || len(none) != 0 {
+		t.Errorf("a quiet library = %v, %v; want none", none, err)
+	}
+}

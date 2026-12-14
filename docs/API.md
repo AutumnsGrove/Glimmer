@@ -86,6 +86,11 @@ following and to draw its progress (#48). A document with nothing under way answ
 document that does not exist is `404`. A job that has finished is not in the answer, so a client that needs to
 know how one ended asks `GET /jobs/{id}` for it.
 
+`GET /api/v1/jobs` is the same list for the whole library, newest first and in the same shape: every job that
+is `queued` or `running`, whichever book it belongs to. The shelf asks it to say which books are being recorded,
+so it is one request however many books there are, and a quiet box answers `{"jobs": []}`. Each job's
+`document` says which book it is for.
+
 `POST /api/v1/jobs/{id}/cancel` stops a job that has not finished and answers `200` with `{"job": {...}}`, its
 state `cancelled` and its `finished_at` set. It stops between sentences, never mid-render, and every sentence
 already recorded stays in the vault: the audio is a cache, so asking for the same narration again reuses all of

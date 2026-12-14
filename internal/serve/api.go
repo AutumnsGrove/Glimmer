@@ -111,6 +111,7 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/documents/{id}/appearance", a.putDocAppearance)
 	mux.HandleFunc("DELETE /api/v1/documents/{id}/appearance", a.deleteDocAppearance)
 	mux.HandleFunc("GET /api/v1/documents/{id}/jobs", a.documentJobs)
+	mux.HandleFunc("GET /api/v1/jobs", a.activeJobs)
 	mux.HandleFunc("GET /api/v1/jobs/{id}", a.getJob)
 	mux.HandleFunc("POST /api/v1/jobs/{id}/cancel", a.cancelJob)
 	mux.HandleFunc("GET /api/v1/voices", a.voices)
@@ -656,6 +657,22 @@ func (a *API) documentJobs(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, err)
 			return
 		}
+	}
+	out := make([]jobJSON, 0, len(jobs))
+	for _, j := range jobs {
+		out = append(out, jobView(j))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": out})
+}
+
+// activeJobs lists what is narrating anywhere in the library: the queue and the run, newest first, in the same
+// shape the document-scoped list answers. The shelf asks it, once, to say which books are being recorded (#48).
+// A quiet box answers an empty list, which is the normal answer.
+func (a *API) activeJobs(w http.ResponseWriter, r *http.Request) {
+	jobs, err := a.Store.ActiveJobs(r.Context())
+	if err != nil {
+		a.fail(w, r, err)
+		return
 	}
 	out := make([]jobJSON, 0, len(jobs))
 	for _, j := range jobs {

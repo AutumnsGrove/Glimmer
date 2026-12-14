@@ -1150,3 +1150,26 @@ func TestATimelineSaysWhereAnUnrecordedChapterStarts(t *testing.T) {
 		t.Errorf("saved position = %v, want it in chapter 1", pos)
 	}
 }
+
+func TestTheLibrarysJobsAreEveryBooksStillRunning(t *testing.T) {
+	w := newWorldWith(t, false)
+
+	// A quiet box answers an empty list, not an error and not null.
+	rec := w.do(t, http.MethodGet, "/api/v1/jobs", "")
+	wantStatus(t, rec, http.StatusOK)
+	if got := rec.Body.String(); !strings.Contains(got, `"jobs":[]`) {
+		t.Fatalf("a quiet box answered %s, want an empty list", got)
+	}
+
+	id := w.twoChapters(t)
+	wantStatus(t, w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/narrate", ""), http.StatusAccepted)
+
+	rec = w.do(t, http.MethodGet, "/api/v1/jobs", "")
+	wantStatus(t, rec, http.StatusOK)
+	jobs := decodeBody[struct {
+		Jobs []map[string]any `json:"jobs"`
+	}](t, rec).Jobs
+	if len(jobs) != 1 || jobs[0]["document"] != id {
+		t.Fatalf("jobs = %v, want the one for %s", jobs, id)
+	}
+}
