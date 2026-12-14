@@ -140,6 +140,18 @@
           <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
         </svg>
       </button>
+      {#if viewport.settingsDoor === 'header'}
+        <!-- The iPad and the laptop draw no bottom nav, so this is their only way to Settings (#78). It sits
+             in the header row with search and add, which is where the boards put it. -->
+        <a class="icon" href={resolve('/settings')} aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3"
+            />
+          </svg>
+        </a>
+      {/if}
       <button class="add" aria-label="Add something" onclick={() => sheet?.showModal()}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
         <span class="add-word">Add something</span>

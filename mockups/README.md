@@ -18,7 +18,10 @@ opening a `.dc.html` straight in a browser shows raw placeholders. To view or ed
 
 The stills were rendered by substituting the default pill color (Amber) and the Appearance board's
 initial state into each board, then screenshotting in headless Chromium at the board's own size with
-the real Google Fonts. Regenerate them the same way after any change to a board.
+the real Google Fonts. Regenerate them the same way after any change to a board. Reset the body margin
+when you do: the stills before 2026-12-13 were captured with the browser's own 8 px margin, so their
+content sits 8 px right of the board's geometry and the right edge is clipped. `library-laptop.png` is
+the first one re-rendered without it.
 
 | Board | Width | Preview |
 |---|---|---|
@@ -55,6 +58,16 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
 - **Targets.** Every control is at least 44 px, including the seek bar and the sliders, which draw a 16 px thumb inside a 44 px hit row. The switch has a moving thumb, a check when on, and an On or Off label, so state never rests on color.
 - **Layout.** The current line sits in the middle of the screen, and the screen stays awake while audio plays. Phone has the transport in the thumb zone, iPad
   a floating transport, laptop a contents rail, the pane, and transport and voice on the right.
+- **The breakpoints are the design's, not the boards'.** 768 and 1280 (`web/src/lib/viewport.ts`). 1280 is the
+  laptop reader's own arithmetic: 280 px of contents, the 660 px text column and 340 px of marks and
+  transport add up to it. A window narrower than that gets the iPad shape, with its 640 px measure, because
+  the laptop shape has nowhere to go below it (#79). The boards are drawn at 1440; nothing is measured from
+  that number.
+- **Every layout has a door to Settings.** The phone's is the bottom navigation. The iPad and the laptop draw
+  no navigation at all, so the door is a button in the library's header row, beside search and add (#78). A
+  screen nobody can open is not done, however good it looks. `LibraryLaptop.dc.html` draws it, and its still
+  is rendered from it; the iPad's library is the phone board's single column with this header in place of the
+  nav, and it still has no board of its own.
 - **Placeholders.** The sample book is Moby-Dick (public domain). Titles, durations and percentages
   in the library are made up. The typeface choices on the Appearance board are not final.
 
