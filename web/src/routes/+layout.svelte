@@ -21,10 +21,11 @@
   // One player for the tab (D41): the reading route adopts it, and these bars are the ways back to it. The
   // mini player is the phone's and the iPad's; the laptop has the reader's own panel for that.
   const reading = $derived(page.url.pathname.startsWith('/read/'));
-  const phone = $derived(viewport.layout === 'phone');
   const laptop = $derived(viewport.layout === 'laptop');
   const mini = $derived(!reading && !laptop && player.doc !== null);
-  const nav = $derived(!reading && phone);
+  // The nav is the phone's door to Settings. Every other width gets its door in the library header instead,
+  // so the door itself is never missing, only moved (#78).
+  const nav = $derived(!reading && viewport.settingsDoor === 'nav');
 
   onMount(() => {
     const stop = viewport.watch();

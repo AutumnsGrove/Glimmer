@@ -6,11 +6,11 @@ Vesper turns any medium into clean text, narrates it in a voice you chose, and m
 each word as the audio plays. You read and listen at the same time, which is the thing that makes
 reading possible on a bad attention day.
 
-**Status:** stage 1, a way in, is built: CI publishes a multi-arch image, the box pulls it by digest and
-serves it behind `tailscale serve`. S1, the player, is the work in hand: paste text, narrate through two
-voice boxes, and read along with the highlight is all live on the box, and the layouts for the iPad and
-the laptop are next. S2, ingest, has not started. The plan is still the source of truth for **what** and
-**why**.
+**Status:** S1, the player, is done: the reading pane, the transport, resume, and every screen at 390, 1024
+and 1440. S2, ingest, is in hand: txt, md and epub land in Go, and the url pass lands next. S3, the library,
+and S7, annotations, are done. S4, the voice box, has both boxes in the chain and the catalogue editor and
+re-narrate left. S5, the vault, and S6, a consumer, have not started. S8 is an idea, and S9's spike is done with
+its design next. The plan is still the source of truth for **what** and **why**.
 **Repo:** [github.com/AutumnsGrove/vesper](https://github.com/AutumnsGrove/vesper), public, MIT
 **Port:** 8900, reserved 2026-12-07. Loopback only; `tailscale serve` is the only way in.
 **Box doc:** [homelab/docs/vesper.md](https://github.com/AutumnsGrove/homelab/blob/main/docs/vesper.md)

@@ -55,6 +55,16 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
 - **Targets.** Every control is at least 44 px, including the seek bar and the sliders, which draw a 16 px thumb inside a 44 px hit row. The switch has a moving thumb, a check when on, and an On or Off label, so state never rests on color.
 - **Layout.** The current line sits in the middle of the screen, and the screen stays awake while audio plays. Phone has the transport in the thumb zone, iPad
   a floating transport, laptop a contents rail, the pane, and transport and voice on the right.
+- **The breakpoints are the design's, not the boards'.** 768 and 1280 (`web/src/lib/viewport.ts`). 1280 is the
+  laptop reader's own arithmetic: 280 px of contents, the 660 px text column and 340 px of marks and
+  transport add up to it. A window narrower than that gets the iPad shape, with its 640 px measure, because
+  the laptop shape has nowhere to go below it (#79). The boards are drawn at 1440; nothing is measured from
+  that number.
+- **Every layout has a door to Settings.** The phone's is the bottom navigation. The iPad and the laptop draw
+  no navigation at all, so the door is a button in the library's header row, beside search and add (#78). A
+  screen nobody can open is not done, however good it looks. The two library boards still draw the header
+  without it: adding the button and re-rendering their stills is one canvas pass, and it is the only thing
+  this README records that the boards do not yet show.
 - **Placeholders.** The sample book is Moby-Dick (public domain). Titles, durations and percentages
   in the library are made up. The typeface choices on the Appearance board are not final.
 
