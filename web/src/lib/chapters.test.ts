@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ChapterNarration } from './api.ts';
 import {
+  bookTotals,
+  chapterComplete,
   chapterCost,
   chapterState,
   chapterTitle,
@@ -72,5 +74,34 @@ describe('chapterCost', () => {
 
   it('says what the provider charged, for the chapter that was paid for', () => {
     assert.equal(chapterCost({ ...n(4, 4), spent_micro_usd: 80_000 }), 'Paid $0.08');
+  });
+});
+
+describe('the book tab', () => {
+  const withLength = (duration_ms: number, spent_micro_usd = 0): ChapterNarration => ({
+    idx: 0,
+    chunks: 2,
+    narrated: 2,
+    duration_ms,
+    spent_micro_usd,
+  });
+
+  it('adds up the audio and what the paid voice charged, so the tab does not invent either', () => {
+    assert.deepEqual(
+      bookTotals([withLength(60_000, 30_000), withLength(90_000), withLength(0, 5_000)]),
+      {
+        durationMs: 150_000,
+        spentMicroUSD: 35_000,
+      },
+    );
+    assert.deepEqual(bookTotals([]), { durationMs: 0, spentMicroUSD: 0 });
+  });
+
+  it('knows a chapter with nothing left to record from one that was never started', () => {
+    assert.equal(chapterComplete(n(4, 4)), true);
+    assert.equal(chapterComplete(n(4, 3)), false);
+    assert.equal(chapterComplete(n(0, 0)), false);
+    // A chapter the document does not have, which is what a stale index looks up.
+    assert.equal(chapterComplete(undefined), false);
   });
 });

@@ -53,6 +53,28 @@ export function leftToRecord(list: readonly ChapterNarration[]): {
   return { chapters, sentences };
 }
 
+/**
+ * What the whole book adds up to: how much audio exists, and what the paid fallback charged for it (D36). A
+ * stopped job leaves both short of the book, which is the honest answer rather than a lie about the total.
+ */
+export function bookTotals(list: readonly ChapterNarration[]): {
+  durationMs: number;
+  spentMicroUSD: number;
+} {
+  let durationMs = 0;
+  let spentMicroUSD = 0;
+  for (const n of list) {
+    durationMs += n.duration_ms;
+    spentMicroUSD += n.spent_micro_usd;
+  }
+  return { durationMs, spentMicroUSD };
+}
+
+/** True when this one chapter has nothing left to record. */
+export function chapterComplete(n: ChapterNarration | undefined): boolean {
+  return !!n && n.chunks > 0 && n.narrated >= n.chunks;
+}
+
 /** The chapter after this one, or null at the end of the book. */
 export function nextChapter(count: number, idx: number): number | null {
   return idx + 1 < count ? idx + 1 : null;

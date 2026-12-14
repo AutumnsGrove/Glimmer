@@ -343,6 +343,30 @@ export class Player {
   }
 
   /**
+   * Asks for the chapter on screen to be recorded in the voice it is read in, without starting playback. That is
+   * the difference from `narrate`, which is Listen: this one is for "record this chapter", whether she is
+   * listening or reading silently. A chapter with everything already recorded finishes at once (D10).
+   */
+  async recordChapter() {
+    this.error = '';
+    this.stopped = false;
+    const id = this.id;
+    const epoch = this.epoch;
+    try {
+      const { job } = await api.narrate(id, {
+        voice: this.voice || undefined,
+        model: this.doc?.model,
+        chapter: this.chapter,
+      });
+      if (this.destroyed || epoch !== this.epoch) return;
+      this.job = job;
+      this.watch();
+    } catch (e) {
+      if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
+    }
+  }
+
+  /**
    * Stops the job this player is following, between sentences, and stops listening to it: playback pauses and
    * nothing asks for more of this book until she asks again. Nothing is discarded: the sentences already
    * recorded stay in the vault, so asking again reuses them and spends nothing on them (D10).

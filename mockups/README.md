@@ -39,6 +39,7 @@ the first one re-rendered without it.
 | `Annotate.dc.html` | phone, a selection with its chip menu, an existing highlight with a note, the header's bookmark toggle | `previews/annotate-phone.png` |
 | `Note.dc.html` | phone, the note sheet: the quote, the note, the color, delete, cancel, save | `previews/note-phone.png` |
 | `Marks.dc.html` | phone, the Marks list: bookmarks, highlights and notes by chapter, with export | `previews/marks-phone.png` |
+| `Book.dc.html` | phone, the Book tab: what the recording adds up to, and the two things she can ask of the whole book | `previews/book-phone.png` |
 | `Settings.dc.html` | phone, the build, updates, voice boxes and appearance | `previews/settings-phone.png` |
 | `AnnotateLaptop.dc.html` | laptop, the rail's Marks tab, the edit menu on an existing note, the bookmark button, two new keys | `previews/annotate-laptop.png` |
 
@@ -77,11 +78,22 @@ the first one re-rendered without it.
   underline in its own color, so it never looks like the read tint or the pill, and a note adds a small
   speech-bubble glyph after the text: the state is the underline and the glyph, and the color only says which.
   The four mark colors (Sky, Rose, Green, Violet) are separate from the pill color and do not change with it.
-- **Marks list.** One sheet on a phone, the rail's second tab on a laptop (Contents | Marks). Filters are
+- **Marks list.** One sheet on a phone, the rail's second tab on a laptop (Contents | Marks | Book). Filters are
   All, Bookmarks, Highlights, Notes, with the selected one carrying a check as well as its fill. Each row
   seeks on tap. Export is two buttons: Copy Markdown and Download .md.
-- **The header.** A phone's header has the bookmark toggle, Aa and More, as before; More opens the contents sheet, whose second tab is Marks, the same Contents | Marks pair as the laptop rail. The laptop pane's header has the
-  bookmark toggle beside Focus and Aa. The bookmark toggle is the one new control the bookmark slice builds.
+- **The book's own tab (S-slice, #83).** The third tab is what she can ask of the book rather than of the chapter in
+  front of her: four rows of fact (chapters, recorded length, what is left, and what the paid voice charged,
+  that last one only when it charged anything) and two actions. "Narrate the rest" is the whole book and is
+  the one action that asks first, in the numbers it will spend: a book is hours of synthesis and possibly
+  money. "Re-narrate chapter N" is the chapter on screen and takes one tap, because one chapter is not a
+  decision. While a job runs the first of those becomes "Stop narrating", which asks nothing: stopping is the
+  safe direction. Neither action is a one-item menu pretending to be one, and the tab has room for the
+  whole-book voice pass when that lands.
+- **The header.** A phone's header has the bookmark toggle, Aa and More, as before; More opens the sheet, whose
+  tabs are Contents, Marks and Book, the same trio as the laptop rail. The laptop pane's header has the
+  bookmark toggle beside Focus and Aa. The bookmark toggle is the one new control the bookmark slice builds,
+  and the book's actions cost no control at all: they went into the tab rather than into a sixth button the
+  phone's header row has no room for.
 - **Keys on a laptop.** `H` highlights the selection and `N` opens the note.
 - **Confirmation.** Remove (the edit menu) and Delete (the note sheet) are destructive, so each asks first, with the
   same dialog the library's delete uses. That dialog is not part of these boards.

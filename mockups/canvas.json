@@ -122,6 +122,13 @@
    "w": 390,
    "h": 844,
    "title": "Settings, phone"
+  },
+  "Book.dc.html": {
+   "x": 4700,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Book tab, phone"
   }
  },
  "order": [
@@ -140,6 +147,7 @@
   "Note.dc.html",
   "Marks.dc.html",
   "Settings.dc.html",
+  "Book.dc.html",
   "AnnotateLaptop.dc.html"
  ],
  "notes": {
