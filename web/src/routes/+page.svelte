@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
-  import { api, messageOf, type DocumentSummary } from '#lib/api.ts';
+  import { api, messageOf, type DocumentSummary, type Job } from '#lib/api.ts';
   import AddSheet from '#lib/AddSheet.svelte';
   import Cover from '#lib/Cover.svelte';
   import Confirm from '#lib/Confirm.svelte';
@@ -9,6 +9,7 @@
   import { viewport } from '#lib/viewport.svelte.ts';
   import {
     FILTERS,
+    anyRecording,
     continueWith,
     deleteMessage,
     everyPage,
@@ -16,6 +17,7 @@
     metaLine,
     narrationStatus,
     readFraction,
+    recordingByDoc,
     visible,
     type Filter,
   } from '#lib/library.ts';
@@ -38,13 +40,39 @@
 
   const laptop = $derived(viewport.layout === 'laptop');
 
+  // What is recording, by book. A job counts for its book whatever the filter hides (#48).
+  let recording = $state<Map<string, Job>>(new Map());
+  const jobOf = (d: DocumentSummary): Job | null => recording.get(d.id) ?? null;
+  const RECORDING_POLL_MS = 5000;
+
   onMount(() => {
     const stop = viewport.watch();
     void load();
     return stop;
   });
 
+  /** One question for the whole shelf. A failure leaves what was shown: the shelf is not the player. */
+  async function refreshRecording() {
+    try {
+      const next = recordingByDoc((await api.libraryJobs()).jobs);
+      // A book that was recording and is not now has changed on the shelf: its counts are new.
+      const finished = [...recording.keys()].some((id) => !next.has(id));
+      recording = next;
+      if (finished) void load();
+    } catch {
+      // The next tick asks again.
+    }
+  }
+
+  // Ask every five seconds while anything is recording, and not at all when nothing is.
+  $effect(() => {
+    if (!anyRecording(recording)) return;
+    const timer = setInterval(() => void refreshRecording(), RECORDING_POLL_MS);
+    return () => clearInterval(timer);
+  });
+
   async function load() {
+    void refreshRecording();
     try {
       // Every page, not the first fifty: search, the pills and Continue all rank against the whole shelf.
       docs = await everyPage(async (cursor) => {
@@ -207,7 +235,7 @@
               <Cover id={doc.id} title={doc.title} fill />
               <span class="card-name">{doc.title}</span>
               <span class="card-meta">{kindLabel(doc.source)}</span>
-              <span class="card-meta">{narrationStatus(doc)}</span>
+              <span class="card-meta">{narrationStatus(doc, jobOf(doc))}</span>
             </button>
           {/each}
         </div>
@@ -219,7 +247,7 @@
           <div class="body">
             <p id="continue" class="eyebrow">Continue</p>
             <h2>{resume.title}</h2>
-            <p class="meta">{metaLine(resume)}</p>
+            <p class="meta">{metaLine(resume, jobOf(resume))}</p>
             <div class="foot">
               <div class="bar" aria-hidden="true">
                 <span style="width: {readFraction(resume) * 100}%"></span>
@@ -254,7 +282,7 @@
                 <Cover id={doc.id} title={doc.title} small />
                 <span class="text">
                   <span class="name">{doc.title}</span>
-                  <span class="meta">{metaLine(doc)}</span>
+                  <span class="meta">{metaLine(doc, jobOf(doc))}</span>
                   {#if doc.progress}
                     <span class="bar" aria-hidden="true">
                       <span style="width: {readFraction(doc) * 100}%"></span>
