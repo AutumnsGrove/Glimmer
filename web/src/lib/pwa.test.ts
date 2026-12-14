@@ -45,8 +45,9 @@ interface Png {
 }
 
 // Only what this test needs: the header, and whether every pixel is fully opaque. A PNG with no alpha
-// channel is opaque by construction; an RGBA one has to be decoded to say so. iOS ignores alpha, so a
-// transparent apple-touch-icon would come out with the wallpaper showing through its corners.
+// channel and no tRNS chunk is opaque by construction; an RGBA one has to be decoded to say so. Anything
+// else (a palette or greyscale-with-alpha image) fails loudly rather than being assumed opaque. iOS
+// ignores alpha, so a transparent apple-touch-icon would come out with the wallpaper showing through.
 function png(bytes: Buffer): Png {
   assert.ok(
     bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
@@ -55,6 +56,7 @@ function png(bytes: Buffer): Png {
   let width = 0;
   let height = 0;
   let colorType = 0;
+  let transparency = false;
   const idat: Buffer[] = [];
   let at = 8;
   while (at + 8 <= bytes.length) {
@@ -67,12 +69,17 @@ function png(bytes: Buffer): Png {
       colorType = data[9];
     } else if (type === 'IDAT') {
       idat.push(data);
+    } else if (type === 'tRNS') {
+      // A tRNS chunk carries transparency in a greyscale, truecolour or palette image.
+      transparency = true;
     } else if (type === 'IEND') {
       break;
     }
     at += 12 + length;
   }
-  if (colorType !== 6) return { width, height, opaque: true };
+  if (transparency) return { width, height, opaque: false };
+  if (colorType === 0 || colorType === 2) return { width, height, opaque: true };
+  assert.equal(colorType, 6, `the PNG reader here does not decode colour type ${colorType}`);
 
   const bpp = 4;
   const stride = width * bpp;
