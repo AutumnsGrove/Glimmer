@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Play from '@lucide/svelte/icons/play';
   import { resolve } from '$app/paths';
   import {
     api,
@@ -127,7 +128,7 @@
     </div>
 
     <a class="resume" href={resolve('/read/[id]', { id: doc.id })}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+      <Play />
       {doc.progress ? `Resume at chapter ${resumeChapter}` : 'Start reading'}
     </a>
 
@@ -241,7 +242,7 @@
     text-decoration: none;
   }
 
-  .resume svg {
+  .resume :global(svg) {
     width: 1rem;
     height: 1rem;
     fill: currentColor;

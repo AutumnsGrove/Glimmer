@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Check from '@lucide/svelte/icons/check';
+  import X from '@lucide/svelte/icons/x';
   import { appearance } from '#lib/appearance.svelte.ts';
   import {
     PILL_IDS,
@@ -26,7 +28,7 @@
   <header>
     <h2 id="look-title">Appearance</h2>
     <button class="close" aria-label="Close" onclick={done}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      <X />
     </button>
   </header>
 
@@ -48,7 +50,7 @@
       >
         <span class="dot" style="background: {pillColor(id)}">
           {#if look.pill === id}
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            <Check />
           {/if}
         </span>
         <span class="swatch-name">{pillLabel(id)}</span>
@@ -194,7 +196,7 @@
     background: transparent;
   }
 
-  .close svg {
+  .close :global(svg) {
     width: 1.375rem;
     height: 1.375rem;
     fill: none;
@@ -261,7 +263,7 @@
     outline-offset: 3px;
   }
 
-  .dot svg {
+  .dot :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;

@@ -1,4 +1,9 @@
 <script lang="ts">
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Play from '@lucide/svelte/icons/play';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Search from '@lucide/svelte/icons/search';
+  import Settings from '@lucide/svelte/icons/settings';
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
   import { api, messageOf, type DocumentSummary, type Job } from '#lib/api.ts';
@@ -165,24 +170,17 @@
     <header>
       <h1>Library</h1>
       <button class="icon" aria-label="Search" aria-pressed={searching} onclick={toggleSearch}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />
-        </svg>
+        <Search />
       </button>
       {#if viewport.settingsDoor === 'header'}
         <!-- The iPad and the laptop draw no bottom nav, so this is their only way to Settings (#78). It sits
              in the header row with search and add, which is where the boards put it. -->
         <a class="icon" href={resolve('/settings')} aria-label="Settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="3" />
-            <path
-              d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3"
-            />
-          </svg>
+          <Settings />
         </a>
       {/if}
       <button class="add" aria-label="Add something" onclick={() => sheet?.showModal()}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        <Plus />
         <span class="add-word">Add something</span>
       </button>
     </header>
@@ -254,7 +252,7 @@
                 <span style="width: {readFraction(resume) * 100}%"></span>
               </div>
               <a class="resume" href={resolve('/read/[id]', { id: resume.id })}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+                <Play />
                 Resume
               </a>
             </div>
@@ -264,11 +262,7 @@
             aria-label={`Actions for ${resume.title}`}
             onclick={() => void askDelete(resume)}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="5" cy="12" r="1.6" fill="currentColor" />
-              <circle cx="12" cy="12" r="1.6" fill="currentColor" />
-              <circle cx="19" cy="12" r="1.6" fill="currentColor" />
-            </svg>
+            <Ellipsis />
           </button>
         </section>
       {/if}
@@ -297,11 +291,7 @@
                 aria-label={`Actions for ${doc.title}`}
                 onclick={() => void askDelete(doc)}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="5" cy="12" r="1.6" fill="currentColor" />
-                  <circle cx="12" cy="12" r="1.6" fill="currentColor" />
-                  <circle cx="19" cy="12" r="1.6" fill="currentColor" />
-                </svg>
+                <Ellipsis />
               </button>
             </li>
           {/each}
@@ -392,7 +382,10 @@
     display: none;
   }
 
-  svg {
+  .icon :global(svg),
+  .add :global(svg),
+  .more :global(svg),
+  .resume :global(svg) {
     width: 1.5rem;
     height: 1.5rem;
     fill: none;
@@ -402,7 +395,7 @@
     stroke-linejoin: round;
   }
 
-  .add svg {
+  .add :global(svg) {
     stroke: var(--pill-ink);
   }
 
@@ -557,11 +550,11 @@
     text-decoration: none;
   }
 
-  .resume svg {
+  .resume :global(svg) {
     width: 1rem;
     height: 1rem;
     fill: var(--pill-ink);
-    stroke: none;
+    stroke: var(--pill-ink);
   }
 
   ul {
@@ -608,7 +601,7 @@
     color: var(--text-2);
   }
 
-  .more svg {
+  .more :global(svg) {
     width: 1.375rem;
     height: 1.375rem;
     stroke: none;

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import BookOpenText from '@lucide/svelte/icons/book-open-text';
+  import Library from '@lucide/svelte/icons/library';
+  import Settings from '@lucide/svelte/icons/settings';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import { player } from '#lib/player.svelte.ts';
@@ -10,11 +13,7 @@
 
 <nav class="nav" aria-label="Main">
   <a href={resolve('/')} aria-current={path === '/' ? 'page' : undefined}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M4 5.5h6a2 2 0 0 1 2 2v11a2 2 0 0 0-2-2H4zM20 5.5h-6a2 2 0 0 0-2 2v11a2 2 0 0 1 2-2h6z"
-      />
-    </svg>
+    <Library />
     Library
   </a>
   {#if player.doc}
@@ -22,19 +21,12 @@
       href={resolve('/read/[id]', { id: player.doc.id })}
       aria-current={path.startsWith('/read/') ? 'page' : undefined}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 20h5" /><path d="M13.5 5.5l5 5-8 8H6v-4.5z" /><path d="M12 7l5 5" />
-      </svg>
+      <BookOpenText />
       Reading
     </a>
   {/if}
   <a href={resolve('/settings')} aria-current={path === '/settings' ? 'page' : undefined}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="3" />
-      <path
-        d="M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3"
-      />
-    </svg>
+    <Settings />
     Settings
   </a>
 </nav>
@@ -75,7 +67,7 @@
     color: var(--pill);
   }
 
-  svg {
+  a :global(svg) {
     width: 1.375rem;
     height: 1.375rem;
     fill: none;
