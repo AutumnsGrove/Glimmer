@@ -166,21 +166,36 @@ func tokens(text string) []string {
 	return out
 }
 
-// firstMatchingWord is the index of the first word of the sentence that is the first token of the term, whole,
-// or a prefix of it when the term is a prefix one. The words are the sentence's whitespace-separated words,
-// which is what a position counts.
+// firstMatchingWord is the index of the word of the sentence at which the term begins: the first place where the
+// term's whole run of tokens appears in a row, the last one only a prefix when the term is a prefix one. A
+// phrase, "well-known" and "cat's" are all several tokens, and an earlier word that shares only the first of
+// them is not where the hit is. The words are the sentence's whitespace-separated words, which is what a
+// position counts.
 func firstMatchingWord(sentence string, t term) int {
 	want := tokens(t.text)
 	if len(want) == 0 {
 		return 0
 	}
+	var seq []string // every token of the sentence in order
+	var wordOf []int // and the word each came from
 	for i, w := range strings.Fields(sentence) {
-		got := tokens(w)
-		if len(got) == 0 {
-			continue
+		for _, tok := range tokens(w) {
+			seq = append(seq, tok)
+			wordOf = append(wordOf, i)
 		}
-		if got[0] == want[0] || (t.prefix && len(want) == 1 && strings.HasPrefix(got[0], want[0])) {
-			return i
+	}
+	for i := 0; i+len(want) <= len(seq); i++ {
+		ok := true
+		for j, w := range want {
+			got := seq[i+j]
+			last := j == len(want)-1
+			if got != w && !(last && t.prefix && strings.HasPrefix(got, w)) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return wordOf[i]
 		}
 	}
 	return 0

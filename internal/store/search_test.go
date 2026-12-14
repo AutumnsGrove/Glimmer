@@ -207,7 +207,8 @@ func TestAHitOpensAtTheWordThatWasTyped(t *testing.T) {
 	ctx := t.Context()
 	s, _ := open(t)
 	if _, _, err := s.AddDocument(ctx, searchDoc("a",
-		"There the cat sat.", "The cat\u2019s hat was red.", "Un caf\u00e9 au lait."), t0); err != nil {
+		"There the cat sat.", "The cat\u2019s hat was red.", "Un caf\u00e9 au lait.",
+		"The dog saw the cat.", "Well, well-known."), t0); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct {
@@ -220,6 +221,8 @@ func TestAHitOpensAtTheWordThatWasTyped(t *testing.T) {
 		{"cafe", 2, 1},      // accents fold
 		{"caf", 2, 1},       // the last term is a prefix
 		{`"the cat"`, 0, 1}, // a phrase opens at its first word
+		{`"the cat"`, 3, 3}, // the whole phrase, not the earlier "The" that only shares its first token
+		{"well-known", 4, 1},
 	} {
 		hits := find(t, s, "d-a", c.q)
 		var got *store.Hit
