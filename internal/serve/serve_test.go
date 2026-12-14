@@ -18,6 +18,9 @@ func testBuild() fstest.MapFS {
 		"_app/immutable/app.js": &fstest.MapFile{
 			Data: []byte("console.log('vesper')"),
 		},
+		"manifest.webmanifest": &fstest.MapFile{
+			Data: []byte(`{"name":"Vesper"}`),
+		},
 	}
 }
 
@@ -98,6 +101,21 @@ func TestAssetsAreServedFromTheBuild(t *testing.T) {
 	}
 	if body := rec.Body.String(); !strings.Contains(body, "console.log") {
 		t.Errorf("body = %q, want the asset", body)
+	}
+}
+
+func TestManifestIsServedAsManifestJSON(t *testing.T) {
+	rec := get(t, spa(testBuild()), "/manifest.webmanifest")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	// A manifest served as text/plain is refused by Chrome, so the type is part of serving it.
+	if got := rec.Header().Get("Content-Type"); got != "application/manifest+json" {
+		t.Errorf("Content-Type = %q, want application/manifest+json", got)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `"name"`) {
+		t.Errorf("body = %q, want the manifest", body)
 	}
 }
 

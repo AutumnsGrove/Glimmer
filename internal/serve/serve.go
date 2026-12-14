@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"path"
 	"strings"
@@ -17,6 +18,15 @@ import (
 
 	"github.com/AutumnsGrove/vesper/web"
 )
+
+// init registers the manifest's media type. Go's mime table has no entry for .webmanifest on macOS or in
+// the distroless image, so http.FileServerFS would sniff the JSON as text/plain, and Chrome refuses a
+// manifest that is not a JSON type: the app installs without its icons, or not at all.
+func init() {
+	if err := mime.AddExtensionType(".webmanifest", "application/manifest+json"); err != nil {
+		panic(err)
+	}
+}
 
 // indexDocument is the single fallback document the SvelteKit build produces, because the app routes on
 // the client (web/src/routes/+layout.ts). Every unknown path gets it instead of a 404.
