@@ -16,6 +16,7 @@ import (
 
 	"github.com/AutumnsGrove/vesper/internal/chunk"
 	"github.com/AutumnsGrove/vesper/internal/fetch"
+	"github.com/AutumnsGrove/vesper/internal/ingest"
 	"github.com/AutumnsGrove/vesper/internal/narrate"
 	"github.com/AutumnsGrove/vesper/internal/store"
 	"github.com/AutumnsGrove/vesper/internal/voice"
@@ -1171,5 +1172,63 @@ func TestTheLibrarysJobsAreEveryBooksStillRunning(t *testing.T) {
 	}](t, rec).Jobs
 	if len(jobs) != 1 || jobs[0]["document"] != id {
 		t.Fatalf("jobs = %v, want the one for %s", jobs, id)
+	}
+}
+
+// A file she uploads is kept, so a parse can be corrected later without asking for it again (#42). The bytes are
+// the ones that arrived, and the cap is the upload cap and not a second number.
+func TestAnUploadedFileIsKeptByteForByte(t *testing.T) {
+	w := newWorld(t)
+	data := []byte("# One\n\nThe first chapter, at enough length to be read aloud.\n\n# Two\n\nThe second, likewise.\n")
+
+	rec := w.post(t, "/api/v1/documents?name=book.md", data, "application/octet-stream")
+	wantStatus(t, rec, http.StatusCreated)
+	id := decodeBody[documentJSON](t, rec).ID
+
+	got, err := w.store.Source(t.Context(), id)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("Source = %q, %v; want the upload exactly", got, err)
+	}
+	if store.MaxSourceBytes != ingest.MaxUpload {
+		t.Errorf("a source may be %d bytes and an upload %d: the cap is one number", store.MaxSourceBytes, ingest.MaxUpload)
+	}
+}
+
+func TestAPasteKeepsNoSourceAndALinkKeepsWhatWasFetched(t *testing.T) {
+	w := newWorld(t)
+	body, _ := json.Marshal(map[string]string{"title": "Willows", "text": sampleText})
+	rec := w.do(t, http.MethodPost, "/api/v1/documents", string(body))
+	wantStatus(t, rec, http.StatusCreated)
+	if _, err := w.store.Source(t.Context(), decodeBody[documentJSON](t, rec).ID); !errors.Is(err, store.ErrNoSource) {
+		t.Errorf("a paste's source = %v, want none", err)
+	}
+
+	page := `<html><head><meta property="og:title" content="Linked"></head><body><article><p>Kept as it came, ` +
+		`so a changed page cannot change what she saved.</p></article></body></html>`
+	w.api.Fetch = fakePage{contentType: "text/html; charset=utf-8", body: page}
+	rec = w.do(t, http.MethodPost, "/api/v1/documents", `{"url": "https://example.com/piece"}`)
+	wantStatus(t, rec, http.StatusCreated)
+	got, err := w.store.Source(t.Context(), decodeBody[documentJSON](t, rec).ID)
+	if err != nil || string(got) != page {
+		t.Fatalf("a link's source = %q, %v; want the page that was fetched", got, err)
+	}
+	if strings.Contains(string(got), "https://example.com/piece") {
+		t.Error("the address was kept as if it were the source")
+	}
+}
+
+func TestDeletingADocumentOverTheAPIDeletesItsSource(t *testing.T) {
+	w := newWorld(t)
+	rec := w.post(t, "/api/v1/documents?name=notes.txt", []byte(sampleText), "application/octet-stream")
+	wantStatus(t, rec, http.StatusCreated)
+	id := decodeBody[documentJSON](t, rec).ID
+	path := filepath.Join(w.dir, store.SourcesDir, id)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the source was not kept: %v", err)
+	}
+
+	wantStatus(t, w.do(t, http.MethodDelete, "/api/v1/documents/"+id+"?confirm=1", ""), http.StatusNoContent)
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("after the delete the source is %v, want gone", err)
 	}
 }

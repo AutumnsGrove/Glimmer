@@ -1150,6 +1150,27 @@ than the chapter on screen. Two widths, one component.
 wherever the last played word was. A chapter a *link* named does not move her position, which is D41's exception
 read the other way: following someone else's link is not settling into a page.
 
+**D47 — What she uploaded is kept, and it is hers, not a cache.** Settled 2026-12-14, in the build of #42's first half.
+
+*The choice.* A reparse needs the original bytes, and the text in the database is already a reading of them. So an
+upload is saved as `data/sources/<doc-id>`, one file per document, mode `0600` in a `0700` directory, and the
+document row's `source_ref` says `sources/<doc-id>`. It is not under `data/audio/`: audio may be deleted and rebuilt,
+this may not, because nothing can rebuild a file she chose.
+
+*What is kept.* A file upload keeps its own bytes, byte for byte, bounded by the 25 MiB upload cap (the store
+refuses a larger one, and a test pins the two numbers together). A paste has no source. A link keeps the page that was
+fetched, not the address, so a reparse never goes back to the network; the content type is not kept, which slice 5
+must guess from the bytes.
+
+*The lifecycle.* The file is written inside the add transaction after the duplicate check and before the insert, and
+removed if the insert does not commit, so a failed add leaves nothing behind. A duplicate keeps the first source; a
+second upload of the same text does not replace it. Delete moves the file aside inside the row's delete transaction and removes it after the commit, so a re-add of the same text cannot lose its own file; a file
+already gone is fine, and one that cannot be removed is a warning, not a failed delete, because the document is
+already gone.
+
+*Not done here.* No endpoint reads it yet: the verb is the next slice. The nightly backup does not copy
+`data/sources/`, and `docs/BACKUP.md` says so; whether other people's books should leave the box is the owner's call.
+
 **D46 — A link lands on a sentence, and the sentence is a chunk and a word.** Settled 2026-12-14, in the build of #92.
 
 *The choice.* The question was a chunk and a word, or a byte offset. The reader's URL carries the chunk and the

@@ -39,7 +39,9 @@ func ReadURL(ctx context.Context, raw string, f fetch.Fetcher) (Doc, error) {
 		Title:    title,
 		Source:   "url",
 		Chapters: []Chapter{{Title: title, Text: text, Level: 1}},
-		Stats:    Stats{TitleSource: from},
+		// What was fetched, not the address: the page may change or vanish, and the address is a request for it.
+		Raw:   link.Body,
+		Stats: Stats{TitleSource: from},
 	}, nil
 }
 
