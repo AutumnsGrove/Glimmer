@@ -111,6 +111,7 @@ func (a *API) register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/documents/{id}/appearance", a.putDocAppearance)
 	mux.HandleFunc("DELETE /api/v1/documents/{id}/appearance", a.deleteDocAppearance)
 	mux.HandleFunc("GET /api/v1/jobs/{id}", a.getJob)
+	mux.HandleFunc("POST /api/v1/jobs/{id}/cancel", a.cancelJob)
 	mux.HandleFunc("GET /api/v1/voices", a.voices)
 	mux.HandleFunc("GET /api/v1/system", a.getSystem)
 	mux.HandleFunc("GET /api/v1/system/update", a.getUpdate)
@@ -214,6 +215,10 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, narrate.ErrInvalid), errors.Is(err, appearance.ErrInvalid):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, narrate.ErrMixedFormats):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, store.ErrJobEnded):
+		// The request was for a job that has already finished, which is a state the client can see rather than a
+		// failure: it asks again with a fresh job or not at all.
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, narrate.ErrAudioMissing), errors.Is(err, voice.ErrNoVoice):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
@@ -641,6 +646,19 @@ func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, jobView(job))
+}
+
+// cancelJob stops a narration that has not finished. Every sentence already recorded stays in the vault, so a
+// stop is a pause in what was paid for rather than a refund, and asking again reuses all of it.
+func (a *API) cancelJob(w http.ResponseWriter, r *http.Request) {
+	job, err := a.Narrate.Cancel(r.Context(), r.PathValue("id"))
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.log().Info("narration stopped", "job", job.ID, "doc", job.DocID, "done", job.Done, "total", job.Total,
+		"login", Identity(r.Context()))
+	writeJSON(w, http.StatusOK, map[string]any{"job": jobView(job)})
 }
 
 func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
