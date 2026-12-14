@@ -10,7 +10,6 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
-	"mime"
 	"net/http"
 	"path"
 	"strings"
@@ -19,14 +18,11 @@ import (
 	"github.com/AutumnsGrove/vesper/web"
 )
 
-// init registers the manifest's media type. Go's mime table has no entry for .webmanifest on macOS or in
-// the distroless image, so http.FileServerFS would sniff the JSON as text/plain, and Chrome refuses a
-// manifest that is not a JSON type: the app installs without its icons, or not at all.
-func init() {
-	if err := mime.AddExtensionType(".webmanifest", "application/manifest+json"); err != nil {
-		panic(err)
-	}
-}
+// manifestType is the media type a web app manifest is served as. Go's mime table has no entry for
+// .webmanifest on macOS or in the distroless image, so a manifest would be sniffed as text/plain, and
+// Chrome refuses a manifest that is not a JSON type: the app would install without its icons, or not at
+// all. Set on the response rather than registered process-wide, so nothing global is mutated (STANDARDS 1).
+const manifestType = "application/manifest+json"
 
 // indexDocument is the single fallback document the SvelteKit build produces, because the app routes on
 // the client (web/src/routes/+layout.ts). Every unknown path gets it instead of a 404.
@@ -135,6 +131,10 @@ func spa(build fs.FS) http.Handler {
 		}
 		if info, err := fs.Stat(build, name); err != nil || info.IsDir() {
 			name = indexDocument
+		}
+		// http.FileServerFS keeps a Content-Type that is already set.
+		if strings.HasSuffix(name, ".webmanifest") {
+			w.Header().Set("Content-Type", manifestType)
 		}
 
 		// FileServerFS redirects "/index.html" to "./", so the fallback is requested as the root

@@ -111,8 +111,8 @@ func TestManifestIsServedAsManifestJSON(t *testing.T) {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 	// A manifest served as text/plain is refused by Chrome, so the type is part of serving it.
-	if got := rec.Header().Get("Content-Type"); got != "application/manifest+json" {
-		t.Errorf("Content-Type = %q, want application/manifest+json", got)
+	if got := rec.Header().Get("Content-Type"); got != manifestType {
+		t.Errorf("Content-Type = %q, want %q", got, manifestType)
 	}
 	if body := rec.Body.String(); !strings.Contains(body, `"name"`) {
 		t.Errorf("body = %q, want the manifest", body)
