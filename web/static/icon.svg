@@ -6,16 +6,16 @@
 
     Nothing is tilted: the page block sits square, and the only curve is the fold, which dips at the seam.
     The word is small on purpose, one word inside a line of text rather than a label on the book, and the
-    line carries on either side of it.
+    line carries on either side of it. It is an Easter egg: readable at 512 and gone by 60.
 
     Renaming the app (#80) touches the pill and the word, and nothing else in this file:
       1. the letter paths in <g id="word">: monoline caps on a 22-unit body, 22 tall, baseline at y=0,
          left edge at x=0, each letter's advance set by its own width plus 5
-      2. the pill width: word width at 22 units, times 14/22, plus 16
+      2. the pill width: word width at 22 units, times 11/22, plus 14
       3. the pill's x and the word's translate x, and where the line resumes after them
 
-    For VESPER the body is 113 wide at 22 units, so 72 at this size: an 88-wide pill at x=310.5 and a
-    word at x=318.5.
+    For VESPER the body is 113 wide at 22 units, so 56 at this size: a 70-wide pill at x=319 and a word
+    at x=326.
   -->
   <rect width="512" height="512" fill="#16131E" />
 
@@ -33,14 +33,14 @@
     <path d="M88 330 L208 330" stroke-dasharray="22 9 30 9" />
     <path d="M285 186 L400 186" stroke-dasharray="26 9 30 9" />
     <path d="M285 234 L408 234" stroke-dasharray="30 9" />
-    <path d="M285 282 L302 282" stroke-dasharray="26 9" />
-    <path d="M406 282 L424 282" stroke-dasharray="26 9" />
+    <path d="M285 282 L309 282" stroke-dasharray="26 9" />
+    <path d="M400 282 L424 282" stroke-dasharray="26 9" />
     <path d="M285 330 L402 330" stroke-dasharray="22 9 30 9" />
   </g>
 
   <g id="wordmark">
-    <rect x="310.5" y="270" width="88" height="24" rx="12" fill="#F5B94E" />
-    <g id="word" transform="translate(318.5 275) scale(0.6364)" fill="none" stroke="#241A05" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="319.3" y="271" width="70.4" height="18" rx="9" fill="#F5B94E" />
+    <g id="word" transform="translate(326.3 274.5) scale(0.5)" fill="none" stroke="#241A05" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M0 0 L7.5 22 L15 0" />
       <path d="M34 0 L20 0 L20 22 L34 22 M20 11 L31.5 11" />
       <path d="M52.5 4.5 C52.5 0.5 40.5 0.5 40.5 6.5 C40.5 11.5 52.5 10.5 52.5 16.5 C52.5 21.5 40 21.5 40 18" />

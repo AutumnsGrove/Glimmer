@@ -68,7 +68,7 @@
         <p class="lede">
           An open book, its text drawn as dashed rules, and one small word lit inside a line. The book sits
           straight. The word is the app's own name, and it is an Easter egg rather than a label: the line
-          carries on either side of it.
+          carries on either side of it, and the word is barely taller than the rules are thick.
         </p>
       </header>
 
@@ -140,8 +140,8 @@
       <section>
         <h2>The word, and the rename</h2>
         <div class="row">
-          <figure><span data-mark data-size="240" data-name="VESPER"></span><figcaption>VESPER, 6 letters, pill 88 wide</figcaption></figure>
-          <figure><span data-mark data-size="240" data-name="GLIMMER"></span><figcaption>GLIMMER, 7 letters, pill 93 wide</figcaption></figure>
+          <figure><span data-mark data-size="240" data-name="VESPER"></span><figcaption>VESPER, 6 letters, pill 70 wide</figcaption></figure>
+          <figure><span data-mark data-size="240" data-name="GLIMMER"></span><figcaption>GLIMMER, 7 letters, pill 75 wide</figcaption></figure>
         </div>
         <p style="margin-top: 24px">
           The letters are drawn as paths, not text, so no font is needed to make the icon. Each letter has one
@@ -200,7 +200,7 @@
       // The art, in one place, so the board and the two masters cannot say different things.
       // Geometry: a 512 canvas, the page block at x 62..450, the text columns at 88..227 and 285..424.
       const FIELD = '#16131E', PAGE = '#221E2C', FOLD = '#100E17', INK = '#6E6882', PILL = '#F5B94E', WORD = '#241A05';
-      const LINE = 282, CAP = 14, UNIT = 22, PAD = 8;
+      const LINE = 282, CAP = 11, UNIT = 22, PAD = 7;
 
       const SHAPE = { V: 15, E: 14, S: 14, P: 15, R: 15, G: 15, L: 12, I: 1, M: 17 };
       const DRAW = {
@@ -228,8 +228,8 @@
       // Eight rules: four on each page. The third on the right is broken either side of the word.
       const RULES = [
         [88, 186, 206, '30 9'], [88, 234, 198, '24 9 32 9'], [88, 282, 204, '28 9'], [88, 330, 208, '22 9 30 9'],
-        [285, 186, 400, '26 9 30 9'], [285, 234, 408, '30 9'], [285, 282, 302, '26 9'],
-        [406, 282, 424, '26 9'], [285, 330, 402, '22 9 30 9'],
+        [285, 186, 400, '26 9 30 9'], [285, 234, 408, '30 9'], [285, 282, 309, '26 9'],
+        [400, 282, 424, '26 9'], [285, 330, 402, '22 9 30 9'],
       ];
 
       function mark(name, size, maskable) {
@@ -243,9 +243,9 @@
           <g fill="none" stroke="${INK}" stroke-width="8" stroke-linecap="round">
             ${RULES.map(([x0, y, x1, dash]) => `<path d="M${x0} ${y} L${x1} ${y}" stroke-dasharray="${dash}" />`).join('')}
           </g>
-          <rect x="${pillX}" y="${LINE - 12}" width="${pillW}" height="24" rx="12" fill="${PILL}" />
+          <rect x="${pillX}" y="${LINE - 9}" width="${pillW}" height="18" rx="9" fill="${PILL}" />
           <g transform="translate(${pillX + PAD} ${LINE - CAP / 2}) scale(${CAP / UNIT})" fill="none" stroke="${WORD}"
-             stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"><path d="${w.d}" /></g>`;
+             stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"><path d="${w.d}" /></g>`;
         return `<svg viewBox="0 0 512 512" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg"
                     role="img" aria-label="${name}">
           <rect width="512" height="512" fill="${FIELD}" />

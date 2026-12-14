@@ -21,14 +21,14 @@
         <path d="M88 330 L208 330" stroke-dasharray="22 9 30 9" />
         <path d="M285 186 L400 186" stroke-dasharray="26 9 30 9" />
         <path d="M285 234 L408 234" stroke-dasharray="30 9" />
-        <path d="M285 282 L302 282" stroke-dasharray="26 9" />
-        <path d="M406 282 L424 282" stroke-dasharray="26 9" />
+        <path d="M285 282 L309 282" stroke-dasharray="26 9" />
+        <path d="M400 282 L424 282" stroke-dasharray="26 9" />
         <path d="M285 330 L402 330" stroke-dasharray="22 9 30 9" />
       </g>
     
       <g id="wordmark">
-        <rect x="310.5" y="270" width="88" height="24" rx="12" fill="#F5B94E" />
-        <g id="word" transform="translate(318.5 275) scale(0.6364)" fill="none" stroke="#241A05" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="319.3" y="271" width="70.4" height="18" rx="9" fill="#F5B94E" />
+        <g id="word" transform="translate(326.3 274.5) scale(0.5)" fill="none" stroke="#241A05" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M0 0 L7.5 22 L15 0" />
           <path d="M34 0 L20 0 L20 22 L34 22 M20 11 L31.5 11" />
           <path d="M52.5 4.5 C52.5 0.5 40.5 0.5 40.5 6.5 C40.5 11.5 52.5 10.5 52.5 16.5 C52.5 21.5 40 21.5 40 18" />
