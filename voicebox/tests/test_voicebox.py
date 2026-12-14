@@ -6,7 +6,10 @@ Kokoro is marked slow and skipped unless `VESPER_VOICEBOX_SLOW=1`.
 
 from __future__ import annotations
 
+import asyncio
 import os
+import threading
+import time
 from dataclasses import dataclass
 
 import numpy as np
@@ -270,3 +273,67 @@ def test_a_loading_failure_is_reported_not_left_loading():
     assert app.state.box is None
     assert app.state.failure is not None
     assert "SystemExit" in app.state.failure
+
+
+# ---- the box answers while it renders (#88) ----------------------------------------------------------------
+
+
+class SlowBox:
+    """A stand-in for VoiceBox whose render takes a while, so a test can ask the box something mid-render.
+
+    It has the three things the handlers use: `voices`, `synthesize`, and a lock, like the real one. The sleep is a
+    blocking `time.sleep`, which is what a model running on the CPU looks like to the event loop.
+    """
+
+    voices = ["af_heart"]
+
+    def __init__(self, seconds: float) -> None:
+        self.seconds = seconds
+        self.started = threading.Event()
+
+    def synthesize(self, text: str, voice: str):
+        from vesper_voicebox.kokoro import SAMPLE_RATE, Synthesis
+
+        self.started.set()
+        time.sleep(self.seconds)
+        return Synthesis(pcm=np.zeros(SAMPLE_RATE // 10, dtype=np.float32), sample_rate=SAMPLE_RATE, words=[])
+
+
+@pytest.mark.parametrize("path", ["/v1/audio/speech", "/v1/audio/speech/timed"])
+def test_health_answers_while_a_sentence_renders(path: str):
+    httpx = pytest.importorskip("httpx")
+    from vesper_voicebox.app import create_app
+
+    box = SlowBox(seconds=1.0)
+    app = create_app(box=box)
+
+    async def check() -> tuple[int, float, float, int]:
+        async with app.router.lifespan_context(app):
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://box") as client:
+                render = asyncio.create_task(
+                    client.post(path, json={"input": "Hello there.", "voice": "af_heart", "response_format": "wav"})
+                )
+                # A loop that a render holds cannot run this ticker, so the longest gap between its ticks is how
+                # long the box was deaf. Measuring the gap, and not how long one probe took, is what makes the
+                # test fail on a held loop: a probe that only starts after the render is always quick.
+                gaps: list[float] = []
+                last = time.perf_counter()
+                health_status, health_took = 0, 0.0
+                while not render.done():
+                    await asyncio.sleep(0.02)
+                    now = time.perf_counter()
+                    gaps.append(now - last)
+                    last = now
+                    if box.started.is_set() and not health_status:
+                        began = time.perf_counter()
+                        health = await asyncio.wait_for(client.get("/health"), timeout=0.5)
+                        health_status, health_took = health.status_code, time.perf_counter() - began
+                done = await render
+                return health_status, health_took, max(gaps), done.status_code
+
+    status, took, longest_gap, rendered = asyncio.run(check())
+    assert status == 200, "no probe was answered while the render was in flight"
+    assert took < 0.25, "the probe waited on the render"
+    assert longest_gap < 0.25, f"the event loop was held for {longest_gap:.2f}s by a render"
+    assert rendered == 200, "the render itself must still complete"
