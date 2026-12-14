@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Vesper, the icon</title>
+    <style>
+      /* A discussion board for #99, not part of the app: it opens straight in a browser, with no canvas
+         runtime and nothing fetched. Type is the system stack so the file works offline. */
+      :root {
+        --bg: #16131e;
+        --bg-2: #0e0c13;
+        --panel: #1d1927;
+        --line: #2c2739;
+        --text: #efeaf6;
+        --text-2: #b3abc4;
+        --text-3: #7c7690;
+        --pill: #f5b94e;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg-2);
+        color: var(--text);
+        font: 15px/1.65 system-ui, -apple-system, 'Segoe UI', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main { max-width: 1080px; margin: 0 auto; padding: 64px 32px 120px; }
+      header { border-bottom: 1px solid var(--line); padding-bottom: 32px; margin-bottom: 8px; }
+      .eyebrow {
+        font-size: 11px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--pill);
+      }
+      h1 { font-size: 40px; line-height: 1.15; margin: 12px 0 8px; letter-spacing: -0.02em; }
+      .lede { max-width: 62ch; color: var(--text-2); margin: 0; }
+      section { border-bottom: 1px solid var(--line); padding: 40px 0; }
+      section:last-of-type { border-bottom: 0; }
+      h2 { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-3); margin: 0 0 24px; font-weight: 600; }
+      p { max-width: 66ch; color: var(--text-2); margin: 0 0 12px; }
+      p strong { color: var(--text); font-weight: 600; }
+      .row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-end; }
+      figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+      figcaption { font-size: 12px; color: var(--text-3); letter-spacing: 0.03em; }
+      .tile { border-radius: 22.4%; overflow: hidden; }
+      .round { border-radius: 50%; overflow: hidden; }
+      .squircle { border-radius: 26%; overflow: hidden; }
+      .home {
+        display: flex;
+        gap: 26px;
+        align-items: flex-start;
+        padding: 26px 30px 30px;
+        border-radius: 22px;
+        background: var(--bg);
+      }
+      .home.light { background: #cfc8d8; }
+      .home.dark { background: #262133; }
+      .home div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      .home span { font-size: 11px; color: var(--text-2); }
+      .home.light span { color: #3c3547; }
+      .star figcaption { text-decoration: line-through; }
+      table { border-collapse: collapse; font-size: 14px; margin: 4px 0 18px; }
+      th, td { text-align: left; padding: 7px 26px 7px 0; border-bottom: 1px solid var(--line); }
+      th { color: var(--text-3); font-weight: 600; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+      code { font: 13px ui-monospace, 'SF Mono', Menlo, monospace; color: var(--pill); }
+      ul { color: var(--text-2); max-width: 66ch; padding-left: 20px; }
+      li { margin-bottom: 6px; }
+      .swatches { display: flex; gap: 22px; flex-wrap: wrap; }
+      .swatch { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-3); }
+      .swatch i { width: 22px; height: 22px; border-radius: 6px; display: block; border: 1px solid #ffffff14; }
+      .note { border-left: 2px solid var(--pill); padding-left: 16px; color: var(--text-2); }
+      svg { display: block; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="eyebrow">Home Screen icon · #99</div>
+        <h1>The mark on the shelf</h1>
+        <p class="lede">
+          An open book, its text drawn as dashed rules, and one word highlighted in the pill the reader
+          already knows. The word is the app's own name. This board is for the direction, not the final
+          files.
+        </p>
+      </header>
+
+      <section>
+        <h2>The master</h2>
+        <div class="row">
+          <figure>
+            <span data-mark data-size="360" data-name="VESPER"></span>
+            <figcaption>512 square, full bleed, drawn natively at 512 so nothing is upscaled</figcaption>
+          </figure>
+          <figure>
+            <span data-mark data-size="360" data-name="VESPER" data-maskable></span>
+            <figcaption>the maskable master: the same book at 82%, inside the safe circle</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section>
+        <h2>At size</h2>
+        <div class="row">
+          <figure><span data-mark data-size="192" data-name="VESPER"></span><figcaption>192</figcaption></figure>
+          <figure><span data-mark data-size="120" data-name="VESPER"></span><figcaption>120</figcaption></figure>
+          <figure><span data-mark data-size="60" data-name="VESPER"></span><figcaption>60, a Home Screen tile</figcaption></figure>
+          <figure><span data-mark data-size="32" data-name="VESPER"></span><figcaption>32, the tab</figcaption></figure>
+          <figure class="star"><img src="../web/static/favicon.svg" width="60" height="60" alt="" /><figcaption>the evening star, retired</figcaption></figure>
+        </div>
+        <p style="margin-top: 28px">
+          At 60 the book and its amber line are still the two things you see. At 32 the word is gone and
+          the pill is a short bar, which is the point: the icon is a book first and an Easter egg second.
+          The evening star is retired. It was a second, unrelated accent beside the pill, and at 60 it said
+          nothing about reading.
+        </p>
+      </section>
+
+      <section>
+        <h2>On a Home Screen</h2>
+        <div class="row">
+          <div class="home dark">
+            <div><span class="tile" data-mark data-size="60" data-name="VESPER"></span><span>Vesper</span></div>
+          </div>
+          <div class="home light">
+            <div><span class="tile" data-mark data-size="60" data-name="VESPER"></span><span>Vesper</span></div>
+          </div>
+        </div>
+        <p style="margin-top: 24px">
+          The field is opaque and matches the app's own ground, so it does not punch a hole in a dark
+          wallpaper and does not glare on a light one. The rounded corners are the launcher's mask, not
+          part of the file.
+        </p>
+      </section>
+
+      <section>
+        <h2>Under a mask</h2>
+        <div class="row">
+          <figure><span class="round" data-mark data-size="180" data-name="VESPER" data-maskable></span><figcaption>circle</figcaption></figure>
+          <figure><span class="tile" data-mark data-size="180" data-name="VESPER" data-maskable></span><figcaption>iOS squircle</figcaption></figure>
+          <figure><span class="squircle" data-mark data-size="180" data-name="VESPER" data-maskable></span><figcaption>Android, rounded</figcaption></figure>
+        </div>
+        <p style="margin-top: 24px">
+          Only the maskable files are cropped to a launcher's own shape, which is why they ship as their
+          own entries rather than one file marked <code>any maskable</code>.
+        </p>
+      </section>
+
+      <section>
+        <h2>The word, and the rename</h2>
+        <div class="row">
+          <figure><span data-mark data-size="240" data-name="VESPER"></span><figcaption>VESPER, 6 letters, pill 123 wide</figcaption></figure>
+          <figure><span data-mark data-size="240" data-name="GLIMMER"></span><figcaption>GLIMMER, 7 letters, pill 125 wide</figcaption></figure>
+        </div>
+        <p style="margin-top: 24px">
+          The letters are drawn as paths, not text, so no font is needed to make the icon. Each letter has
+          one width in a small table, so a rename is a new word in that table and nothing else: the pill
+          grows by the sum of the letters and stays centred on its line.
+        </p>
+        <table>
+          <tr><th>Letter</th><th>Width</th></tr>
+          <tr><td>V E P R G</td><td>15</td></tr>
+          <tr><td>E S</td><td>14</td></tr>
+          <tr><td>L</td><td>12</td></tr>
+          <tr><td>I</td><td>1</td></tr>
+          <tr><td>M</td><td>17</td></tr>
+        </table>
+        <p>
+          I is a single bar, so it is one unit wide. The VESPER pill is 107 wide plus 16 of padding. GLIMMER is 109 plus 16, and still fits the page,
+          so #80 does not need the icon redrawn, only the word replaced.
+        </p>
+      </section>
+
+      <section>
+        <h2>The colours</h2>
+        <div class="swatches">
+          <span class="swatch"><i style="background:#16131e"></i> field, the app's ground</span>
+          <span class="swatch"><i style="background:#221e2c"></i> page</span>
+          <span class="swatch"><i style="background:#7c7690"></i> text</span>
+          <span class="swatch"><i style="background:#f5b94e"></i> the pill, Amber</span>
+          <span class="swatch"><i style="background:#241a05"></i> the word</span>
+        </div>
+        <p style="margin-top: 24px">
+          The icon does not follow the pill colour setting: it is Amber, the default, because an app icon is
+          one picture rather than a preference. Violet stays in the ground where the app already keeps it.
+        </p>
+      </section>
+
+      <section>
+        <h2>What it generates</h2>
+        <p>
+          Two masters in <code>web/static/</code>, then <code>homelab/scripts/make_icons.sh</code> produces
+          the rest, which are committed:
+        </p>
+        <ul>
+          <li><code>icon.svg</code> and <code>icon-maskable.svg</code>, the masters</li>
+          <li><code>favicon.svg</code>, <code>favicon-32.png</code></li>
+          <li><code>apple-touch-icon.png</code>, 180 and opaque, the only file iOS reads for the Home Screen</li>
+          <li><code>icon-192.png</code>, <code>icon-512.png</code></li>
+          <li><code>maskable-192.png</code>, <code>maskable-512.png</code></li>
+        </ul>
+        <p class="note" style="margin-top: 20px">
+          Afterwards the phone keeps the old icon until you delete the tile and add it again. That is the
+          Home Screen's own cache, not a deploy that failed.
+        </p>
+      </section>
+    </main>
+    <script>
+      // The art, in one place, so the board and the two masters cannot say different things.
+      // Geometry: a 512 canvas, the text column at x 280..420, the word on the third line of the right page.
+      const FIELD = '#16131E', PAGE = '#221E2C', TEXT = '#7C7690', PILL = '#F5B94E', WORD = '#241A05';
+      const CAP = 22, GAP = 4, PAD = 8, LINE = 256, PILL_H = 32;
+
+      const SHAPE = { V: 15, E: 14, S: 14, P: 15, R: 15, G: 15, L: 12, I: 1, M: 17 };
+      const DRAW = {
+        V: (x) => `M${x} 0 L${x + 7.5} 22 L${x + 15} 0`,
+        E: (x) => `M${x + 14} 0 L${x} 0 L${x} 22 L${x + 14} 22 M${x} 11 L${x + 11} 11`,
+        S: (x) => `M${x + 14} 4 C${x + 13} 0 ${x + 1} 0 ${x + 1} 6 C${x + 1} 11 ${x + 14} 11 ${x + 14} 16 C${x + 14} 22 ${x + 1} 22 ${x + 1} 18`,
+        P: (x) => `M${x} 22 L${x} 0 L${x + 9} 0 A6 6 0 0 1 ${x + 9} 12 L${x} 12`,
+        R: (x) => `M${x} 22 L${x} 0 L${x + 9} 0 A6 6 0 0 1 ${x + 9} 12 L${x} 12 M${x + 7} 12 L${x + 15} 22`,
+        G: (x) => `M${x + 13.2} 4.6 A7.4 7.4 0 1 0 ${x + 13.6} 15.2 L${x + 13.6} 12.6 L${x + 7.6} 12.6`,
+        L: (x) => `M${x} 0 L${x} 22 L${x + 12} 22`,
+        I: (x) => `M${x + 0.5} 0 L${x + 0.5} 22`,
+        M: (x) => `M${x} 22 L${x} 0 L${x + 8.5} 13 L${x + 17} 0 L${x + 17} 22`,
+      };
+
+      function word(name) {
+        let x = 0;
+        const parts = [];
+        for (const ch of name) {
+          parts.push(DRAW[ch](x));
+          x += SHAPE[ch] + GAP;
+        }
+        return { d: parts.join(' '), width: x - GAP };
+      }
+
+      // Nine rules of text: five on the left page, four on the right. The sixth right-hand rule is the word.
+      const RULES = [
+        [92, 168, 132, 0], [92, 212, 112, 7], [92, 256, 128, 3], [92, 300, 96, 11], [92, 344, 124, 5],
+        [280, 168, 124, 6], [280, 212, 132, 2], [280, 300, 104, 9], [280, 344, 128, 4],
+      ];
+
+      function mark(name, size, maskable) {
+        const w = word(name);
+        const pillW = w.width + PAD * 2;
+        const pillX = 280 + (140 - pillW) / 2;
+        const art = `
+          <g fill="${PAGE}">
+            <path d="M248 112 L80 140 Q60 144 60 162 L60 386 Q60 404 80 398 L248 370 Z" />
+            <path d="M264 112 L432 140 Q452 144 452 162 L452 386 Q452 404 432 398 L264 370 Z" />
+          </g>
+          <g fill="none" stroke="${TEXT}" stroke-width="12" stroke-linecap="round" stroke-dasharray="18 13">
+            ${RULES.map(([x, y, len, off]) => `<path d="M${x} ${y} L${x + len} ${y}" stroke-dashoffset="${off}" />`).join('')}
+          </g>
+          <rect x="${pillX}" y="${LINE - PILL_H / 2}" width="${pillW}" height="${PILL_H}" rx="${PILL_H / 2}" fill="${PILL}" />
+          <g transform="translate(${pillX + PAD} ${LINE - CAP / 2})" fill="none" stroke="${WORD}" stroke-width="3.4"
+             stroke-linecap="round" stroke-linejoin="round"><path d="${w.d}" /></g>`;
+        return `<svg viewBox="0 0 512 512" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg"
+                    role="img" aria-label="${name}">
+          <rect width="512" height="512" fill="${FIELD}" />
+          ${maskable ? `<g transform="translate(256 256) scale(0.82) translate(-256 -256)">${art}</g>` : art}
+        </svg>`;
+      }
+
+      for (const el of document.querySelectorAll('[data-mark]')) {
+        el.innerHTML = mark(
+          el.dataset.name || 'VESPER',
+          Number(el.dataset.size || 240),
+          'maskable' in el.dataset,
+        );
+      }
+    </script>
+  </body>
+</html>

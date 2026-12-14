@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Vesper">
+  <!--
+    Vesper's master icon (#99): an open book, its text drawn as dashed rules, and one real word
+    highlighted - the app's own name. Flat, full-bleed, no gradients, no shadows. Drawn at 512 so
+    homelab/scripts/make_icons.sh rasterises it natively instead of upscaling a small master.
+
+    Renaming the app (#80) touches the pill and the word, and nothing else in this file:
+      1. the letter paths in <g id="word">: monoline caps, 22 tall, baseline at y=0, left edge at x=0
+      2. the pill width: word width + 16, where word width is the sum of the letter advances
+         (V 15, E 14, S 14, P 15, R 15, G 15, L 12, I 1, M 17) plus 4 between each pair
+      3. the pill's x and the word's translate x, so the pair stays centred in the text column at 280..420
+
+    For VESPER that is 87 + 20 = 107 wide, so a 123-wide pill at x=288.5 and a word at x=296.5.
+  -->
+  <rect width="512" height="512" fill="#16131E" />
+
+  <!-- The gutter is the field showing through: two pages, no drawn line between them. -->
+  <g fill="#221E2C">
+    <path d="M248 112 L80 140 Q60 144 60 162 L60 386 Q60 404 80 398 L248 370 Z" />
+    <path d="M264 112 L432 140 Q452 144 452 162 L452 386 Q452 404 432 398 L264 370 Z" />
+  </g>
+
+  <!-- Nine rules of text, ragged and out of phase so they read as words rather than a list. The third on
+       the right page is not drawn: the highlighted word sits there instead. -->
+  <g fill="none" stroke="#7C7690" stroke-width="12" stroke-linecap="round" stroke-dasharray="18 13">
+    <path d="M92 168 L224 168" stroke-dashoffset="0" />
+    <path d="M92 212 L204 212" stroke-dashoffset="7" />
+    <path d="M92 256 L220 256" stroke-dashoffset="3" />
+    <path d="M92 300 L188 300" stroke-dashoffset="11" />
+    <path d="M92 344 L216 344" stroke-dashoffset="5" />
+    <path d="M280 168 L404 168" stroke-dashoffset="6" />
+    <path d="M280 212 L412 212" stroke-dashoffset="2" />
+    <path d="M280 300 L384 300" stroke-dashoffset="9" />
+    <path d="M280 344 L408 344" stroke-dashoffset="4" />
+  </g>
+
+  <g id="wordmark">
+    <rect x="288.5" y="240" width="123" height="32" rx="16" fill="#F5B94E" />
+    <g id="word" transform="translate(296.5 245)" fill="none" stroke="#241A05" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0 L7.5 22 L15 0" />
+      <path d="M33 0 L19 0 L19 22 L33 22 M19 11 L30 11" />
+      <path d="M50 4 C49 0 37 0 37 6 C37 11 50 11 50 16 C50 22 37 22 37 18" />
+      <path d="M54 22 L54 0 L63 0 A6 6 0 0 1 63 12 L54 12" />
+      <path d="M87 0 L73 0 L73 22 L87 22 M73 11 L84 11" />
+      <path d="M91 22 L91 0 L100 0 A6 6 0 0 1 100 12 L91 12 M98 12 L106 22" />
+    </g>
+  </g>
+</svg>

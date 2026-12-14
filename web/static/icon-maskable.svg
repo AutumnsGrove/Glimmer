@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Vesper">
+  <!--
+    Vesper's maskable master (#99): the same art as icon.svg, scaled to 0.82 about the centre so every
+    corner of the book sits inside the safe zone (the central 80% circle). Android and other launchers
+    crop a maskable icon to their own shape, so the art is smaller here and the field is untouched.
+    Keep this glyph and icon.svg's in step; only the transform differs.
+  -->
+  <rect width="512" height="512" fill="#16131E" />
+  <g transform="translate(256 256) scale(0.82) translate(-256 -256)">
+    <g fill="#221E2C">
+      <path d="M248 112 L80 140 Q60 144 60 162 L60 386 Q60 404 80 398 L248 370 Z" />
+      <path d="M264 112 L432 140 Q452 144 452 162 L452 386 Q452 404 432 398 L264 370 Z" />
+    </g>
+    <g fill="none" stroke="#7C7690" stroke-width="12" stroke-linecap="round" stroke-dasharray="18 13">
+      <path d="M92 168 L224 168" stroke-dashoffset="0" />
+      <path d="M92 212 L204 212" stroke-dashoffset="7" />
+      <path d="M92 256 L220 256" stroke-dashoffset="3" />
+      <path d="M92 300 L188 300" stroke-dashoffset="11" />
+      <path d="M92 344 L216 344" stroke-dashoffset="5" />
+      <path d="M280 168 L404 168" stroke-dashoffset="6" />
+      <path d="M280 212 L412 212" stroke-dashoffset="2" />
+      <path d="M280 300 L384 300" stroke-dashoffset="9" />
+      <path d="M280 344 L408 344" stroke-dashoffset="4" />
+    </g>
+    <g>
+      <rect x="288.5" y="240" width="123" height="32" rx="16" fill="#F5B94E" />
+      <g transform="translate(296.5 245)" fill="none" stroke="#241A05" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M0 0 L7.5 22 L15 0" />
+        <path d="M33 0 L19 0 L19 22 L33 22 M19 11 L30 11" />
+        <path d="M50 4 C49 0 37 0 37 6 C37 11 50 11 50 16 C50 22 37 22 37 18" />
+        <path d="M54 22 L54 0 L63 0 A6 6 0 0 1 63 12 L54 12" />
+        <path d="M87 0 L73 0 L73 22 L87 22 M73 11 L84 11" />
+        <path d="M91 22 L91 0 L100 0 A6 6 0 0 1 100 12 L91 12 M98 12 L106 22" />
+      </g>
+    </g>
+  </g>
+</svg>
