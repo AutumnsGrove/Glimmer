@@ -189,7 +189,7 @@ func firstMatchingWord(sentence string, t term) int {
 		for j, w := range want {
 			got := seq[i+j]
 			last := j == len(want)-1
-			if got != w && !(last && t.prefix && strings.HasPrefix(got, w)) {
+			if got != w && (!last || !t.prefix || !strings.HasPrefix(got, w)) {
 				ok = false
 				break
 			}
