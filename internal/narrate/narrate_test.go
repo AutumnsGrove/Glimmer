@@ -686,7 +686,7 @@ func TestOnlyOneCallRunsPerKeyAndLateCallersShareItsOutcome(t *testing.T) {
 	errs := make([]error, 6)
 	for i := range errs {
 		wg.Go(func() {
-			errs[i] = f.do("same", func() error {
+			errs[i] = f.do(t.Context(), "same", func() error {
 				runs.Add(1)
 				<-gate
 				return boom
@@ -707,7 +707,7 @@ func TestOnlyOneCallRunsPerKeyAndLateCallersShareItsOutcome(t *testing.T) {
 			t.Errorf("caller %d got %v, want the shared outcome", i, err)
 		}
 	}
-	if err := f.do("same", func() error { return nil }); err != nil {
+	if err := f.do(t.Context(), "same", func() error { return nil }); err != nil {
 		t.Errorf("the next call for a finished key = %v, want it to run afresh", err)
 	}
 }
@@ -734,4 +734,107 @@ func pasteText(t *testing.T, title, raw string) (store.NewDocument, error) {
 		return store.NewDocument{}, err
 	}
 	return FromDoc(doc)
+}
+
+func TestAStopEndsAJobBetweenSentencesAndKeepsWhatItRecorded(t *testing.T) {
+	r := newRig(t)
+	reached := make(chan struct{})
+	var once sync.Once
+	r.voice.hook = func(ctx context.Context, n int, _ voice.Request) error {
+		if n == 1 { // the second sentence: hold it open until the job is stopped
+			once.Do(func() { close(reached) })
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	r.start(t)
+	doc := r.add(t, story)
+	job, _, err := r.svc.Narrate(t.Context(), doc.ID, defaultSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	<-reached
+	stopped, err := r.svc.Cancel(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stopped.State != store.JobCancelled {
+		t.Fatalf("cancelled job = %+v, want it cancelled", stopped)
+	}
+
+	// The sentence in flight is abandoned, not finished, so the stop costs one call and records nothing of it.
+	deadline := time.Now().Add(5 * time.Second)
+	for len(r.voice.spoken()) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	after, err := r.store.Job(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A stop is not an attempt and not a failure: the worker records nothing after the cancel wrote the state.
+	if after.State != store.JobCancelled || after.Attempts != 1 || after.Done != 1 {
+		t.Errorf("stopped job = %+v, want cancelled, attempt 1, one sentence done", after)
+	}
+	if after.LastError != "" {
+		t.Errorf("stopped job's reason = %q, want none: she stopped it, nothing failed", after.LastError)
+	}
+	if n := len(r.voice.spoken()); n != 2 {
+		t.Fatalf("%d synthesis calls, want 2: the first sentence and the one that was stopped", n)
+	}
+
+	// Asking again is a new job that reuses the sentence already recorded, and spends nothing on it.
+	r.voice.hook = nil
+	second, created, err := r.svc.Narrate(t.Context(), doc.ID, defaultSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created || second.ID == job.ID {
+		t.Fatalf("a repeat ask = %+v, created %v; want a new job", second, created)
+	}
+	finished := r.await(t, second.ID, store.JobDone)
+	if finished.Done != 3 {
+		t.Errorf("the second job = %+v, want 3 of 3", finished)
+	}
+	if n := len(r.voice.spoken()); n != 4 {
+		t.Errorf("%d synthesis calls in total, want 4: the stopped job's first sentence must not be recorded twice", n)
+	}
+}
+
+func TestAWaitingCallerDoesNotInheritACancellation(t *testing.T) {
+	var f flight
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var mine atomic.Int64
+
+	stoppedCtx, stop := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	var stoppedErr, waitingErr error
+	wg.Go(func() {
+		stoppedErr = f.do(stoppedCtx, "same", func() error {
+			close(started)
+			<-release
+			return context.Canceled
+		})
+	})
+	<-started
+	wg.Go(func() {
+		waitingErr = f.do(t.Context(), "same", func() error {
+			mine.Add(1)
+			return nil
+		})
+	})
+	// The waiter needs a moment to pile up behind the call that is running, as in the test above.
+	time.Sleep(50 * time.Millisecond)
+	stop()
+	close(release)
+	wg.Wait()
+
+	if !errors.Is(stoppedErr, context.Canceled) {
+		t.Errorf("the stopped caller got %v, want its cancellation", stoppedErr)
+	}
+	if waitingErr != nil || mine.Load() != 1 {
+		t.Errorf("the waiting caller got %v after making the call %d times; a cancellation that is not its own is not its outcome", waitingErr, mine.Load())
+	}
 }
