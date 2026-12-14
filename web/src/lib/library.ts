@@ -51,11 +51,15 @@ export function matches(d: DocumentSummary, filter: Filter): boolean {
   }
 }
 
-/** Filter, then search by title. The service already lists newest first, and that order is kept. */
+/** Filter, then search by title or author. The service already lists newest first, and that order is kept. */
 export function visible(docs: DocumentSummary[], filter: Filter, query: string): DocumentSummary[] {
   const needle = query.trim().toLowerCase();
   return docs.filter(
-    (d) => matches(d, filter) && (needle === '' || d.title.toLowerCase().includes(needle)),
+    (d) =>
+      matches(d, filter) &&
+      (needle === '' ||
+        d.title.toLowerCase().includes(needle) ||
+        d.author.toLowerCase().includes(needle)),
   );
 }
 
@@ -131,6 +135,11 @@ export function metaLine(d: DocumentSummary, job: Job | null = null): string {
   const spent = formatMoney(d.spent_micro_usd);
   const paid = spent ? ` · ${spent} paid` : '';
   return `${kind} · ${length} · ${narrationStatus(d, job)}${paid}`;
+}
+
+/** The line under a title: who wrote it, when the source says. Nothing is invented for one that does not. */
+export function byline(d: DocumentSummary): string {
+  return d.author.trim();
 }
 
 /** How a source kind is worded on the shelf. A book is not a saved link, and a link is not a book. */

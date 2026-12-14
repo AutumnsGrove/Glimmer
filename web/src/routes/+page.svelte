@@ -14,6 +14,7 @@
     deleteMessage,
     everyPage,
     kindLabel,
+    byline,
     metaLine,
     narrationStatus,
     readFraction,
@@ -282,6 +283,7 @@
                 <Cover id={doc.id} title={doc.title} small />
                 <span class="text">
                   <span class="name">{doc.title}</span>
+                  {#if byline(doc)}<span class="byline">{byline(doc)}</span>{/if}
                   <span class="meta">{metaLine(doc, jobOf(doc))}</span>
                   {#if doc.progress}
                     <span class="bar" aria-hidden="true">
@@ -621,6 +623,12 @@
 
   .name {
     font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .byline {
+    font-size: 0.8125rem;
+    color: var(--text-2);
     overflow-wrap: anywhere;
   }
 
