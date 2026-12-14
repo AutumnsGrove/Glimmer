@@ -1,0 +1,209 @@
+<script lang="ts">
+  import { api, type ChapterNarration } from '#lib/api.ts';
+  import { bookTotals, chapterComplete, hasUnnarrated, leftToRecord } from '#lib/chapters.ts';
+  import { formatDuration } from '#lib/library.ts';
+  import { formatMoney } from '#lib/money.ts';
+  import { voiceInfo } from '#lib/voices.ts';
+  import Confirm from './Confirm.svelte';
+  import type { Player } from './player.svelte.ts';
+
+  // The book's own tab (mockups/Book.dc.html): what the recording adds up to, and the two things she can ask of
+  // the whole thing rather than of the chapter in front of her. One component behind the phone's sheet and the
+  // laptop's rail, so the words are written once.
+  let { player, onnavigate }: { player: Player; onnavigate?: () => void } = $props();
+
+  let narration = $state<ChapterNarration[]>([]);
+  let failed = $state(false);
+  let ask = $state<Confirm>();
+  let busy = $state(false);
+
+  /** Read when the tab appears, not kept: the numbers move while a job runs. */
+  export async function reload() {
+    failed = false;
+    try {
+      narration = (await api.getNarration(player.doc!.id)).chapters;
+    } catch {
+      failed = true;
+    }
+  }
+
+  const voiceName = $derived(voiceInfo(player.voice).name);
+  const totals = $derived(bookTotals(narration));
+  const left = $derived(leftToRecord(narration));
+  const running = $derived(player.job?.state === 'queued' || player.job?.state === 'running');
+  const current = $derived(narration[player.chapter]);
+  const recorded = $derived(
+    totals.durationMs > 0 ? formatDuration(totals.durationMs) : 'Nothing yet',
+  );
+  const paid = $derived(formatMoney(totals.spentMicroUSD));
+
+  /**
+   * The rest of a book is hours of synthesis and possibly money, so it is asked for rather than done on one tap.
+   * Stopping is the safe direction and needs no question.
+   */
+  function rest() {
+    ask?.showModal();
+  }
+
+  async function start() {
+    onnavigate?.();
+    await player.narrateRest();
+    await reload();
+  }
+
+  async function stop() {
+    busy = true;
+    try {
+      await player.stop();
+      await reload();
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function record() {
+    busy = true;
+    try {
+      onnavigate?.();
+      await player.recordChapter();
+      await reload();
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<div class="book">
+  {#if failed}
+    <p class="note" role="alert">
+      What is recorded could not be read. Reading and listening still work.
+    </p>
+  {:else}
+    <dl>
+      <dt>Chapters</dt>
+      <dd>{narration.length}</dd>
+      <dt>Recorded</dt>
+      <dd>{recorded}</dd>
+      <dt>Left to record</dt>
+      <dd>
+        {#if left.chapters === 0}
+          Nothing
+        {:else}
+          {left.sentences.toLocaleString('en-US')}
+          {left.sentences === 1 ? 'sentence' : 'sentences'} in
+          {left.chapters}
+          {left.chapters === 1 ? 'chapter' : 'chapters'}
+        {/if}
+      </dd>
+      {#if paid}
+        <dt>Paid voice</dt>
+        <dd>{paid}</dd>
+      {/if}
+    </dl>
+  {/if}
+
+  <div class="acts">
+    {#if running}
+      <button class="stop" disabled={busy} onclick={() => void stop()}>Stop narrating</button>
+    {:else if hasUnnarrated(narration)}
+      <button class="primary" onclick={rest}>Narrate the rest in {voiceName}</button>
+    {/if}
+
+    <button class="second" disabled={busy || !player.doc} onclick={() => void record()}>
+      {chapterComplete(current) ? 'Re-narrate' : 'Record'} chapter {player.chapter + 1} in {voiceName}
+    </button>
+  </div>
+
+  <p class="fine">
+    Audio is content-addressed, so anything already recorded is reused. Re-narrating a finished
+    chapter finishes at once.
+  </p>
+
+  {#if player.error}
+    <p class="note error" role="alert">{player.error}</p>
+  {/if}
+</div>
+
+<Confirm
+  bind:this={ask}
+  title="Narrate the rest?"
+  body={`${left.chapters} ${left.chapters === 1 ? 'chapter' : 'chapters'} and ${left.sentences.toLocaleString('en-US')} ${left.sentences === 1 ? 'sentence' : 'sentences'} left, in ${voiceName}. It runs in the background and can take hours.`}
+  confirmLabel="Narrate"
+  onconfirm={() => void start()}
+/>
+
+<style>
+  .book {
+    display: grid;
+    gap: 1rem;
+    padding: 0.5rem 0.25rem 0;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.5rem 0.75rem;
+    margin: 0;
+    font-family: var(--ui);
+    font-size: 0.875rem;
+  }
+
+  dt {
+    color: var(--text-2);
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .acts {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  button {
+    min-height: var(--target);
+    border-radius: 999px;
+    font-family: var(--ui);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .primary {
+    border: 0;
+    background: var(--pill);
+    color: var(--pill-ink);
+  }
+
+  /* Stopping is the safe direction: the same row, without the weight that invites a tap. */
+  .stop {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text-2);
+    font-weight: 500;
+  }
+
+  .second {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+  }
+
+  button:disabled {
+    opacity: 0.6;
+  }
+
+  .note,
+  .fine {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--text-2);
+  }
+
+  .error {
+    color: var(--danger);
+  }
+</style>
