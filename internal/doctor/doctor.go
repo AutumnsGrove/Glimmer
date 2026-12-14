@@ -154,12 +154,16 @@ func checkDataDir(dir string) (Check, bool) {
 // structuralCheckResult words what quick_check said. A check that did not finish is not a verdict on the file:
 // reporting a timeout, or a Ctrl-C, as damage sends someone to their backups for nothing, and an operator has
 // to be able to tell "it is broken" from "it was not looked at".
+//
+// The detail also names what the unfinished check took with it. A warning does not fail the run, and this
+// branch returns before the schema, journal and mode are read, so a bare warning would read as "the rest
+// passed" when the rest was never asked.
 func structuralCheckResult(path string, checkErr error) Check {
 	if errors.Is(checkErr, context.DeadlineExceeded) || errors.Is(checkErr, context.Canceled) {
 		return Check{
 			Name:   "database",
 			Status: Warn,
-			Detail: fmt.Sprintf("%s: quick_check did not finish (%v); the file was not checked, and that is no verdict on it", path, checkErr),
+			Detail: fmt.Sprintf("%s: quick_check did not finish (%v); the file was not checked and that is no verdict on it, and the schema, journal and mode checks were skipped with it", path, checkErr),
 		}
 	}
 	return Check{Name: "database", Status: Fail, Detail: fmt.Sprintf("%s is damaged: %v", path, checkErr)}

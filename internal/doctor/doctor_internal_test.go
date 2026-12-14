@@ -53,6 +53,15 @@ func TestAnUnfinishedCheckIsNotDamage(t *testing.T) {
 			if !strings.Contains(got.Detail, c.wantWord) {
 				t.Errorf("detail %q does not say %q", got.Detail, c.wantWord)
 			}
+			// A warning does not fail the run and returns before the other database checks, so it has to say
+			// that they did not run either: otherwise a warn exit reads as "the rest passed".
+			skipped := strings.Contains(got.Detail, "skipped")
+			if got.Status == Warn && !skipped {
+				t.Errorf("detail %q does not say which checks were skipped with it", got.Detail)
+			}
+			if got.Status == Fail && skipped {
+				t.Errorf("detail %q claims checks were skipped, but a failure finished the check", got.Detail)
+			}
 			if c.notWord != "" && strings.Contains(got.Detail, c.notWord) {
 				t.Errorf("detail %q says %q, which is the other verdict", got.Detail, c.notWord)
 			}
