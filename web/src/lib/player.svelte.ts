@@ -324,6 +324,27 @@ export class Player {
     }
   }
 
+  /**
+   * Stops the job this player is following, between sentences. Nothing is discarded: the sentences already
+   * recorded stay in the vault, so asking again reuses them and spends nothing on them (D10). The job keeps its
+   * `cancelled` state here rather than being forgotten, so the player can say the book was stopped rather than
+   * looking as though it never started.
+   */
+  async stop() {
+    const job = this.job;
+    if (!job || (job.state !== 'queued' && job.state !== 'running')) return;
+    this.error = '';
+    try {
+      const { job: stopped } = await api.cancelJob(job.id);
+      // A cancel that lands after another document was opened says nothing about the one on screen.
+      if (this.job?.id !== stopped.id) return;
+      this.job = stopped;
+      this.playWhenReady = false;
+    } catch (e) {
+      this.error = messageOf(e);
+    }
+  }
+
   toggle() {
     if (!this.src) return;
     if (this.audio.paused) void this.audio.play().catch(() => (this.playing = false));

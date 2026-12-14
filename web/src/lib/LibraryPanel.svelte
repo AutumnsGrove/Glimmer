@@ -8,9 +8,16 @@
     type Doc,
     type DocumentSummary,
   } from '#lib/api.ts';
-  import { chapterState, chapterTitle, hasUnnarrated, STATE_LABEL } from '#lib/chapters.ts';
+  import {
+    chapterState,
+    chapterTitle,
+    hasUnnarrated,
+    leftToRecord,
+    STATE_LABEL,
+  } from '#lib/chapters.ts';
   import { kindLabel, formatDuration, isNarrated, readFraction } from '#lib/library.ts';
   import { voiceInfo } from '#lib/voices.ts';
+  import Confirm from './Confirm.svelte';
   import Cover from './Cover.svelte';
 
   // The laptop's detail panel (mockups/LibraryLaptop.dc.html): what the selected document is, how far it is
@@ -26,6 +33,7 @@
   let actionError = $state('');
   let narrating = $state(false);
   let started = $state('');
+  let ask = $state<Confirm>();
 
   $effect(() => {
     const id = doc.id;
@@ -79,6 +87,16 @@
       narrating = false;
     }
   }
+
+  const left = $derived(leftToRecord(narration));
+
+  /**
+   * The rest of a book is hours of synthesis and possibly money, so the shelf asks first, in the same numbers the
+   * reader's contents list uses. A chapter is one chapter, and stays a single tap.
+   */
+  function rest() {
+    ask?.showModal();
+  }
 </script>
 
 <aside class="panel" aria-label="Selected document">
@@ -119,7 +137,7 @@
 
     <div class="actions">
       {#if hasUnnarrated(narration)}
-        <button class="rest" disabled={narrating} onclick={() => void narrate({})}>
+        <button class="rest" disabled={narrating} onclick={rest}>
           Narrate the rest in {voice.name}
         </button>
       {/if}
@@ -146,6 +164,14 @@
     </div>
   {/if}
 </aside>
+
+<Confirm
+  bind:this={ask}
+  title="Narrate the rest?"
+  body={`${left.chapters} ${left.chapters === 1 ? 'chapter' : 'chapters'} and ${left.sentences.toLocaleString('en-US')} ${left.sentences === 1 ? 'sentence' : 'sentences'} left, in ${voice.name}. It runs in the background and can take hours.`}
+  confirmLabel="Narrate"
+  onconfirm={() => void narrate({})}
+/>
 
 <style>
   .panel {

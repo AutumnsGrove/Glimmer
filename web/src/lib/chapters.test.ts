@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { ChapterNarration } from './api.ts';
-import { chapterCost, chapterState, chapterTitle, hasUnnarrated, nextChapter } from './chapters.ts';
+import {
+  chapterCost,
+  chapterState,
+  chapterTitle,
+  hasUnnarrated,
+  leftToRecord,
+  nextChapter,
+} from './chapters.ts';
 
 const n = (chunks: number, narrated: number): ChapterNarration => ({
   idx: 0,
@@ -40,6 +47,15 @@ describe('the rest of the book', () => {
     assert.equal(hasUnnarrated([n(4, 4), n(0, 0)]), false);
     assert.equal(hasUnnarrated([n(4, 4), n(3, 1)]), true);
     assert.equal(hasUnnarrated([]), false);
+  });
+
+  it('counts only what is missing, so the confirm says what she is agreeing to', () => {
+    assert.deepEqual(leftToRecord([n(4, 4), n(3, 1), n(0, 0), n(2, 0)]), {
+      chapters: 2,
+      sentences: 4,
+    });
+    assert.deepEqual(leftToRecord([n(4, 4)]), { chapters: 0, sentences: 0 });
+    assert.deepEqual(leftToRecord([]), { chapters: 0, sentences: 0 });
   });
 
   it('knows the end of the book', () => {
