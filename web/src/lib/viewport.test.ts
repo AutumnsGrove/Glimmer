@@ -44,11 +44,12 @@ describe('measureFor', () => {
 });
 
 describe('settingsDoorFor', () => {
-  it('gives every width exactly one door', () => {
-    // The failure this is here for is #78: /settings worked and nothing linked to it above the phone.
+  it('gives every width the door its layout draws', () => {
+    // The failure this is here for is #78: /settings worked and nothing linked to it above the phone, so the
+    // door and the chrome that holds it have to be the same decision, not two that happen to agree today.
     for (const w of [0, 320, 390, 767, 768, 1024, 1198, 1279, 1280, 1440, 2560]) {
-      const door = settingsDoorFor(w);
-      assert.ok(door === 'nav' || door === 'header', `${w}px has no door to Settings`);
+      const want = layoutFor(w) === 'phone' ? 'nav' : 'header';
+      assert.equal(settingsDoorFor(w), want, `${w}px`);
     }
   });
 

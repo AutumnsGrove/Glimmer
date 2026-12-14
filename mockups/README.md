@@ -18,7 +18,10 @@ opening a `.dc.html` straight in a browser shows raw placeholders. To view or ed
 
 The stills were rendered by substituting the default pill color (Amber) and the Appearance board's
 initial state into each board, then screenshotting in headless Chromium at the board's own size with
-the real Google Fonts. Regenerate them the same way after any change to a board.
+the real Google Fonts. Regenerate them the same way after any change to a board. Reset the body margin
+when you do: the stills before 2026-12-13 were captured with the browser's own 8 px margin, so their
+content sits 8 px right of the board's geometry and the right edge is clipped. `library-laptop.png` is
+the first one re-rendered without it.
 
 | Board | Width | Preview |
 |---|---|---|
@@ -62,9 +65,9 @@ the real Google Fonts. Regenerate them the same way after any change to a board.
   that number.
 - **Every layout has a door to Settings.** The phone's is the bottom navigation. The iPad and the laptop draw
   no navigation at all, so the door is a button in the library's header row, beside search and add (#78). A
-  screen nobody can open is not done, however good it looks. The two library boards still draw the header
-  without it: adding the button and re-rendering their stills is one canvas pass, and it is the only thing
-  this README records that the boards do not yet show.
+  screen nobody can open is not done, however good it looks. `LibraryLaptop.dc.html` draws it, and its still
+  is rendered from it; the iPad's library is the phone board's single column with this header in place of the
+  nav, and it still has no board of its own.
 - **Placeholders.** The sample book is Moby-Dick (public domain). Titles, durations and percentages
   in the library are made up. The typeface choices on the Appearance board are not final.
 
