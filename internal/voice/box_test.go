@@ -134,17 +134,18 @@ func TestSpeakRefusesAnAnswerItCannotTrust(t *testing.T) {
 	}
 }
 
-func TestStatusesAreSortedIntoTheRequestsFaultAndTheBoxes(t *testing.T) {
+func TestStatusesAreSortedIntoTheRequestsFaultTheBoxsCacheAndTheBox(t *testing.T) {
 	tests := []struct {
-		code     int
-		rejected bool
+		code        int
+		rejected    bool
+		unavailable bool
 	}{
-		{http.StatusBadRequest, true},
-		{http.StatusNotFound, true},
-		{http.StatusUnprocessableEntity, true},
-		{http.StatusServiceUnavailable, false}, // the model is still loading
-		{http.StatusInternalServerError, false},
-		{http.StatusBadGateway, false},
+		{http.StatusBadRequest, true, false},
+		{http.StatusNotFound, false, true}, // the voice is not cached here
+		{http.StatusUnprocessableEntity, true, false},
+		{http.StatusServiceUnavailable, false, false}, // the model is still loading
+		{http.StatusInternalServerError, false, false},
+		{http.StatusBadGateway, false, false},
 	}
 	for _, tt := range tests {
 		box := serve(t, timed(map[string]string{"detail": "because"}, tt.code))
@@ -156,6 +157,9 @@ func TestStatusesAreSortedIntoTheRequestsFaultAndTheBoxes(t *testing.T) {
 		}
 		if got := errors.Is(err, ErrRejected); got != tt.rejected {
 			t.Errorf("HTTP %d: rejected = %v, want %v (%v)", tt.code, got, tt.rejected, err)
+		}
+		if got := errors.Is(err, ErrUnavailable); got != tt.unavailable {
+			t.Errorf("HTTP %d: unavailable = %v, want %v (%v)", tt.code, got, tt.unavailable, err)
 		}
 		if !strings.Contains(err.Error(), "because") {
 			t.Errorf("HTTP %d: the box's own reason is missing from %q", tt.code, err)

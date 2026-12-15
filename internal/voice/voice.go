@@ -113,12 +113,22 @@ type Prober interface {
 	ProbeTimeout() time.Duration
 }
 
-// ErrRejected marks a failure that belongs to the request, not to the driver: an empty input, an unknown
-// voice. The chain returns it at once, because the next entry would refuse the same thing, and the next
+// ErrRejected marks a failure that belongs to the request, not to the driver: an empty input, an unsupported
+// format. The chain returns it at once, because the next entry would refuse the same thing, and the next
 // entry may cost money.
 var ErrRejected = errors.New("rejected by the voice box")
 
 // Rejected wraps a message as ErrRejected.
 func Rejected(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrRejected, fmt.Sprintf(format, args...))
+}
+
+// ErrUnavailable marks a refusal that belongs to this entry's cache, not to the request: the box answered,
+// and it does not have that voice cached. Another box or the paid entry may have it, so the chain moves on
+// and counts the entry healthy (D54).
+var ErrUnavailable = errors.New("voice not available on this entry")
+
+// Unavailable wraps a message as ErrUnavailable.
+func Unavailable(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrUnavailable, fmt.Sprintf(format, args...))
 }

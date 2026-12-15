@@ -258,9 +258,11 @@ func (b *Box) authorise(req *http.Request) {
 	}
 }
 
-// statusError sorts an HTTP failure. 400 and 404 are the box saying no to this request (empty input, a voice
-// it has not cached); everything else, including the 503 it sends while the model loads, is the box being
-// unable to, and is the chain's cue to move on.
+// statusError sorts an HTTP failure. 400 and 422 are the box saying the request itself is wrong (empty
+// input, an unsupported format), which stops the chain. 404 is the box saying it does not have this voice
+// cached, which is that entry's limit and not the request's, so another entry may still answer (D54).
+// Everything else, including the 503 it sends while the model loads, is the box being unable to, and is the
+// chain's cue to move on.
 func statusError(name string, code int, body []byte) error {
 	var detail struct {
 		Detail string `json:"detail"`
@@ -269,8 +271,11 @@ func statusError(name string, code int, body []byte) error {
 	if err := json.Unmarshal(body, &detail); err == nil && detail.Detail != "" {
 		msg = detail.Detail
 	}
-	if code == http.StatusBadRequest || code == http.StatusNotFound || code == http.StatusUnprocessableEntity {
+	switch code {
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
 		return Rejected("%s said %d: %s", name, code, msg)
+	case http.StatusNotFound:
+		return Unavailable("%s said %d: %s", name, code, msg)
 	}
 	return errors.New(name + " answered " + http.StatusText(code) + ": " + msg)
 }

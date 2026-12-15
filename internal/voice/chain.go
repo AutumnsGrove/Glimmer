@@ -270,6 +270,11 @@ func (c *Chain) pass(ctx context.Context, req Request, granularity string) (res 
 			return res, forgiven && !counted, nil
 		case ctx.Err() != nil:
 			return Result{}, forgiven && !counted, ctx.Err()
+		case errors.Is(err, ErrUnavailable):
+			// The entry answered and is healthy; it just does not have this voice cached. Another box or the
+			// paid entry may have it, so say why and move on (D54).
+			e.succeed(c.opts.Now().Add(trustedFor))
+			reasons = append(reasons, name+": "+err.Error())
 		case errors.Is(err, ErrRejected):
 			// The request is the problem. The entry answered, so it is healthy.
 			e.succeed(c.opts.Now().Add(trustedFor))
