@@ -1,6 +1,6 @@
 // How the contents list words a chapter. Pure, so Node tests it.
 
-import type { Chapter, ChapterNarration } from './api.ts';
+import type { Chapter, ChapterNarration, Job } from './api.ts';
 import { formatMoney } from './money.ts';
 
 /** A chapter's own title, or "Chapter 3" when the source gave it none (a pasted text's one chapter is the
@@ -68,6 +68,13 @@ export function bookTotals(list: readonly ChapterNarration[]): {
     spentMicroUSD += n.spent_micro_usd;
   }
   return { durationMs, spentMicroUSD };
+}
+
+/** How a running job names what it covers. A fresh job records a new take of one chapter (D56). */
+export function jobCover(job: Pick<Job, 'chapter' | 'fresh'>): string {
+  if (job.chapter === null) return job.fresh ? 'New take of the whole book' : 'The whole book';
+  const which = `chapter ${job.chapter + 1}`;
+  return job.fresh ? `New take of ${which}` : `Chapter ${job.chapter + 1}`;
 }
 
 /** True when this one chapter has nothing left to record. */

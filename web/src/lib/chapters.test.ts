@@ -11,6 +11,7 @@ import {
   chapterState,
   chapterTitle,
   hasUnnarrated,
+  jobCover,
   leftToRecord,
   nextChapter,
 } from './chapters.ts';
@@ -21,6 +22,15 @@ const n = (chunks: number, narrated: number): ChapterNarration => ({
   narrated,
   duration_ms: 0,
   spent_micro_usd: 0,
+});
+
+describe('jobCover', () => {
+  it('names a fresh take differently from a normal chapter job', () => {
+    assert.equal(jobCover({ chapter: null, fresh: false }), 'The whole book');
+    assert.equal(jobCover({ chapter: 2, fresh: false }), 'Chapter 3');
+    assert.equal(jobCover({ chapter: 0, fresh: true }), 'New take of chapter 1');
+    assert.equal(jobCover({ chapter: null, fresh: true }), 'New take of the whole book');
+  });
 });
 
 describe('chapterTitle', () => {

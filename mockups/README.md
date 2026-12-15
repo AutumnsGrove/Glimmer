@@ -41,6 +41,7 @@ the first one re-rendered without it.
 | `Marks.dc.html` | phone, the Marks list: bookmarks, highlights and notes by chapter, with export | `previews/marks-phone.png` |
 | `Book.dc.html` | phone, the Book tab: what the recording adds up to, the paid voice switch, and the two things she can ask of the whole book | `previews/book-phone.png` |
 | `BookNarrating.dc.html` | phone, the same tab while a whole-book job runs: its count, its bar and its Stop | `previews/book-narrating.png` |
+| `BookFresh.dc.html` | phone, the same tab while a fresh re-narrate runs: the `New take of chapter N` row, its count and Stop, and the note that the old take keeps playing until the new one finishes | `previews/book-fresh.png` |
 | `Settings.dc.html` | phone, the build, updates, voice boxes and appearance | `previews/settings-phone.png` |
 | `AnnotateLaptop.dc.html` | laptop, the rail's Marks tab, the edit menu on an existing note, the bookmark button, two new keys | `previews/annotate-laptop.png` |
 
