@@ -372,10 +372,15 @@
             {#if chapter}<p>{chapterTitle(chapter)}</p>{/if}
           {/if}
         </div>
-        <!-- One chapter needs no contents list, but its marks still need a way in: the sheet is the phone's
-             only Marks entry point, for bookmarks and highlights alike. -->
-        {#if !focus.active && player.doc && (player.doc.chapters.length > 1 || bookmarks.list.length > 0 || annotations.list.length > 0 || bookmarks.error || annotations.error)}
-          <button class="contents" aria-label="Contents and marks" onclick={() => contents?.open()}>
+        <!-- Every document gets this way in, even a one-chapter article with no marks: the sheet holds the Book
+             tab too, where narration, the paid voice switch and re-narrate live. Hiding the button on a short
+             link made those controls unreachable. -->
+        {#if !focus.active && player.doc}
+          <button
+            class="contents"
+            aria-label="Contents, marks and book"
+            onclick={() => contents?.open()}
+          >
             <TextAlignStart />
           </button>
         {/if}
