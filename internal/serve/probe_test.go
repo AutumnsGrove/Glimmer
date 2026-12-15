@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestProbeAcceptsAHealthyVesper(t *testing.T) {
+func TestProbeAcceptsAHealthyGlimmer(t *testing.T) {
 	server := httptest.NewServer(Healthz("r12.4f2a1c9"))
 	defer server.Close()
 
@@ -52,7 +52,7 @@ func TestProbeRefusesABadAnswer(t *testing.T) {
 			want: "degraded",
 		},
 		{
-			// Something else on the port is not Vesper. Saying so beats reporting the port as healthy.
+			// Something else on the port is not Glimmer. Saying so beats reporting the port as healthy.
 			name: "not a health document",
 			handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = w.Write([]byte("hello"))

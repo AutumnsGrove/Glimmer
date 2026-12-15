@@ -1,7 +1,7 @@
 // Package ingest turns something she handed us into chapters of text: a paste, a file, a link.
 //
 // It does not own the canonical string. The text it returns is raw chapter text in reading order, and the
-// one string every offset in Vesper points into is built from those chapters by text.Assemble, in the
+// one string every offset in Glimmer points into is built from those chapters by text.Assemble, in the
 // package that owns the coordinate space. Nothing here hashes, ids, chunks or touches the database, so the
 // formats can grow without the store noticing.
 package ingest
@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/AutumnsGrove/vesper/internal/fetch"
+	"github.com/AutumnsGrove/glimmer/internal/fetch"
 )
 
 // Source is what she asked us to read: a pasted text, a link, or the bytes of a file she uploaded.

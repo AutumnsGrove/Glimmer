@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/store"
 )
 
 func open(t *testing.T) (*store.Store, string) {
@@ -147,7 +147,7 @@ func TestOpenSetsPrivateModes(t *testing.T) {
 	}
 }
 
-// TestOpenRequiresADirectory covers the mistake a missing VESPER_DATA_DIR makes: opening SQLite in memory and
+// TestOpenRequiresADirectory covers the mistake a missing GLIMMER_DATA_DIR makes: opening SQLite in memory and
 // losing the library on restart, silently.
 func TestOpenRequiresADirectory(t *testing.T) {
 	if _, err := store.Open(context.Background(), ""); err == nil {

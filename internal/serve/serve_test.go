@@ -14,12 +14,12 @@ const testStamp = "r1.abc1234"
 // testBuild is a stand-in for the SvelteKit output: one fallback document and one hashed asset.
 func testBuild() fstest.MapFS {
 	return fstest.MapFS{
-		indexDocument: &fstest.MapFile{Data: []byte("<!doctype html><title>Vesper</title>")},
+		indexDocument: &fstest.MapFile{Data: []byte("<!doctype html><title>Glimmer</title>")},
 		"_app/immutable/app.js": &fstest.MapFile{
-			Data: []byte("console.log('vesper')"),
+			Data: []byte("console.log('glimmer')"),
 		},
 		"manifest.webmanifest": &fstest.MapFile{
-			Data: []byte(`{"name":"Vesper"}`),
+			Data: []byte(`{"name":"Glimmer"}`),
 		},
 	}
 }
@@ -76,7 +76,7 @@ func TestRootServesTheIndexDocument(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, "<title>Vesper</title>") {
+	if body := rec.Body.String(); !strings.Contains(body, "<title>Glimmer</title>") {
 		t.Errorf("body = %q, want the index document", body)
 	}
 }
@@ -88,7 +88,7 @@ func TestUnknownPathServesTheFallbackDocument(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, "<title>Vesper</title>") {
+	if body := rec.Body.String(); !strings.Contains(body, "<title>Glimmer</title>") {
 		t.Errorf("body = %q, want the index document", body)
 	}
 }

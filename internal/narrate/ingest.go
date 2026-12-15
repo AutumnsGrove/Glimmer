@@ -6,10 +6,10 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/AutumnsGrove/vesper/internal/chunk"
-	"github.com/AutumnsGrove/vesper/internal/ingest"
-	"github.com/AutumnsGrove/vesper/internal/store"
-	"github.com/AutumnsGrove/vesper/internal/text"
+	"github.com/AutumnsGrove/glimmer/internal/chunk"
+	"github.com/AutumnsGrove/glimmer/internal/ingest"
+	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/text"
 )
 
 // MaxText is the intake table's bound: 4 MiB of normalised text, about 700k words, beyond any single book. It is

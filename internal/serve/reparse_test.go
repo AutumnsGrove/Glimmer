@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/store"
 )
 
 const bookV1 = "# One\n\nAlpha sentence one is here. Beta sentence two follows it.\n\n# Two\n\nGamma sentence three arrives. Delta sentence four ends it.\n"

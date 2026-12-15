@@ -1,6 +1,6 @@
 -- Migration 0006: what a whole-chapter recording cost (D36, issue #51).
 --
--- A rendition is the only audio Vesper pays for, and the rate belongs to the entry that answered rather than
+-- A rendition is the only audio Glimmer pays for, and the rate belongs to the entry that answered rather than
 -- to the document. Writing the bill down when the recording is made is what keeps a later price change from
 -- rewriting history, and what makes "what did this book cost" a sum rather than an estimate.
 --

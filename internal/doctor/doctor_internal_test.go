@@ -43,7 +43,7 @@ func TestAnUnfinishedCheckIsNotDamage(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := structuralCheckResult("/data/vesper.db", c.err)
+			got := structuralCheckResult("/data/glimmer.db", c.err)
 			if got.Name != "database" {
 				t.Errorf("check is named %q", got.Name)
 			}
@@ -65,7 +65,7 @@ func TestAnUnfinishedCheckIsNotDamage(t *testing.T) {
 			if c.notWord != "" && strings.Contains(got.Detail, c.notWord) {
 				t.Errorf("detail %q says %q, which is the other verdict", got.Detail, c.notWord)
 			}
-			if !strings.Contains(got.Detail, "/data/vesper.db") {
+			if !strings.Contains(got.Detail, "/data/glimmer.db") {
 				t.Errorf("detail %q does not name the file", got.Detail)
 			}
 		})

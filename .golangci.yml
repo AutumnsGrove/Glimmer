@@ -60,4 +60,4 @@ formatters:
     - gofumpt
   settings:
     gofumpt:
-      module-path: github.com/AutumnsGrove/vesper
+      module-path: github.com/AutumnsGrove/glimmer

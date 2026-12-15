@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/text"
+	"github.com/AutumnsGrove/glimmer/internal/text"
 )
 
 // Q3's answer, end to end: what ReadEPUB hands over, Assemble turns into the canonical document, and every

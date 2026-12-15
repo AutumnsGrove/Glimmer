@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/store"
 )
 
 // reparsed is a replacement for doc(name) with new text, chapters and sentences, built under the same id.

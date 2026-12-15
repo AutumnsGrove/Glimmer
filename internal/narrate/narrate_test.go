@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AutumnsGrove/vesper/internal/ingest"
-	"github.com/AutumnsGrove/vesper/internal/store"
-	"github.com/AutumnsGrove/vesper/internal/voice"
+	"github.com/AutumnsGrove/glimmer/internal/ingest"
+	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/voice"
 )
 
 // fakeVoice stands in for the chain. Its "audio" is the spoken text in brackets, so a concatenated chapter can

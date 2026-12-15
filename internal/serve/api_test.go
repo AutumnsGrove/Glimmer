@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AutumnsGrove/vesper/internal/chunk"
-	"github.com/AutumnsGrove/vesper/internal/fetch"
-	"github.com/AutumnsGrove/vesper/internal/ingest"
-	"github.com/AutumnsGrove/vesper/internal/narrate"
-	"github.com/AutumnsGrove/vesper/internal/store"
-	"github.com/AutumnsGrove/vesper/internal/voice"
+	"github.com/AutumnsGrove/glimmer/internal/chunk"
+	"github.com/AutumnsGrove/glimmer/internal/fetch"
+	"github.com/AutumnsGrove/glimmer/internal/ingest"
+	"github.com/AutumnsGrove/glimmer/internal/narrate"
+	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/voice"
 )
 
 // fakeBox is a voice.Driver that answers without a network: the "audio" is the text in brackets and each

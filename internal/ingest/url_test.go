@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/fetch"
+	"github.com/AutumnsGrove/glimmer/internal/fetch"
 )
 
 // unguarded is a fetcher with no address guard, which is the only way a test can read its own server: the

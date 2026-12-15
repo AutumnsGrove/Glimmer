@@ -1,4 +1,4 @@
-// Command vesper is the whole service: one binary, the frontend inside it, SQLite beside it. It parses,
+// Command glimmer is the whole service: one binary, the frontend inside it, SQLite beside it. It parses,
 // chunks, queues, stores and serves. Synthesis happens on a voice box over the tailnet or at a provider,
 // never in this process (PLAN.md, "The shape").
 package main
@@ -18,22 +18,22 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/AutumnsGrove/vesper/internal/doctor"
-	"github.com/AutumnsGrove/vesper/internal/fetch"
-	"github.com/AutumnsGrove/vesper/internal/human"
-	"github.com/AutumnsGrove/vesper/internal/narrate"
-	"github.com/AutumnsGrove/vesper/internal/serve"
-	"github.com/AutumnsGrove/vesper/internal/store"
-	"github.com/AutumnsGrove/vesper/internal/update"
-	"github.com/AutumnsGrove/vesper/internal/version"
-	"github.com/AutumnsGrove/vesper/internal/voice"
+	"github.com/AutumnsGrove/glimmer/internal/doctor"
+	"github.com/AutumnsGrove/glimmer/internal/fetch"
+	"github.com/AutumnsGrove/glimmer/internal/human"
+	"github.com/AutumnsGrove/glimmer/internal/narrate"
+	"github.com/AutumnsGrove/glimmer/internal/serve"
+	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/update"
+	"github.com/AutumnsGrove/glimmer/internal/version"
+	"github.com/AutumnsGrove/glimmer/internal/voice"
 )
 
-// defaultAddr is loopback, not 0.0.0.0. Vesper is a private reading library behind tailscale serve;
+// defaultAddr is loopback, not 0.0.0.0. Glimmer is a private reading library behind tailscale serve;
 // the only way in is the tailnet, and the process itself listens nowhere else.
 const defaultAddr = "127.0.0.1:8900"
 
-// The commands. serve is the default, because a bare `vesper` is what a systemd unit will run.
+// The commands. serve is the default, because a bare `glimmer` is what a systemd unit will run.
 const (
 	commandServe       = "serve"
 	commandVersion     = "version"
@@ -42,7 +42,7 @@ const (
 	commandDoctor      = "doctor"
 )
 
-// defaultDataDir is where the database and audio live when VESPER_DATA_DIR says nothing. The container sets
+// defaultDataDir is where the database and audio live when GLIMMER_DATA_DIR says nothing. The container sets
 // it to /data; a checkout gets ./data, which is the same folder the compose file mounts.
 const defaultDataDir = "data"
 
@@ -55,7 +55,7 @@ type invocation struct {
 	command string
 	addr    string
 	dataDir string
-	// snapshotOut is the file `vesper snapshot` writes, relative to the data directory. The update
+	// snapshotOut is the file `glimmer snapshot` writes, relative to the data directory. The update
 	// watcher restores store.SnapshotName by name, so that stays the default; the nightly backup asks
 	// for its own file rather than writing into the name a rollback depends on.
 	snapshotOut string
@@ -63,7 +63,7 @@ type invocation struct {
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintln(os.Stderr, "vesper:", err)
+		fmt.Fprintln(os.Stderr, "glimmer:", err)
 		os.Exit(1)
 	}
 }
@@ -101,7 +101,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 // parseInvocation reads the command and its flags. The command is taken off the front before the flags
 // are parsed, because flag.Parse stops at the first non-flag argument: leaving it in the list makes every
-// flag after it invisible, so `vesper serve -addr 0.0.0.0:9000` would quietly listen on the default.
+// flag after it invisible, so `glimmer serve -addr 0.0.0.0:9000` would quietly listen on the default.
 // Leftover positional arguments are an error for the same reason, rather than something to ignore.
 func parseInvocation(args []string, stderr io.Writer) (invocation, error) {
 	inv := invocation{command: commandServe}
@@ -110,16 +110,16 @@ func parseInvocation(args []string, stderr io.Writer) (invocation, error) {
 		inv.command, rest = args[0], args[1:]
 	}
 
-	flags := flag.NewFlagSet("vesper", flag.ContinueOnError)
+	flags := flag.NewFlagSet("glimmer", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() { usage(stderr) }
 	flags.StringVar(&inv.addr, "addr", defaultAddr, "loopback address to listen on")
-	defaultDir := os.Getenv("VESPER_DATA_DIR")
+	defaultDir := os.Getenv("GLIMMER_DATA_DIR")
 	if defaultDir == "" {
 		defaultDir = defaultDataDir
 	}
-	flags.StringVar(&inv.dataDir, "data", defaultDir, "directory holding the database (or VESPER_DATA_DIR)")
-	flags.StringVar(&inv.snapshotOut, "out", store.SnapshotName, "file `vesper snapshot` writes, relative to -data")
+	flags.StringVar(&inv.dataDir, "data", defaultDir, "directory holding the database (or GLIMMER_DATA_DIR)")
+	flags.StringVar(&inv.snapshotOut, "out", store.SnapshotName, "file `glimmer snapshot` writes, relative to -data")
 	if err := flags.Parse(rest); err != nil {
 		return invocation{}, err
 	}
@@ -148,15 +148,15 @@ func cleanSnapshotOut(out string) (string, error) {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "usage: vesper [serve] [-addr 127.0.0.1:8900] [-data DIR]")
-	fmt.Fprintln(w, "       vesper healthcheck [-addr 127.0.0.1:8900]")
-	fmt.Fprintln(w, "       vesper snapshot [-data DIR] [-out FILE]")
-	fmt.Fprintln(w, "       vesper doctor [-data DIR]")
-	fmt.Fprintln(w, "       vesper version")
+	fmt.Fprintln(w, "usage: glimmer [serve] [-addr 127.0.0.1:8900] [-data DIR]")
+	fmt.Fprintln(w, "       glimmer healthcheck [-addr 127.0.0.1:8900]")
+	fmt.Fprintln(w, "       glimmer snapshot [-data DIR] [-out FILE]")
+	fmt.Fprintln(w, "       glimmer doctor [-data DIR]")
+	fmt.Fprintln(w, "       glimmer version")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "commands:")
 	fmt.Fprintln(w, "  serve        parse, queue, store and serve (the default)")
-	fmt.Fprintln(w, "  healthcheck  ask a running Vesper for /healthz; exit non-zero if it does not answer")
+	fmt.Fprintln(w, "  healthcheck  ask a running Glimmer for /healthz; exit non-zero if it does not answer")
 	fmt.Fprintln(w, "  snapshot     write a consistent copy of the database to data/backups/pre-update.db, or to -out")
 	fmt.Fprintln(w, "  doctor       report on the data directory, the database, the disk and the config, then exit")
 	fmt.Fprintln(w, "  version      print the build stamp and exit")
@@ -189,7 +189,7 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 		return err
 	}
 	if chain.Len() == 0 {
-		logger.Warn("no voice box is configured, so nothing can be narrated: set VESPER_TTS_URL (docs/INSTALL.md)")
+		logger.Warn("no voice box is configured, so nothing can be narrated: set GLIMMER_TTS_URL (docs/INSTALL.md)")
 	}
 	if chain.CanSpeakChapter(narrate.DefaultModel) {
 		logger.Info("the paid fallback is in the chain, for when both voice boxes are asleep")
@@ -197,7 +197,7 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 	svc := narrate.New(narrate.Config{Store: db, Speaker: chain, DataDir: dataDir, Logger: logger})
 	// The update handshake is the app's half of D20: a folder shared with the host watcher, empty on a
 	// checkout, mounted at /update-signal in the container (D42).
-	signalDir := strings.TrimSpace(os.Getenv("VESPER_SIGNAL_DIR"))
+	signalDir := strings.TrimSpace(os.Getenv("GLIMMER_SIGNAL_DIR"))
 
 	// The workers stop with the server, whichever of the two ends first, and the database is not closed until
 	// they have: a job writing its progress into a closed database is a lost update and a noisy log.
@@ -220,28 +220,28 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 	return err
 }
 
-// voiceChain builds the chain from VESPER_TTS_URL, one voice box address or several separated by commas, in
+// voiceChain builds the chain from GLIMMER_TTS_URL, one voice box address or several separated by commas, in
 // the order they are tried. An empty or unset variable is an empty chain, not an error: the library is still
 // worth opening, and doctor and the log both say what is missing. A malformed address is an error, because
 // it would otherwise be skipped at the moment a book is waiting on it.
 func voiceChain(env map[string]string, logger *slog.Logger) (*voice.Chain, error) {
 	var drivers []voice.Driver
-	for _, address := range strings.Split(env["VESPER_TTS_URL"], ",") {
+	for _, address := range strings.Split(env["GLIMMER_TTS_URL"], ",") {
 		if strings.TrimSpace(address) == "" {
 			continue
 		}
-		box, err := voice.NewBox(address, env["VESPER_TTS_KEY"], &http.Client{})
+		box, err := voice.NewBox(address, env["GLIMMER_TTS_KEY"], &http.Client{})
 		if err != nil {
-			return nil, fmt.Errorf("VESPER_TTS_URL: %w", err)
+			return nil, fmt.Errorf("GLIMMER_TTS_URL: %w", err)
 		}
 		drivers = append(drivers, box)
 	}
 	// The paid fallback is last and appears only when a key is configured: audio is never sent to a provider
 	// that is not in the config (AGENTS.md), and an entry that cannot authenticate is not a fallback.
-	if key := strings.TrimSpace(env["VESPER_OPENROUTER_KEY"]); key != "" {
+	if key := strings.TrimSpace(env["GLIMMER_OPENROUTER_KEY"]); key != "" {
 		paid, err := voice.NewOpenRouter(key, &http.Client{})
 		if err != nil {
-			return nil, fmt.Errorf("VESPER_OPENROUTER_KEY: %w", err)
+			return nil, fmt.Errorf("GLIMMER_OPENROUTER_KEY: %w", err)
 		}
 		drivers = append(drivers, paid)
 	}
@@ -307,7 +307,7 @@ func checkLoopback(addr string) error {
 	// SplitHostPort strips the brackets from an IPv6 literal such as [::1]:8900.
 	ip := net.ParseIP(host)
 	if ip == nil || !ip.IsLoopback() {
-		return fmt.Errorf("address %q is not loopback: Vesper listens on 127.0.0.1 only", addr)
+		return fmt.Errorf("address %q is not loopback: Glimmer listens on 127.0.0.1 only", addr)
 	}
 	return nil
 }

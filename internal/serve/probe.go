@@ -18,7 +18,7 @@ const probeTimeout = 2 * time.Second
 // misbehaving server feed the checker forever.
 const probeBodyLimit = 4 << 10
 
-// Probe asks a running Vesper whether it is up, by requesting /healthz and checking the answer.
+// Probe asks a running Glimmer whether it is up, by requesting /healthz and checking the answer.
 //
 // It exists because the container runs on distroless: no shell, no curl, no wget, so a HEALTHCHECK that
 // shells out cannot work. The binary probes itself instead, which also means the check and the endpoint

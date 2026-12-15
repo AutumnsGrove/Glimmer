@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/AutumnsGrove/vesper/internal/fetch"
+	"github.com/AutumnsGrove/glimmer/internal/fetch"
 	"golang.org/x/net/html"
 )
 

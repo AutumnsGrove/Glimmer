@@ -47,7 +47,7 @@ const checkTimeout = 5 * time.Minute
 
 // Name is the database file inside the data directory. The update watcher names the same file when it
 // decides whether there is anything to snapshot, so this and deploy/watcher/update.sh move together.
-const Name = "vesper.db"
+const Name = "glimmer.db"
 
 // SnapshotName is the pre-update snapshot inside the data directory. deploy/watcher/update.sh names the same
 // path when it decides whether a snapshot this run wrote is there to restore.
@@ -97,7 +97,7 @@ func readCtx(ctx context.Context) (context.Context, context.CancelFunc) {
 // it ready to use. dir is created if it does not exist.
 func Open(ctx context.Context, dir string) (*Store, error) {
 	if dir == "" {
-		return nil, errors.New("no data directory: set VESPER_DATA_DIR")
+		return nil, errors.New("no data directory: set GLIMMER_DATA_DIR")
 	}
 	if err := os.MkdirAll(dir, DirMode); err != nil {
 		return nil, fmt.Errorf("create data directory %s: %w", dir, err)
@@ -169,7 +169,7 @@ func (s *Store) Path() string { return s.path }
 // nothing to read.
 func OpenReadOnly(ctx context.Context, dir string) (*Store, error) {
 	if dir == "" {
-		return nil, errors.New("no data directory: set VESPER_DATA_DIR")
+		return nil, errors.New("no data directory: set GLIMMER_DATA_DIR")
 	}
 	path := filepath.Join(dir, Name)
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=busy_timeout(5000)")
@@ -210,7 +210,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	if version > len(names) {
 		return fmt.Errorf("database schema is version %d but this build knows %d: it was written by a newer "+
-			"Vesper, and running it would be a downgrade", version, len(names))
+			"Glimmer, and running it would be a downgrade", version, len(names))
 	}
 	if version == len(names) {
 		return nil

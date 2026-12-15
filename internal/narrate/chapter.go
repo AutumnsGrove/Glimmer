@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
-	"github.com/AutumnsGrove/vesper/internal/text"
-	"github.com/AutumnsGrove/vesper/internal/voice"
+	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/text"
+	"github.com/AutumnsGrove/glimmer/internal/voice"
 )
 
 // ChapterSpeaker is the chain as the pipeline sees it when a chapter can be recorded whole. It is optional:

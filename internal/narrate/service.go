@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
-	"github.com/AutumnsGrove/vesper/internal/text"
-	"github.com/AutumnsGrove/vesper/internal/voice"
+	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/text"
+	"github.com/AutumnsGrove/glimmer/internal/voice"
 )
 
 // Speaker is the voice chain as the pipeline sees it. *voice.Chain is one; a test passes a fake.

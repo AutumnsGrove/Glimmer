@@ -1,44 +1,44 @@
-# Vesper on the potato. This file sits at the repository root because it is the install: `deploy/install.sh`
-# clones the repository to ~/Vesper, writes ~/Vesper/.env, and runs `docker compose up -d` here.
+# Glimmer on the potato. This file sits at the repository root because it is the install: `deploy/install.sh`
+# clones the repository to ~/Glimmer, writes ~/Glimmer/.env, and runs `docker compose up -d` here.
 #
-# The image is pinned by digest through VESPER_IMAGE in .env, which the host update watcher rewrites when
+# The image is pinned by digest through GLIMMER_IMAGE in .env, which the host update watcher rewrites when
 # it moves to a new digest (docs/UPDATE.md). Unset, it falls back to the floating :latest tag, which is
 # fine for a first start.
 #
-# The process listens on 127.0.0.1:8900 and refuses any other address at startup (cmd/vesper, checkLoopback).
+# The process listens on 127.0.0.1:8900 and refuses any other address at startup (cmd/glimmer, checkLoopback).
 # That is why the container joins the host's network instead of being port-mapped: publishing a port would
 # mean the process binding 0.0.0.0 inside the container, which is the one thing the loopback invariant
 # rules out. Nothing is exposed by it, because the listener is loopback either way, and `tailscale serve`
 # on the host is still the only way in from the tailnet.
 services:
-  vesper:
-    image: ${VESPER_IMAGE:-ghcr.io/autumnsgrove/vesper:latest}
+  glimmer:
+    image: ${GLIMMER_IMAGE:-ghcr.io/autumnsgrove/glimmer:latest}
     restart: unless-stopped
     network_mode: host
     # Runs as the same user that owns ./data on the host, so the database and audio are hers, not root's.
-    user: "${VESPER_UID:-1000}:${VESPER_GID:-1000}"
+    user: "${GLIMMER_UID:-1000}:${GLIMMER_GID:-1000}"
     environment:
       # Where the binary looks for its database. The volume below is the same directory, so this is the only
       # place the container and the host agree on the path. A checkout defaults to ./data instead.
-      VESPER_DATA_DIR: /data
+      GLIMMER_DATA_DIR: /data
       # The voice boxes, in the order they are tried: one address, or several separated by commas. Compose
-      # reads these from ~/Vesper/.env; unset they are empty, and an empty list means nothing can be narrated
+      # reads these from ~/Glimmer/.env; unset they are empty, and an empty list means nothing can be narrated
       # (doctor says so). The key is optional, sent as a bearer token to every box if it is set.
-      VESPER_TTS_URL: ${VESPER_TTS_URL:-}
-      VESPER_TTS_KEY: ${VESPER_TTS_KEY:-}
+      GLIMMER_TTS_URL: ${GLIMMER_TTS_URL:-}
+      GLIMMER_TTS_KEY: ${GLIMMER_TTS_KEY:-}
       # The paid fallback, used only when no voice box can answer. Empty means it is not in the chain, so
       # nothing is ever sent to it (AGENTS.md).
-      VESPER_OPENROUTER_KEY: ${VESPER_OPENROUTER_KEY:-}
+      GLIMMER_OPENROUTER_KEY: ${GLIMMER_OPENROUTER_KEY:-}
       # The folder shared with the host update watcher (D20, D42). Empty means updates are managed on the
       # box and the Settings screen says so; the mount below is the one writable place in a read-only
       # container.
-      VESPER_SIGNAL_DIR: /update-signal
+      GLIMMER_SIGNAL_DIR: /update-signal
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp"]
     volumes:
-      # Everything Vesper keeps that is not in the image: the SQLite database, the audio working set.
+      # Everything Glimmer keeps that is not in the image: the SQLite database, the audio working set.
       # A plain host folder, so backups and the update watcher can reach it (PLAN.md, "The vault").
       - ./data:/data
       # The update handshake. Writable because the app writes `check` and `requested` here, and every file
@@ -46,4 +46,4 @@ services:
       - ./update-signal:/update-signal
     # Each slice adds a variable above in the commit that first reads it, so that the container holds exactly
     # the variables the binary uses and no more (docs/INSTALL.md §4). The OpenRouter key arrived with the
-    # fallback entry; VESPER_SIGNAL_DIR arrived with the Settings screen.
+    # fallback entry; GLIMMER_SIGNAL_DIR arrived with the Settings screen.

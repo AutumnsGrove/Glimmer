@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/ingest"
-	"github.com/AutumnsGrove/vesper/internal/text"
+	"github.com/AutumnsGrove/glimmer/internal/ingest"
+	"github.com/AutumnsGrove/glimmer/internal/text"
 )
 
 // FromDoc is where the one coordinate space is made, so the property is: every chunk lies inside exactly one
