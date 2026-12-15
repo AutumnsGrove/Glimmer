@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"time"
 )
 
 // Request is one unit of narration. Text is what the engine hears, which is the spoken form of a chunk
@@ -103,6 +104,13 @@ type Driver interface {
 	Probe(ctx context.Context) error
 	// Speak renders one request.
 	Speak(ctx context.Context, req Request) (Result, error)
+}
+
+// Prober is a driver whose health probe needs a deadline of its own. A tailnet box answers /health in
+// milliseconds, while an internet provider may have to fetch its catalogue to answer, so the chain asks the
+// driver instead of giving every entry the same 500 ms. A driver that does not implement it gets the default.
+type Prober interface {
+	ProbeTimeout() time.Duration
 }
 
 // ErrRejected marks a failure that belongs to the request, not to the driver: an empty input, an unknown

@@ -261,8 +261,8 @@ nothing supervised now starts itself (`voicebox/README.md`).
 
 Each entry gets a health probe and a **circuit breaker**: three consecutive failures skip that entry for
 five minutes, so a sleeping laptop costs one timeout, not one per chunk. A tailnet box's probe deadline is
-500 ms; the paid entry is not on the tailnet and gets a deadline of its own, because its speech catalogue is
-156 KB and takes about half a second over the internet, which a 500 ms LAN deadline refuses. What the
+500 ms; the paid entry is not on the tailnet and gets a deadline of its own (3 s), because its speech
+catalogue is 156 KB and takes about half a second over the internet, which a 500 ms LAN deadline refuses. What the
 catalogue reports as an entry's health is a live probe, not the breaker's memory: a breaker that has not
 tripped yet only means nobody has asked it recently, so `Online` must mean a probe answered and not merely
 that no failure has been recorded. Every result records `engine`, `model` and `voice` on the chunk, because

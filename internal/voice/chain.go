@@ -183,6 +183,17 @@ func (c *Chain) inGrace() bool {
 	return c.opts.StartGrace > 0 && c.opts.Now().Sub(c.started) < c.opts.StartGrace
 }
 
+// probeTimeout is how long one entry's probe may take: its own deadline when it asks for one (Prober),
+// otherwise the chain's tailnet default.
+func (c *Chain) probeTimeout(d Driver) time.Duration {
+	if p, ok := d.(Prober); ok {
+		if t := p.ProbeTimeout(); t > 0 {
+			return t
+		}
+	}
+	return c.opts.ProbeTimeout
+}
+
 // speak runs passes over the chain. Inside the start-up grace a pass that found nobody only because probes
 // could not connect is repeated after a short wait, so a container whose network is not up yet delays the run
 // instead of failing it, and the job's attempt counter never sees a failure that was nobody's (#57). Past the
@@ -223,7 +234,7 @@ func (c *Chain) pass(ctx context.Context, req Request, granularity string) (res 
 		}
 
 		if !e.trusted(c.opts.Now()) {
-			probeCtx, cancel := context.WithTimeout(ctx, c.opts.ProbeTimeout)
+			probeCtx, cancel := context.WithTimeout(ctx, c.probeTimeout(e.driver))
 			err := e.driver.Probe(probeCtx)
 			cancel()
 			if err != nil {
@@ -378,8 +389,9 @@ type Model struct {
 //
 // Each entry is probed live, all in parallel, and `Online` is that answer. A breaker that has not tripped yet
 // only means nobody has asked it recently, which is why the breaker's counters cannot stand in for health.
-// The probes are bounded by the probe timeout and touch no breaker and no failure count: a page asking what
-// is online must not change what the chain will do.
+// Each probe is bounded by its entry's deadline (the tailnet default, or the driver's own for an internet
+// entry) and touches no breaker and no failure count: a page asking what is online must not change what the
+// chain will do.
 func (c *Chain) Catalogue(ctx context.Context) []Model {
 	statuses := c.Statuses()
 	var wg sync.WaitGroup
@@ -387,7 +399,7 @@ func (c *Chain) Catalogue(ctx context.Context) []Model {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			probeCtx, cancel := context.WithTimeout(ctx, c.opts.ProbeTimeout)
+			probeCtx, cancel := context.WithTimeout(ctx, c.probeTimeout(e.driver))
 			defer cancel()
 			statuses[i].Online = e.driver.Probe(probeCtx) == nil
 		}()
@@ -429,7 +441,7 @@ func (c *Chain) Voices(ctx context.Context, model string) ([]string, error) {
 			reasons = append(reasons, fmt.Sprintf("%s: breaker open until %s", e.driver.Name(), until.Format("15:04:05")))
 			continue
 		}
-		probeCtx, cancelProbe := context.WithTimeout(ctx, c.opts.ProbeTimeout)
+		probeCtx, cancelProbe := context.WithTimeout(ctx, c.probeTimeout(e.driver))
 		probeErr := e.driver.Probe(probeCtx)
 		cancelProbe()
 		if probeErr != nil {
@@ -439,7 +451,7 @@ func (c *Chain) Voices(ctx context.Context, model string) ([]string, error) {
 			reasons = append(reasons, probeErr.Error())
 			continue
 		}
-		askCtx, cancel := context.WithTimeout(ctx, c.opts.ProbeTimeout*4)
+		askCtx, cancel := context.WithTimeout(ctx, max(c.opts.ProbeTimeout*4, c.probeTimeout(e.driver)))
 		voices, err := v.Voices(askCtx)
 		cancel()
 		if err == nil {
