@@ -8,6 +8,7 @@
 package narrate
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -45,12 +46,15 @@ type Spec struct {
 	Voice   string `json:"voice"`
 	Chapter int    `json:"chapter"`
 	Route   string `json:"route,omitempty"`
+	// Fresh asks for a new take of the one named chapter even if it is already recorded. It replaces what the
+	// timeline reads only when the whole take is recorded, and the old take stays in the vault (D56).
+	Fresh bool `json:"fresh,omitempty"`
 }
 
 // JSON is the spec's stored form. The field order is fixed by the struct, so two equal specs are the same
 // string, which is what lets the queue notice a repeated request.
 func (s Spec) JSON() string {
-	b, _ := json.Marshal(s) // scalars plus the optional route: cannot fail
+	b, _ := json.Marshal(s) // scalars plus optional flags: cannot fail
 	return string(b)
 }
 
@@ -65,17 +69,38 @@ func ParseSpec(raw string) (Spec, error) {
 
 // segmentSpec is what a recording was made to, and so what its address covers. The chapter is not in it:
 // the same sentence in the same voice is one segment whichever chapter asked (D10). The format is, because a
-// document pins one (D13), and a change of format is a different recording.
+// document pins one (D13), and a change of format is a different recording. A fresh take adds a take number
+// (D56); it is omitted at zero so every existing segment's spec, and the id hashed from it, stay unchanged.
 type segmentSpec struct {
 	Model  string `json:"model"`
 	Voice  string `json:"voice"`
 	Format string `json:"format"`
+	Take   int    `json:"take,omitempty"`
 }
 
-// SegmentSpecJSON is the spec stored on a segment and hashed into its id.
+// SegmentSpecJSON is the spec stored on a segment and hashed into its id for the first take.
 func SegmentSpecJSON(model, voice string) string {
-	b, _ := json.Marshal(segmentSpec{Model: model, Voice: voice, Format: "mp3"})
+	return SegmentSpecWithTakeJSON(model, voice, 0)
+}
+
+// SegmentSpecWithTakeJSON is the spec for a fresh take of a chapter. Take zero gives the same string as
+// SegmentSpecJSON, so jobs and readings that predate takes keep matching their segments.
+func SegmentSpecWithTakeJSON(model, voice string, take int) string {
+	b, _ := json.Marshal(segmentSpec{Model: model, Voice: voice, Format: "mp3", Take: take})
 	return string(b)
+}
+
+// chapterSegSpec is the spec a chapter's recordings are currently under: its stored take when it has been
+// re-narrated, otherwise the first-take spec. A chapter that has no take row has take 0.
+func (s *Service) chapterSegSpec(ctx context.Context, chapterID, model, voice string) (string, error) {
+	_, stored, err := s.Store.ChapterTake(ctx, chapterID, model, voice)
+	if err != nil {
+		return "", err
+	}
+	if stored != "" {
+		return stored, nil
+	}
+	return SegmentSpecJSON(model, voice), nil
 }
 
 // SegmentID is sha256(text + spec) (D10). The text is the canonical chunk text, not the spoken form: the

@@ -267,7 +267,9 @@ func backoff(attempts int) time.Duration {
 }
 
 // run narrates one job: every speakable chunk of its document that has no segment yet, in order. Chunks that
-// already have one, from this job's last run or from another document, cost nothing.
+// already have one, from this job's last run or from another document, cost nothing. A chapter that has been
+// re-narrated is on its own take spec (D56); a fresh job writes the next take of one chapter and only makes it
+// current once the whole take is recorded.
 func (s *Service) run(ctx context.Context, job store.Job) error {
 	spec, err := ParseSpec(job.SpecJSON)
 	if err != nil {
@@ -278,13 +280,50 @@ func (s *Service) run(ctx context.Context, job store.Job) error {
 		return err
 	}
 
-	segSpec := SegmentSpecJSON(spec.Model, spec.Voice)
+	defaultSpec := SegmentSpecJSON(spec.Model, spec.Voice)
+	specs := func(int) string { return defaultSpec }
+	var freshChapter store.Chapter
+	var freshTake int
+	if spec.Fresh {
+		if spec.Chapter < 0 {
+			return fmt.Errorf("%w: a fresh take needs one chapter", ErrInvalid)
+		}
+		freshChapters, fetchErr := s.Store.Chapters(ctx, job.DocID)
+		if fetchErr != nil {
+			return fetchErr
+		}
+		if spec.Chapter >= len(freshChapters) {
+			return fmt.Errorf("%w: chapter %d is not in the document", ErrInvalid, spec.Chapter+1)
+		}
+		freshChapter = freshChapters[spec.Chapter]
+		current, _, takeErr := s.Store.ChapterTake(ctx, freshChapter.ID, spec.Model, spec.Voice)
+		if takeErr != nil {
+			return takeErr
+		}
+		freshTake = current + 1
+		target := SegmentSpecWithTakeJSON(spec.Model, spec.Voice, freshTake)
+		specs = func(int) string { return target }
+	} else {
+		overrides, overrideErr := s.Store.ChapterSpecOverrides(ctx, job.DocID, spec.Model, spec.Voice)
+		if overrideErr != nil {
+			return overrideErr
+		}
+		if len(overrides) > 0 {
+			specs = func(idx int) string {
+				if stored, ok := overrides[idx]; ok {
+					return stored
+				}
+				return defaultSpec
+			}
+		}
+	}
+
 	var todo []store.Chunk
 	var ids []string
 	for _, k := range chunks {
 		if Speakable(k.Text) {
 			todo = append(todo, k)
-			ids = append(ids, SegmentID(k.Text, segSpec))
+			ids = append(ids, SegmentID(k.Text, specs(k.ChapterIdx)))
 		}
 	}
 	have, err := s.Store.Segments(ctx, ids)
@@ -306,27 +345,32 @@ func (s *Service) run(ctx context.Context, job store.Job) error {
 	chapterSpeaker, canChapter := s.Speaker.(ChapterSpeaker)
 	canChapter = canChapter && chapterSpeaker.CanSpeakChapter(spec.Model)
 	if spec.Route == RoutePaid {
-		return s.runPaid(ctx, job, spec, todo, have, total, segSpec)
+		if runErr := s.runPaid(ctx, job, spec, todo, have, total, specs); runErr != nil {
+			return runErr
+		}
+		return s.commitFreshTake(ctx, job, spec, freshChapter, freshTake)
 	}
 	covered := map[int]bool{}
 	var chapters []store.Chapter
-	if canChapter {
+	if canChapter || spec.Fresh {
 		chapters, err = s.Store.Chapters(ctx, job.DocID)
 		if err != nil {
 			return err
 		}
-		// Chapters already recorded whole cost nothing and must not be rendered sentence by sentence: the
-		// audio she has already paid for is the one the player is reading.
-		for _, k := range todo {
-			if covered[k.ChapterIdx] || k.ChapterIdx >= len(chapters) {
-				continue
-			}
-			existing, found := s.Store.Renditions(ctx, chapters[k.ChapterIdx].ID, segSpec)
-			if found != nil {
-				return fmt.Errorf("read chapter %d renditions of %q: %w", k.ChapterIdx+1, job.DocID, found)
-			}
-			if recordedWhole(existing) {
-				covered[k.ChapterIdx] = true
+		if canChapter {
+			// Chapters already recorded whole cost nothing and must not be rendered sentence by sentence: the
+			// audio she has already paid for is the one the player is reading.
+			for _, k := range todo {
+				if covered[k.ChapterIdx] || k.ChapterIdx >= len(chapters) {
+					continue
+				}
+				existing, found := s.Store.Renditions(ctx, chapters[k.ChapterIdx].ID, specs(k.ChapterIdx))
+				if found != nil {
+					return fmt.Errorf("read chapter %d renditions of %q: %w", k.ChapterIdx+1, job.DocID, found)
+				}
+				if recordedWhole(existing) {
+					covered[k.ChapterIdx] = true
+				}
 			}
 		}
 	}
@@ -338,6 +382,7 @@ func (s *Service) run(ctx context.Context, job store.Job) error {
 		if _, ok := have[ids[i]]; ok {
 			continue
 		}
+		segSpec := specs(k.ChapterIdx)
 		err := s.flight.do(ctx, ids[i], func() error { return s.render(ctx, k, spec, segSpec, ids[i]) })
 		if err == nil {
 			done = i + 1
@@ -351,13 +396,29 @@ func (s *Service) run(ctx context.Context, job store.Job) error {
 		if !errors.Is(err, voice.ErrNoVoice) || !canChapter || k.ChapterIdx >= len(chapters) {
 			return fmt.Errorf("sentence %d of %q: %w", k.Idx+1, job.DocID, err)
 		}
-		if cerr := s.renderChapter(ctx, chapters[k.ChapterIdx], speakableIn(todo, k.ChapterIdx), spec); cerr != nil {
+		if cerr := s.renderChapter(ctx, chapters[k.ChapterIdx], speakableIn(todo, k.ChapterIdx), spec, segSpec); cerr != nil {
 			return fmt.Errorf("chapter %d of %q: %w", k.ChapterIdx+1, job.DocID, cerr)
 		}
 		covered[k.ChapterIdx] = true
 	}
 	// The last positions may all have been cached or recorded whole, so the loop can end below the total.
-	return s.Store.SetJobProgress(ctx, job.ID, total, total)
+	if err := s.Store.SetJobProgress(ctx, job.ID, total, total); err != nil {
+		return err
+	}
+	return s.commitFreshTake(ctx, job, spec, freshChapter, freshTake)
+}
+
+// commitFreshTake makes the take a fresh job just finished the one that plays. Nothing is recorded for a job
+// that was not asked for a fresh take; a failed or stopped job never reaches this, so the old take stays.
+func (s *Service) commitFreshTake(ctx context.Context, job store.Job, spec Spec, chapter store.Chapter, take int) error {
+	if !spec.Fresh {
+		return nil
+	}
+	target := SegmentSpecWithTakeJSON(spec.Model, spec.Voice, take)
+	if err := s.Store.SetChapterTake(ctx, chapter.ID, spec.Model, spec.Voice, take, target); err != nil {
+		return fmt.Errorf("record the take of chapter %d of %q: %w", spec.Chapter+1, job.DocID, err)
+	}
+	return nil
 }
 
 // speakableIn is the chunks of one chapter, in order: what a whole-chapter render has to read.
@@ -501,6 +562,9 @@ func (s *Service) Narrate(ctx context.Context, docID string, spec Spec) (store.J
 		if !ok || !chapterSpeaker.CanSpeakChapter(spec.Model) {
 			return store.Job{}, false, fmt.Errorf("%w: no paid voice is configured for model %q", ErrInvalid, spec.Model)
 		}
+	}
+	if spec.Fresh && spec.Chapter < 0 {
+		return store.Job{}, false, fmt.Errorf("%w: re-narrating needs one chapter", ErrInvalid)
 	}
 	chunks, err := s.Store.Chunks(ctx, docID, spec.Chapter)
 	if err != nil {

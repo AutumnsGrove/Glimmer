@@ -244,7 +244,7 @@ func TestReadingsAnswerForAPageOfDocumentsInOnePass(t *testing.T) {
 		}
 	}
 
-	got, err := s.Readings(ctx, []string{"d-a", "d-b"}, `{"voice":"v"}`)
+	got, err := s.Readings(ctx, []string{"d-a", "d-b"}, "m", "v", `{"voice":"v"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -570,14 +570,14 @@ func TestRenditionDurationsNameTheChapterAndItsLength(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.RenditionDurations(ctx, []string{"d-a", "d-b"}, rendition().SpecJSON)
+	got, err := s.RenditionDurations(ctx, []string{"d-a", "d-b"}, "m", "v", rendition().SpecJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || got[0].DocID != "d-a" || got[0].ChapterIdx != 0 || got[0].DurationMS != 2000 {
 		t.Fatalf("durations = %+v", got)
 	}
-	if _, err := s.RenditionDurations(ctx, []string{"d-a"}, "another-voice"); err != nil {
+	if _, err := s.RenditionDurations(ctx, []string{"d-a"}, "m", "v", "another-voice"); err != nil {
 		t.Fatalf("a voice with no recordings failed: %v", err)
 	}
 }
@@ -605,7 +605,7 @@ func TestRenditionPartsComeBackInOrderAndStaleOnesGo(t *testing.T) {
 	if err != nil || len(parts) != 2 || parts[0].Part != 0 || parts[1].Part != 1 {
 		t.Fatalf("parts = %+v, %v; want them in order", parts, err)
 	}
-	durations, err := s.RenditionDurations(ctx, []string{"d-a"}, spec)
+	durations, err := s.RenditionDurations(ctx, []string{"d-a"}, "m", "v", spec)
 	if err != nil || len(durations) != 1 || durations[0].DurationMS != 5000 {
 		t.Fatalf("durations = %+v, %v; want the parts added together", durations, err)
 	}

@@ -245,3 +245,64 @@ func TestAVoiceTheAwakeBoxDoesNotHaveFallsThroughToThePaidEntry(t *testing.T) {
 		t.Fatalf("renditions = %v, %v; want the chapter stored whole", stored, err)
 	}
 }
+
+func TestAFreshPaidTakeReplacesTheRenditionAndKeepsTheOldOne(t *testing.T) {
+	paid := &paidEntry{}
+	chain := voice.NewChain([]voice.Driver{paid}, voice.Options{})
+	r := newRigWith(t, chain)
+	r.start(t)
+
+	doc := r.add(t, story)
+	first := Spec{Model: DefaultModel, Voice: DefaultVoice, Chapter: AllChapters, Route: RoutePaid}
+	job, _, err := r.svc.Narrate(t.Context(), doc.ID, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done := r.await(t, job.ID, store.JobDone, store.JobFailed); done.State != store.JobDone {
+		t.Fatalf("first paid job = %+v", done)
+	}
+	before, err := r.svc.Timeline(t.Context(), doc.ID, 0, defaultSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fresh := first
+	fresh.Chapter = 0
+	fresh.Fresh = true
+	job2, _, err := r.svc.Narrate(t.Context(), doc.ID, fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done := r.await(t, job2.ID, store.JobDone, store.JobFailed); done.State != store.JobDone {
+		t.Fatalf("fresh paid job = %+v", done)
+	}
+	if paid.callCount() != 2 {
+		t.Errorf("paid entry asked %d time(s), want two takes", paid.callCount())
+	}
+
+	after, err := r.svc.Timeline(t.Context(), doc.ID, 0, defaultSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.Ready() || after.AudioKind != AudioRendition || after.Audio == before.Audio {
+		t.Errorf("timeline after fresh paid take = kind %q audio %q ready %v, before %q",
+			after.AudioKind, after.Audio, after.Ready(), before.Audio)
+	}
+	chapters, err := r.store.Chapters(t.Context(), doc.ID)
+	if err != nil || len(chapters) == 0 {
+		t.Fatalf("chapters = %v, %v", chapters, err)
+	}
+	old, err := r.store.Renditions(t.Context(), chapters[0].ID, SegmentSpecJSON(DefaultModel, DefaultVoice))
+	if err != nil || len(old) != 1 {
+		t.Errorf("old rendition = %v, %v; want it kept in the vault", old, err)
+	}
+	freshSpec := SegmentSpecWithTakeJSON(DefaultModel, DefaultVoice, 1)
+	stored, err := r.store.Renditions(t.Context(), chapters[0].ID, freshSpec)
+	if err != nil || len(stored) != 1 {
+		t.Errorf("fresh rendition = %v, %v; want one under the new take", stored, err)
+	}
+	one, err := r.svc.Narration(t.Context(), doc.ID, defaultSpec)
+	if err != nil || !one.Complete() {
+		t.Errorf("narration after fresh paid take = %+v, %v; want complete", one, err)
+	}
+}

@@ -694,10 +694,11 @@ func jobView(j store.Job) jobJSON {
 	return out
 }
 
-// specFrom validates the model, voice and route a client named, filling in the defaults for what it left
-// out. "auto" and an omitted route are the same request; "paid" asks for the chapter entry from the start.
-func specFrom(model, voiceID, route string, chapter *int) (narrate.Spec, error) {
-	spec := narrate.Spec{Model: model, Voice: voiceID, Chapter: narrate.AllChapters}
+// specFrom validates the model, voice, route and fresh flag a client named, filling in the defaults for what
+// it left out. "auto" and an omitted route are the same request; "paid" asks for the chapter entry from the
+// start; fresh asks for a new take of the named chapter (D56).
+func specFrom(model, voiceID, route string, chapter *int, fresh bool) (narrate.Spec, error) {
+	spec := narrate.Spec{Model: model, Voice: voiceID, Chapter: narrate.AllChapters, Fresh: fresh}
 	if spec.Model == "" {
 		spec.Model = narrate.DefaultModel
 	}
@@ -711,6 +712,9 @@ func specFrom(model, voiceID, route string, chapter *int) (narrate.Spec, error) 
 		spec.Route = narrate.RoutePaid
 	default:
 		return spec, fmt.Errorf("%w: route %q is not auto or paid", narrate.ErrInvalid, route)
+	}
+	if fresh && (chapter == nil || *chapter < 0) {
+		return spec, fmt.Errorf("%w: re-narrating needs one chapter", narrate.ErrInvalid)
 	}
 	if !modelName.MatchString(spec.Model) {
 		return spec, fmt.Errorf("%w: %q is not a model name", narrate.ErrInvalid, spec.Model)
@@ -743,12 +747,13 @@ func (a *API) narrate(w http.ResponseWriter, r *http.Request) {
 		Model   string `json:"model"`
 		Route   string `json:"route"`
 		Chapter *int   `json:"chapter"`
+		Fresh   bool   `json:"fresh"`
 	}
 	// An empty body is a request for the defaults, so a client that has nothing to choose can send nothing.
 	if r.ContentLength != 0 && !decode(w, r, maxSmallBody, &in) {
 		return
 	}
-	spec, err := specFrom(in.Model, in.Voice, in.Route, in.Chapter)
+	spec, err := specFrom(in.Model, in.Voice, in.Route, in.Chapter, in.Fresh)
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -840,7 +845,7 @@ func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
 		}
 		chapter = n
 	}
-	spec, err := specFrom(q.Get("model"), q.Get("voice"), "", &chapter)
+	spec, err := specFrom(q.Get("model"), q.Get("voice"), "", &chapter, false)
 	if err != nil {
 		a.fail(w, r, err)
 		return

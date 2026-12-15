@@ -378,7 +378,8 @@ type Reading struct {
 const readingsQuery = `SELECT k.doc_id, c.idx, CASE WHEN g.id IS NULL THEN k.text ELSE '' END, g.id IS NOT NULL,
 	                    COALESCE(g.duration_ms, 0)
 	             FROM chunks k JOIN chapters c ON c.id = k.chapter_id
-	             LEFT JOIN segments g ON g.text = k.text AND g.spec_json = ?
+	             LEFT JOIN chapter_takes t ON t.chapter_id = c.id AND t.model = ? AND t.voice = ?
+	             LEFT JOIN segments g ON g.text = k.text AND g.spec_json = COALESCE(t.spec_json, ?)
 	             WHERE k.doc_id IN (`
 
 // readingsSQL fills the placeholder list of readingsQuery with one `?` per document.
@@ -388,17 +389,18 @@ func readingsSQL(documents int) string {
 
 // Readings returns every chunk of these documents with its state in one voice, in one query for the whole
 // page. A segment is found by the pair SegmentID hashes (the chunk's text and the spec), so the join needs no
-// hashing, and the text is only read back for chunks without a recording: a narrated chunk's text is never
-// needed to say that it is narrated.
-func (s *Store) Readings(ctx context.Context, docIDs []string, specJSON string) ([]Reading, error) {
+// hashing; a chapter that has been re-narrated has its own take spec in chapter_takes (D56), and the default
+// spec is the fallback for every other chapter. The text is only read back for chunks without a recording: a
+// narrated chunk's text is never needed to say that it is narrated.
+func (s *Store) Readings(ctx context.Context, docIDs []string, model, voice, specJSON string) ([]Reading, error) {
 	ctx, cancel := readCtx(ctx)
 	defer cancel()
 	var out []Reading
 	const batch = 200 // documents per query, well inside SQLite's variable limit once the spec is added
 	for start := 0; start < len(docIDs); start += batch {
 		part := docIDs[start:min(start+batch, len(docIDs))]
-		args := make([]any, 0, len(part)+1)
-		args = append(args, specJSON)
+		args := make([]any, 0, len(part)+3)
+		args = append(args, model, voice, specJSON)
 		for _, id := range part {
 			args = append(args, id)
 		}

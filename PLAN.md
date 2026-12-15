@@ -9,9 +9,8 @@ reading possible on a bad attention day.
 **Status:** S1, the player, is done: the reading pane, the transport, resume, and every screen at 390, 1024
 and 1440. S3, the library, and S7, annotations, are done. S2, ingest, has txt, md, epub and the url pass in
 Go; only OmniParser's golden fixtures are uncollected. S4, the voice box, has both boxes in the chain, the
-paid fallback and parts for long chapters, but the chain is not finished or trusted yet: the catalogue
-reports a box as online from its breaker rather than a probe, the paid fallback has not worked in a real
-run, and there is no way to choose the paid voice on purpose. S4 is being finished before S5.
+paid fallback and parts for long chapters, live entry health, an explicit paid route and fresh re-narrates;
+only the failover drill and the catalogue editor are left. S4 is being finished before S5.
 S5, the vault, and S6, a consumer, have not started. S8 is an idea, and S9's spike is done
 with its design next. The plan is still the source of truth for **what** and **why**.
 **Repo:** [github.com/AutumnsGrove/glimmer](https://github.com/AutumnsGrove/glimmer), public, MIT
@@ -500,7 +499,7 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | done: the backend (`docs/API.md`), the reading pane and transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader, bookmarks (D37), annotations (S7, D38, D39), the laptop shelf with delete (D40), the mini player and the phone's bottom navigation (D41), Settings and the app side of the update handshake (D42), and the audit: every screen and sheet at 390, 1024 and 1440, axe with no serious or critical violations, the 44 px sweep, 320 px and 200% text with no overflow, and visible focus rings |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md, epub and url done; url is a hand-written `x/net/html` pass, chosen after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | done: add, list and resume across devices; bookmarks (D37); the laptop's cover shelf, detail panel and measured delete dialog (U3, D40) |
-| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`GLIMMER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `GLIMMER_OPENROUTER_KEY` is set (D35), and the parts for chapters past its context are in (D15, D35: migration 0005, shipped parts with one timeline); measurement and wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue reports live entry health from a probe (#115); the paid entry has its own 3 s probe deadline, and a voice a box lacks cached falls through to the next entry (D54); a narration can ask for the paid voice explicitly (`route: paid`, D55). Left: a re-narrate that replaces a chapter instead of reusing it, the failover drill, and the catalogue editor |
+| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`GLIMMER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `GLIMMER_OPENROUTER_KEY` is set (D35), and the parts for chapters past its context are in (D15, D35: migration 0005, shipped parts with one timeline); measurement and wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue reports live entry health from a probe (#115); the paid entry has its own 3 s probe deadline, and a voice a box lacks cached falls through to the next entry (D54); a narration can ask for the paid voice explicitly (`route: paid`, D55); re-narrating a chapter records a fresh take and commits it whole (D56). Left: the failover drill and the catalogue editor |
 | S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started |
 | S6 | A consumer | Harbor gets audio through the same v1 API. Surface deliberately undecided | not started |
 | R | Release | `v1.0.0` on a green main, notes, digest | not started |
@@ -517,15 +516,13 @@ Everything at 0 through 5 is unchanged from the standard.
 ### S4, what is left
 
 Live entry health is in (#115), the paid path's probe deadline and missing-voice fallthrough are fixed
-(D54), and a narration can ask for the paid voice explicitly (D55). What remains:
+(D54), a narration can ask for the paid voice explicitly (D55), and re-narrate records a fresh take (D56).
+What remains:
 
-1. **Re-narrate a chapter replaces it.** The button exists, but it asks for a job whose sentences are
-   already cached, so it finishes at once and says so. Finishing S4 means a chapter can be recorded again in
-   the chosen voice and the new recording takes the old one's place.
-2. **The failover drill.** Sleep the Air mid-book and confirm the mini carries; sleep both and confirm the
+1. **The failover drill.** Sleep the Air mid-book and confirm the mini carries; sleep both and confirm the
    paid chapter path answers (or that waiting is what it is supposed to do, once #50 is settled). Record
    the result in `docs/INSTALL.md`. This one needs the Macs.
-3. **The catalogue editor.** Choosing which OpenRouter model narrates (Kokoro today, then ElevenLabs,
+2. **The catalogue editor.** Choosing which OpenRouter model narrates (Kokoro today, then ElevenLabs,
    Mistral and the rest, with their prices), instead of the model being fixed to Kokoro. Every model is a
    catalogue row already (D3), so this is a choice of which rows are configured and offered, not a new code
    path. Not needed today and not part of the first pass; recorded here so the payoff is clear.
@@ -1113,8 +1110,8 @@ list is a hash of every sentence. The phone and iPad keep the list and the Conti
 *What the panel can honestly say.* A chapter count and the per-chapter state come from the service. "Audio when
 finished" cannot: a duration before the audio exists is a guess, so the line is the recorded length when there
 is one ("2 h 12 m of audio so far") and is left out when nothing is recorded. The board's copy is corrected to
-match. Re-narrate posts the document's own voice for the chapter on screen; audio is content-addressed, so the
-parts already recorded are reused and only what is missing is asked for, which the panel says in one line.
+match. Re-narrate posts the document's own voice for the chapter on screen. Since D56 it asks for a fresh take,
+so the chapter is recorded again rather than reused; the panel's line says so.
 
 *Deleting.* The first request measures and changes nothing: a `409` carries `would_remove` (sentences, words,
 bytes), and the dialog spells those numbers out with thousands separators and the singular and zero cases. Only
@@ -1372,3 +1369,15 @@ with a `400` when the chain has no chapter entry, because queueing it to fail wo
 finished from free segments is not bought again; re-recording what is already there is a re-narrate (#4), not
 this. The Book panel offers the switch when `GET /api/v1/system` says `paid_voice`, and asks before it spends:
 one chapter in one request, about $0.05 per audio hour.
+
+**D56 — A re-narrate is a fresh take, and the old take stays in the vault.** Settled 2026-12-15 (#4, Autumn's
+choice from the three shapes). Content addressing makes a narration request for an already-recorded chapter
+finish at once; that made Re-narrate a lie. A re-narrate now records the named chapter again in the current
+model and voice. The segment spec gains a take number (`take` is omitted at 0, so every segment made before
+takes existed keeps its spec and id), and `chapter_takes` names the current take spec for a chapter, model and
+voice. While the job runs the old take keeps playing; the take is committed only after the whole chapter is
+recorded, so a failure, stop or crash leaves the old audio in place with the finished pieces of the new take in
+the vault for the retry. Old takes are never deleted (D9). A fresh request names one chapter, because the
+commit is one chapter's; whole-book catch-up still fills gaps rather than replacing. A rendition's id covers
+audio and spec so the same bytes in a second take are their own row, and a fresh take takes over the player
+the way a new voice does once its job finishes.

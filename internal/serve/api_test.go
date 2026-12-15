@@ -876,6 +876,26 @@ func TestThePaidRouteIsRefusedWithoutAPaidEntryAndUnknownRoutesAreRefused(t *tes
 	}
 }
 
+func TestAFreshNarrationNeedsAChapterAndChangesTheTimeline(t *testing.T) {
+	w := newWorld(t)
+	id := w.paste(t, "The curb was wet. The bus was already pulling away.")["id"].(string)
+	w.narrateAndWait(t, id, `{}`)
+	before := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/timeline", ""))
+
+	rec := w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/narrate", `{"fresh":true}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("fresh without a chapter: status = %d, want 400\n%s", rec.Code, rec.Body.String())
+	}
+	job := w.narrateAndWait(t, id, `{"chapter":0,"fresh":true}`)
+	if job["state"] != "done" {
+		t.Fatalf("fresh job = %v", job)
+	}
+	after := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/timeline", ""))
+	if before["audio"] == after["audio"] || after["audio"] == nil {
+		t.Errorf("timeline audio = %v, before %v; want a new take", after["audio"], before["audio"])
+	}
+}
+
 func TestUnknownRoutesAnswerInTheLanguageTheClientIsSpeaking(t *testing.T) {
 	w := newWorld(t)
 

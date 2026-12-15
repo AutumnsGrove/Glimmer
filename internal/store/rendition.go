@@ -13,7 +13,8 @@ import (
 // audio that is not made of segments: the engine can only be asked for a chapter, and what it returns cannot
 // be appended, so a chapter past the model's reach arrives as ordered parts the player walks through.
 type Rendition struct {
-	// ID is the hash of the audio, so the URL that serves it is content-addressed like every other file.
+	// ID is the hash of the audio and its spec, so the URL that serves it is content-addressed like every other
+	// file and the same bytes in a fresh take are a separate row (D56).
 	ID        string
 	ChapterID string
 	SpecJSON  string
@@ -144,24 +145,27 @@ type RenditionDuration struct {
 // RenditionDurations lists the chapters of these documents that are recorded whole in this voice. It is the
 // cheap query the narration counts need: a chapter with a rendition is done, whatever its sentences say,
 // because there are no sentence rows to look at.
-func (s *Store) RenditionDurations(ctx context.Context, docIDs []string, specJSON string) ([]RenditionDuration, error) {
+func (s *Store) RenditionDurations(ctx context.Context, docIDs []string, model, voice, specJSON string) ([]RenditionDuration, error) {
 	ctx, cancel := readCtx(ctx)
 	defer cancel()
 	var out []RenditionDuration
 	const batch = 200
 	for start := 0; start < len(docIDs); start += batch {
 		part := docIDs[start:min(start+batch, len(docIDs))]
-		args := make([]any, 0, len(part)+1)
-		args = append(args, specJSON)
+		args := make([]any, 0, len(part)+3)
+		args = append(args, model, voice, specJSON)
 		for _, id := range part {
 			args = append(args, id)
 		}
 		marks := "?" + strings.Repeat(",?", len(part)-1)
 		// Only a complete set counts: a failure part-way through leaves the parts that succeeded, and a chapter
 		// missing its end is not narrated. HAVING is the completeness check (every part from zero, no gaps).
+		// A chapter re-narrated into a fresh take has its own spec in chapter_takes (D56); the default is the
+		// fallback for every other chapter.
 		const head = `SELECT c.doc_id, c.idx, SUM(r.duration_ms)
 		              FROM renditions r JOIN chapters c ON c.id = r.chapter_id
-		              WHERE r.spec_json = ? AND c.doc_id IN (`
+		              LEFT JOIN chapter_takes t ON t.chapter_id = c.id AND t.model = ? AND t.voice = ?
+		              WHERE r.spec_json = COALESCE(t.spec_json, ?) AND c.doc_id IN (`
 		const tail = `) GROUP BY c.doc_id, c.idx
 		                HAVING COUNT(*) = MAX(r.parts_total) AND MIN(r.part) = 0`
 		//nolint:gosec // only "?" placeholders are joined in; every value is bound
