@@ -59,6 +59,7 @@ describe('the chain', () => {
     assert.equal(entryLabel(2), 'Voice box 3');
     const paid = {
       name: 'openrouter.ai',
+      online: true,
       failures: 0,
       open_until: null,
       last_error: '',
@@ -70,6 +71,7 @@ describe('the chain', () => {
   it('says a fallback is a fallback and what it costs', () => {
     const paid = {
       name: 'openrouter.ai',
+      online: true,
       failures: 0,
       open_until: null,
       last_error: '',
@@ -84,18 +86,23 @@ describe('the chain', () => {
       entryNote(cat, { ...paid, cost_per_audio_hour_usd: 0 }, 2),
       'Used when the voice boxes are asleep',
     );
-    const box = { name: 'h:1', failures: 0, open_until: null, last_error: '' };
+    const box = { name: 'h:1', online: true, failures: 0, open_until: null, last_error: '' };
     assert.equal(entryNote(cat, box, 0), 'Free · word timings');
     assert.equal(entryNote(cat, box, 1), 'Same voices · tried next');
   });
 
-  it('says asleep for an open breaker and recovering for failures short of one', () => {
-    const e = { name: 'h:1', failures: 0, open_until: null, last_error: '' };
+  it('reads health from the live probe and recovering from a breaker that is still cooling', () => {
+    const e = { name: 'h:1', online: true, failures: 0, open_until: null, last_error: '' };
     assert.equal(entryState(e), 'Online');
+    assert.equal(entryState({ ...e, online: false }), 'Asleep');
+    assert.equal(
+      entryState({ ...e, online: false, failures: 3, open_until: '2026-12-10T00:00:00.000Z' }),
+      'Asleep',
+    );
     assert.equal(entryState({ ...e, failures: 2 }), 'Recovering');
     assert.equal(
       entryState({ ...e, failures: 3, open_until: '2026-12-10T00:00:00.000Z' }),
-      'Asleep',
+      'Recovering',
     );
   });
 

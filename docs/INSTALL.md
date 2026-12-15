@@ -113,8 +113,9 @@ often:
 GLIMMER_TTS_URL=https://autumns-macbook-air-2.taild95077.ts.net:8880,https://mini.taild95077.ts.net:8880
 ```
 
-`GET /api/v1/voices` shows one entry per box with its `failures` and `last_error`, which is how you tell
-whether the second one is actually being tried. An entry that is unreachable is skipped without an error.
+`GET /api/v1/voices` shows one entry per box with `online` (a live probe), `failures` and `last_error`,
+which is how you tell whether the second one is actually being tried. An entry that is unreachable is
+skipped without an error.
 
 ## 4. The secrets file
 

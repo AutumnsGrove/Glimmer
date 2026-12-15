@@ -222,15 +222,18 @@ annotations with it, and never its recordings.
 ```json
 {"models": [{"id": "kokoro-82m", "timings": "word", "cost_per_audio_hour_usd": 0,
              "default_voice": "af_heart", "voices": ["af_heart", "am_adam"],
-             "entries": [{"name": "host:8880", "failures": 0, "open_until": null, "last_error": "",
+             "entries": [{"name": "host:8880", "online": true, "failures": 0, "open_until": null, "last_error": "",
               "timings": "word", "cost_per_audio_hour_usd": 0, "granularity": "sentence"}]}]}
 ```
 
 `voices` is what the first reachable box has cached. If none can say, `voices` is empty and `voices_error`
 says why; the answer is still `200`, so a player can offer the default voice and explain the rest. `entries`
-is the chain in order with each breaker's state: `open_until` set means that box is being skipped until then.
-Each entry also carries its own catalogue row, because they are not all the same thing: a `granularity` of
-`chapter` is the paid fallback, which is asked only when the boxes cannot answer.
+is the chain in order with each entry's breaker state and its live health: `online` is the answer to a probe
+made for this request (in parallel, bounded, and never counted against the breaker), so it is false for a box
+that is asleep even when the breaker has never tripped. `open_until` set means that entry is being skipped
+until then, and `failures` counts consecutive failures since the last success. Each entry also carries its
+own catalogue row, because they are not all the same thing: a `granularity` of `chapter` is the paid
+fallback, which is asked only when the boxes cannot answer.
 
 `GET /api/v1/segments/{id}` is the recording's spec, size, duration and play count.
 

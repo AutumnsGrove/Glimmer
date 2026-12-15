@@ -333,22 +333,29 @@ type Status struct {
 	Failures   int
 	OpenUntil  time.Time
 	LastError  string
+	// Online is the answer to a live probe made for this report, not the breaker's memory. Statuses() does
+	// not probe and leaves it false; Catalogue() probes every entry and fills it in.
+	Online bool
 }
 
-// Statuses reports every entry, in chain order.
+func (e *entry) status() Status {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return Status{
+		Name:       e.driver.Name(),
+		Model:      e.driver.Model(),
+		Capability: e.driver.Capability(),
+		Failures:   e.failures,
+		OpenUntil:  e.openUntil,
+		LastError:  e.lastError,
+	}
+}
+
+// Statuses reports every entry's breaker state, in chain order, without probing anything.
 func (c *Chain) Statuses() []Status {
 	out := make([]Status, 0, len(c.entries))
 	for _, e := range c.entries {
-		e.mu.Lock()
-		out = append(out, Status{
-			Name:       e.driver.Name(),
-			Model:      e.driver.Model(),
-			Capability: e.driver.Capability(),
-			Failures:   e.failures,
-			OpenUntil:  e.openUntil,
-			LastError:  e.lastError,
-		})
-		e.mu.Unlock()
+		out = append(out, e.status())
 	}
 	return out
 }
@@ -368,9 +375,27 @@ type Model struct {
 
 // Catalogue lists the models the chain can serve, in chain order, each with its capability and the state of
 // every entry behind it. A model's capability is taken from the first entry that serves it.
-func (c *Chain) Catalogue() []Model {
+//
+// Each entry is probed live, all in parallel, and `Online` is that answer. A breaker that has not tripped yet
+// only means nobody has asked it recently, which is why the breaker's counters cannot stand in for health.
+// The probes are bounded by the probe timeout and touch no breaker and no failure count: a page asking what
+// is online must not change what the chain will do.
+func (c *Chain) Catalogue(ctx context.Context) []Model {
+	statuses := c.Statuses()
+	var wg sync.WaitGroup
+	for i, e := range c.entries {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			probeCtx, cancel := context.WithTimeout(ctx, c.opts.ProbeTimeout)
+			defer cancel()
+			statuses[i].Online = e.driver.Probe(probeCtx) == nil
+		}()
+	}
+	wg.Wait()
+
 	var out []Model
-	for _, status := range c.Statuses() {
+	for _, status := range statuses {
 		i := slices.IndexFunc(out, func(m Model) bool { return m.ID == status.Model })
 		if i < 0 {
 			out = append(out, Model{ID: status.Model, Capability: c.capability(status.Model)})
@@ -390,8 +415,9 @@ func (c *Chain) capability(model string) Capability {
 	return Capability{}
 }
 
-// Voices lists the voices of a model from the first entry that is not shut out by its breaker and can say.
-// The probe deadline bounds each ask, so a sleeping Mac costs half a second here and not a hung page.
+// Voices lists the voices of a model from the first entry that answers. An entry that cannot answer a probe
+// is skipped without being asked for its list, so a sleeping Mac costs half a second here and not a hung
+// page. Probes here touch no breaker: this is a read, not a narration attempt.
 func (c *Chain) Voices(ctx context.Context, model string) ([]string, error) {
 	var reasons []string
 	for _, e := range c.entries {
@@ -401,6 +427,16 @@ func (c *Chain) Voices(ctx context.Context, model string) ([]string, error) {
 		}
 		if until, open := e.open(c.opts.Now()); open {
 			reasons = append(reasons, fmt.Sprintf("%s: breaker open until %s", e.driver.Name(), until.Format("15:04:05")))
+			continue
+		}
+		probeCtx, cancelProbe := context.WithTimeout(ctx, c.opts.ProbeTimeout)
+		probeErr := e.driver.Probe(probeCtx)
+		cancelProbe()
+		if probeErr != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			reasons = append(reasons, probeErr.Error())
 			continue
 		}
 		askCtx, cancel := context.WithTimeout(ctx, c.opts.ProbeTimeout*4)

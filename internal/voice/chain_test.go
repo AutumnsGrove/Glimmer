@@ -304,7 +304,7 @@ func TestTheCatalogueGroupsEntriesUnderTheirModelInChainOrder(t *testing.T) {
 		&fake{name: "mini"},
 	}, Options{Now: newClock().Now})
 
-	got := chain.Catalogue()
+	got := chain.Catalogue(t.Context())
 
 	if len(got) != 2 || got[0].ID != ModelKokoro || got[1].ID != "other-model" {
 		t.Fatalf("catalogue = %+v, want kokoro then other-model", got)
@@ -329,6 +329,59 @@ func TestVoicesComeFromTheFirstEntryThatCanSay(t *testing.T) {
 	}
 	if _, err := chain.Voices(t.Context(), "nobody-has-this"); !errors.Is(err, ErrNoVoice) {
 		t.Errorf("a model no entry serves gave %v, want ErrNoVoice", err)
+	}
+}
+
+func TestTheCatalogueProbesEachEntryAndLeavesTheBreakerAlone(t *testing.T) {
+	air := &fake{name: "air"}
+	mini := &fake{name: "mini", probeErr: errors.New("connection refused")}
+	chain := NewChain([]Driver{air, mini}, Options{Now: newClock().Now})
+
+	entries := chain.Catalogue(t.Context())[0].Entries
+
+	if len(entries) != 2 || !entries[0].Online || entries[1].Online {
+		t.Fatalf("entries = %+v, want air online and mini asleep", entries)
+	}
+	if air.probes != 1 || mini.probes != 1 {
+		t.Errorf("probes = %d and %d, want one each", air.probes, mini.probes)
+	}
+	if entries[1].Failures != 0 || !entries[1].OpenUntil.IsZero() {
+		t.Errorf("a status probe counted against the breaker: %+v", entries[1])
+	}
+}
+
+func TestTheCatalogueShowsAnAwakeBoxWhoseBreakerIsStillOpen(t *testing.T) {
+	clock := newClock()
+	box := &fake{name: "air", probeErr: errors.New("asleep")}
+	backup := &fake{name: "mini"}
+	chain := NewChain([]Driver{box, backup}, Options{Now: clock.Now})
+
+	for range DefaultThreshold {
+		if _, err := chain.Speak(t.Context(), req); err != nil {
+			t.Fatalf("Speak = %v, want the backup to answer", err)
+		}
+		clock.advance(time.Second)
+	}
+	box.probeErr = nil
+
+	entries := chain.Catalogue(t.Context())[0].Entries
+
+	if !entries[0].Online {
+		t.Errorf("box reported offline though its live probe just answered: %+v", entries[0])
+	}
+	if entries[0].Failures != DefaultThreshold || entries[0].OpenUntil.IsZero() {
+		t.Errorf("breaker state = %+v, want it still open from the failures", entries[0])
+	}
+}
+
+func TestVoicesSkipsAnEntryThatFailsItsProbe(t *testing.T) {
+	asleep := &voicer{fake: fake{name: "air", probeErr: errors.New("timeout")}, voices: []string{"wrong"}}
+	awake := &voicer{fake: fake{name: "mini"}, voices: []string{"af_heart"}}
+	chain := NewChain([]Driver{asleep, awake}, Options{Now: newClock().Now})
+
+	got, err := chain.Voices(t.Context(), ModelKokoro)
+	if err != nil || len(got) != 1 || got[0] != "af_heart" {
+		t.Fatalf("Voices = %v, %v; want the awake entry's list", got, err)
 	}
 }
 
@@ -389,7 +442,7 @@ func TestEveryEntrysCatalogueRowIsReportedWithIt(t *testing.T) {
 	}}
 	chain := NewChain([]Driver{box, paid}, Options{Now: newClock().Now})
 
-	entries := chain.Catalogue()[0].Entries
+	entries := chain.Catalogue(t.Context())[0].Entries
 
 	if len(entries) != 2 {
 		t.Fatalf("entries = %+v", entries)

@@ -186,6 +186,8 @@ export interface Catalogue {
   voices_error?: string;
   entries: {
     name: string;
+    /** The answer to a live probe made for this request, not the breaker's memory. */
+    online: boolean;
     failures: number;
     open_until: string | null;
     last_error: string;

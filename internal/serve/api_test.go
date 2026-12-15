@@ -723,13 +723,18 @@ func TestTheCatalogueSaysWhatIsAvailableAndWhyWhenTheBoxIsAsleep(t *testing.T) {
 			Voices       []string `json:"voices"`
 			Entries      []struct {
 				Name        string `json:"name"`
+				Online      bool   `json:"online"`
+				Failures    int    `json:"failures"`
+				OpenUntil   any    `json:"open_until"`
 				Granularity string `json:"granularity"`
 			} `json:"entries"`
 		} `json:"models"`
 	}](t, rec)
 	if len(cat.Models) != 1 || cat.Models[0].ID != "kokoro-82m" || cat.Models[0].Timings != "word" ||
 		cat.Models[0].DefaultVoice != "af_heart" || len(cat.Models[0].Voices) != 2 ||
-		cat.Models[0].Entries[0].Name != "fake-box" || cat.Models[0].Entries[0].Granularity != "sentence" {
+		cat.Models[0].Entries[0].Name != "fake-box" || cat.Models[0].Entries[0].Granularity != "sentence" ||
+		!cat.Models[0].Entries[0].Online || cat.Models[0].Entries[0].Failures != 0 ||
+		cat.Models[0].Entries[0].OpenUntil != nil {
 		t.Fatalf("catalogue = %+v", cat)
 	}
 
@@ -738,6 +743,35 @@ func TestTheCatalogueSaysWhatIsAvailableAndWhyWhenTheBoxIsAsleep(t *testing.T) {
 	wantStatus(t, rec, http.StatusOK)
 	if !bytes.Contains(rec.Body.Bytes(), []byte("voices_error")) {
 		t.Errorf("a box that cannot list its voices left no reason in the answer: %s", rec.Body.String())
+	}
+}
+
+func TestTheCatalogueSaysWhenABoxIsAsleepEvenWithAnUntrippedBreaker(t *testing.T) {
+	w := newWorld(t)
+	w.box.mu.Lock()
+	w.box.asleep = true
+	w.box.mu.Unlock()
+
+	rec := w.do(t, http.MethodGet, "/api/v1/voices", "")
+	wantStatus(t, rec, http.StatusOK)
+	cat := decodeBody[struct {
+		Models []struct {
+			Entries []struct {
+				Online    bool `json:"online"`
+				Failures  int  `json:"failures"`
+				OpenUntil any  `json:"open_until"`
+			} `json:"entries"`
+		} `json:"models"`
+	}](t, rec)
+	if len(cat.Models) != 1 || len(cat.Models[0].Entries) != 1 {
+		t.Fatalf("catalogue = %+v", cat)
+	}
+	e := cat.Models[0].Entries[0]
+	if e.Online {
+		t.Error("a box that did not answer its probe is reported online")
+	}
+	if e.Failures != 0 || e.OpenUntil != nil {
+		t.Errorf("the status probe touched the breaker: %+v", e)
 	}
 }
 
