@@ -1,4 +1,4 @@
-"""`vesper-voicebox` entry point."""
+"""`glimmer-voicebox` entry point."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import logging
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="vesper-voicebox")
+    parser = argparse.ArgumentParser(prog="glimmer-voicebox")
     parser.add_argument("--host", default="127.0.0.1", help="bind address")
     parser.add_argument("--port", type=int, default=8880, help="bind port")
     parser.add_argument(
@@ -27,7 +27,7 @@ def main() -> None:
     import uvicorn
 
     uvicorn.run(
-        "vesper_voicebox.app:app",
+        "glimmer_voicebox.app:app",
         host=args.host,
         port=args.port,
         log_level="info",

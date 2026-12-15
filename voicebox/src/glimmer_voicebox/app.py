@@ -94,7 +94,7 @@ def create_app(box: VoiceBox | None = None) -> FastAPI:
         _load_box(app)
 
     app = FastAPI(
-        title="Vesper voice box",
+        title="Glimmer voice box",
         description="Kokoro on the Air, with the timings the model already knows.",
         version=__version__,
         lifespan=lifespan,
@@ -134,7 +134,7 @@ def create_app(box: VoiceBox | None = None) -> FastAPI:
                     "id": MODEL_ID,
                     "object": "model",
                     "created": int(time.time()),
-                    "owned_by": "vesper",
+                    "owned_by": "glimmer",
                 }
             ],
         }

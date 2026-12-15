@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Template. deploy/install.sh renders it into ~/Library/LaunchAgents/com.autumn.vesper-voicebox.plist
+  Template. deploy/install.sh renders it into ~/Library/LaunchAgents/com.autumn.glimmer-voicebox.plist
   with @ENTRY@, @WORKDIR@ and @LOG@ replaced by absolute paths. Do not edit the installed copy: it is
   overwritten on every install.
 -->
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>com.autumn.vesper-voicebox</string>
+	<string>com.autumn.glimmer-voicebox</string>
 
 	<!-- The venv's console script, by absolute path. launchd gives a job almost no PATH, so nothing here
 	     may depend on a shell finding a command. -->
@@ -23,7 +23,7 @@
 
 	<!-- The deployed copy, outside ~/Documents on purpose: macOS refuses a launchd job access to the
 	     protected folders, so a service installed from the development checkout cannot even read its own
-	     venv. deploy/install.sh builds this copy at ~/Vesper/voicebox. -->
+	     venv. deploy/install.sh builds this copy at ~/Glimmer/voicebox. -->
 	<key>WorkingDirectory</key>
 	<string>@WORKDIR@</string>
 
