@@ -85,7 +85,7 @@
 </script>
 
 <svelte:head>
-  <title>Settings · Vesper</title>
+  <title>Settings · Glimmer</title>
 </svelte:head>
 
 <main>
@@ -172,7 +172,7 @@
 <Confirm
   bind:this={confirm}
   title="Update now"
-  body="Vesper will fetch the newest image and restart. Updates are checked and applied by the box; the page may reload when it comes back."
+  body="Glimmer will fetch the newest image and restart. Updates are checked and applied by the box; the page may reload when it comes back."
   confirmLabel="Update"
   onconfirm={() => void apply()}
 />

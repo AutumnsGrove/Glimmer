@@ -4,7 +4,7 @@
 
 import { api, messageOf, type Annotation, type MarkColor } from './api.ts';
 
-const LAST_COLOR = 'vesper.markColor';
+const LAST_COLOR = 'glimmer.markColor';
 const COLORS: readonly MarkColor[] = ['sky', 'rose', 'green', 'violet'];
 
 function savedColor(): MarkColor {

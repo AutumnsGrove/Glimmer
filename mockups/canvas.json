@@ -4,7 +4,7 @@
   "v": 1,
   "at": "2026-12-09T20:00:00Z"
  },
- "title": "Vesper UI mockups",
+ "title": "Glimmer UI mockups",
  "launch": {
   "view": "canvas"
  },
@@ -162,7 +162,7 @@
   "t1": {
    "x": 0,
    "y": -260,
-   "text": "Vesper, phone",
+   "text": "Glimmer, phone",
    "kind": "title1",
    "maxW": 2740
   },

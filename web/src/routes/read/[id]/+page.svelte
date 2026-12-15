@@ -329,7 +329,7 @@
 </script>
 
 <svelte:head>
-  <title>{player.doc?.title ?? 'Reading'} · Vesper</title>
+  <title>{player.doc?.title ?? 'Reading'} · Glimmer</title>
 </svelte:head>
 
 <svelte:window onkeydown={keys} onpointerdown={away} />
