@@ -21,6 +21,9 @@ func testBuild() fstest.MapFS {
 		"manifest.webmanifest": &fstest.MapFile{
 			Data: []byte(`{"name":"Glimmer"}`),
 		},
+		"service-worker.js": &fstest.MapFile{
+			Data: []byte("self.addEventListener('fetch', () => {})"),
+		},
 	}
 }
 

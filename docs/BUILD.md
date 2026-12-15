@@ -67,6 +67,7 @@ internal/human/    the byte counts a report and a snapshot both print
 internal/serve/    the one HTTP surface: /healthz and the embedded frontend today
 internal/version/  the build stamp, set by -ldflags
 web/               the SvelteKit app; web/embed.go carries the build into the binary
+  src/service-worker/  the shell-caching worker and its own tsconfig
   build/           the built app, gitignored except for .gitkeep
 docs/              this file, standards, testing, CI, install, spikes
 scripts/           repository scripts, each with a test beside it

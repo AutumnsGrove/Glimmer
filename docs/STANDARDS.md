@@ -67,6 +67,13 @@ standard here is wrong, change it in the same pull request that proves it wrong.
   `icon-192/512.png` and `maskable-192/512.png` from them, and the output is committed: the build never runs the
   generator and nothing on the box draws an icon. `manifest.webmanifest` lists `any` and `maskable` as separate
   entries, `app.html` links the manifest and the touch icon, and `src/lib/pwa.test.ts` pins the whole set.
+- **The service worker precaches the shell and caches no data.** `web/src/service-worker/index.ts` takes
+  the build's files from `$app/manifest` and adds the `/` fallback shell, into a cache named for
+  `$app/env`'s build version. A navigation is answered from the cached shell and a precached path from the
+  cache; `/api/*`, `/healthz`, `/audio/*`, range requests, writes and everything else not precached go to the
+  network untouched, and nothing is written back into a cache. Activation drops the old shells. The app
+  registers the worker itself because `ssr = false` never reaches Kit's injected registration, and
+  `src/lib/shell.test.ts` pins the list, the versioning and every refusal.
 - **Bundled fonts, never fetched.** Atkinson Hyperlegible (reading and titles), Lexend (the interface) and
   Asimovian (an occasional accent) come from `@fontsource` packages and are imported in
   `src/routes/+layout.svelte`, Latin subsets only. Vite fingerprints the woff2 files into the build, so the

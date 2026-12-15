@@ -56,8 +56,10 @@ need.
 types), so there is no test framework to keep up to date. They cover what has edge cases worth naming and
 needs no browser: the byte-to-UTF-16 table, the search from `audio.currentTime` to a word (before the first
 word, after the last, the gap between sentences, a timeline that ends before the audio does), the tap and
-the stored position to a word, and the layout that turns text and a timeline into paragraphs (a heading
-nobody narrated, a quote that opens a paragraph, a timeline that is a prefix, non-ASCII text).
+the stored position to a word, the layout that turns text and a timeline into paragraphs (a heading
+nobody narrated, a quote that opens a paragraph, a timeline that is a prefix, non-ASCII text), and the
+service worker's precache list and fetch decisions (the shell is precached, `/api`, `/healthz` and
+`/audio` are never cached).
 
 What they cannot cover is the player itself, which owns an `Audio` element: advancing the highlight,
 swapping the source as a job grows, resuming where you left off. That is checked in a real browser against a

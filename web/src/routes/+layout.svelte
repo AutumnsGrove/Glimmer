@@ -8,6 +8,7 @@
   import '@fontsource/asimovian/latin-400.css';
   import '../app.css';
   import { onMount } from 'svelte';
+  import { dev } from '$app/env';
   import { page } from '$app/state';
   import { appearance } from '#lib/appearance.svelte.ts';
   import { applyLook } from '#lib/appearance.ts';
@@ -28,6 +29,14 @@
   const nav = $derived(!reading && viewport.settingsDoor === 'nav');
 
   onMount(() => {
+    // The shell-caching worker (docs/STANDARDS.md 5). It speeds a Home Screen launch and never caches data;
+    // the app works without it, so a failed registration is not worth interrupting anyone over. Dev skips it
+    // because Kit builds the worker only for production.
+    if (!dev && 'serviceWorker' in navigator) {
+      void navigator.serviceWorker
+        .register('/service-worker.js', { type: 'module' })
+        .catch(() => {});
+    }
     const stop = viewport.watch();
     void appearance.load();
     // The one teardown that is not a route change: the tab is closing.

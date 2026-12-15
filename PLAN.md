@@ -1317,3 +1317,15 @@ file, the voice box package and the docs all change together, while past commits
 old name as the record. Two things cannot rename and are replaced instead: the GHCR package starts empty, and
 the R2 bucket is copied to a new one and the old one left read-only for a release before it is deleted. The
 port is not a name and stays 8900.
+
+**D53 — The shell is precached by a service worker that caches nothing else.** Settled 2026-12-15 (#113), under
+homelab rule 2.16. An installed launch fetched the shell, JS and fonts over Tailscale before anything painted.
+The worker precaches one build's own files (`$app/manifest`'s `immutable` and `assets`) plus the `/` fallback
+shell into a cache named for `$app/env`'s build version. A navigation is answered from the cached shell and a
+precached path from the cache; `/api/*`, `/healthz`, `/audio/*`, a range request, a write and everything else
+not in the list go to the network untouched, and the worker never writes a response back into a cache. A new
+build's cache name is new, and activation drops the old shells; `skipWaiting()` lets the release replace the
+cache on the next load instead of waiting for every tab to close. The app registers the worker itself because
+`ssr = false` means Kit's injected registration never reaches the static fallback. The shell cache headers
+from trap 23 stay as they are; `src/lib/shell.test.ts` pins the precache list, the versioning and every
+refusal.
