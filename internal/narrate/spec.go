@@ -30,17 +30,27 @@ var ErrInvalid = errors.New("invalid request")
 // AllChapters asks for the whole document.
 const AllChapters = -1
 
-// Spec is a narrate request: which model and voice, and which chapter. It is what a job stores.
+// Routes a narration can take. RouteAuto tries the boxes first and falls back to the paid entry when they
+// cannot answer (D35). RoutePaid asks the chapter entry from the start (D55). Auto is stored as the empty
+// string so a job row written before the field existed is the same spec and a repeated request still matches.
+const (
+	RouteAuto = ""
+	RoutePaid = "paid"
+)
+
+// Spec is a narrate request: which model and voice, which chapter, and how it is routed. It is what a job
+// stores.
 type Spec struct {
 	Model   string `json:"model"`
 	Voice   string `json:"voice"`
 	Chapter int    `json:"chapter"`
+	Route   string `json:"route,omitempty"`
 }
 
 // JSON is the spec's stored form. The field order is fixed by the struct, so two equal specs are the same
 // string, which is what lets the queue notice a repeated request.
 func (s Spec) JSON() string {
-	b, _ := json.Marshal(s) // three scalars: cannot fail
+	b, _ := json.Marshal(s) // scalars plus the optional route: cannot fail
 	return string(b)
 }
 

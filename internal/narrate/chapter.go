@@ -140,6 +140,76 @@ func packSentences(sentences []chapterSentence, max int) [][]chapterSentence {
 	return groups
 }
 
+// runPaid runs a job that explicitly asked for the paid voice: every chapter that is not already recorded
+// whole (or finished from segments) is rendered through the chapter entry, skipping the sentence boxes and the
+// auto fallthrough entirely (D55). A chapter already complete from free segments is not bought again, because
+// this still asks for what is not recorded yet rather than re-recording what is.
+func (s *Service) runPaid(ctx context.Context, job store.Job, spec Spec, todo []store.Chunk, have map[string]store.Segment, total int, segSpec string) error {
+	chapterSpeaker, ok := s.Speaker.(ChapterSpeaker)
+	if !ok || !chapterSpeaker.CanSpeakChapter(spec.Model) {
+		return fmt.Errorf("%w: no paid voice is configured for model %q", ErrInvalid, spec.Model)
+	}
+	chapters, err := s.Store.Chapters(ctx, job.DocID)
+	if err != nil {
+		return err
+	}
+	byChapter := make([][]store.Chunk, len(chapters))
+	for _, k := range todo {
+		if k.ChapterIdx < 0 || k.ChapterIdx >= len(chapters) {
+			return fmt.Errorf("chunk %d claims chapter %d, which the document does not have", k.Idx, k.ChapterIdx)
+		}
+		byChapter[k.ChapterIdx] = append(byChapter[k.ChapterIdx], k)
+	}
+
+	// Chapters already recorded cost nothing, whether from segments or from a whole-chapter rendition. Count
+	// them first so the progress bar starts where the work does.
+	done := 0
+	covered := make([]bool, len(chapters))
+	for idx, chapter := range chapters {
+		list := byChapter[idx]
+		if len(list) == 0 {
+			continue
+		}
+		if chapterSegmented(list, have, segSpec) {
+			covered[idx] = true
+			done += len(list)
+			continue
+		}
+		if existing, found := s.Store.Renditions(ctx, chapter.ID, segSpec); found == nil && recordedWhole(existing) {
+			covered[idx] = true
+			done += len(list)
+		}
+	}
+	if progressErr := s.Store.SetJobProgress(ctx, job.ID, done, total); progressErr != nil {
+		return progressErr
+	}
+
+	for idx, chapter := range chapters {
+		list := byChapter[idx]
+		if len(list) == 0 || covered[idx] {
+			continue
+		}
+		if err := s.renderChapter(ctx, chapter, list, spec); err != nil {
+			return fmt.Errorf("chapter %d of %q: %w", idx+1, job.DocID, err)
+		}
+		done += len(list)
+		if progressErr := s.Store.SetJobProgress(ctx, job.ID, done, total); progressErr != nil {
+			return progressErr
+		}
+	}
+	return s.Store.SetJobProgress(ctx, job.ID, total, total)
+}
+
+// chapterSegmented reports whether every speakable chunk in a chapter already has its segment in this spec.
+func chapterSegmented(list []store.Chunk, have map[string]store.Segment, segSpec string) bool {
+	for _, k := range list {
+		if _, ok := have[SegmentID(k.Text, segSpec)]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // renderChapter records a chapter through the paid fallback: one request per part that fits the model, one
 // file per part, no segments (D15, D35). A part already stored under the same plan is not bought again, so a
 // retry after a failure costs only the parts that are missing.

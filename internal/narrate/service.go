@@ -305,6 +305,9 @@ func (s *Service) run(ctx context.Context, job store.Job) error {
 	// knows whether that path is even open. One cheap query, and only when the chain has such an entry.
 	chapterSpeaker, canChapter := s.Speaker.(ChapterSpeaker)
 	canChapter = canChapter && chapterSpeaker.CanSpeakChapter(spec.Model)
+	if spec.Route == RoutePaid {
+		return s.runPaid(ctx, job, spec, todo, have, total, segSpec)
+	}
 	covered := map[int]bool{}
 	var chapters []store.Chapter
 	if canChapter {
@@ -488,6 +491,12 @@ func (f *flight) do(ctx context.Context, key string, fn func() error) error {
 func (s *Service) Narrate(ctx context.Context, docID string, spec Spec) (store.Job, bool, error) {
 	if !s.Speaker.Serves(spec.Model) {
 		return store.Job{}, false, fmt.Errorf("%w: no voice box is configured for model %q", ErrInvalid, spec.Model)
+	}
+	if spec.Route == RoutePaid {
+		chapterSpeaker, ok := s.Speaker.(ChapterSpeaker)
+		if !ok || !chapterSpeaker.CanSpeakChapter(spec.Model) {
+			return store.Job{}, false, fmt.Errorf("%w: no paid voice is configured for model %q", ErrInvalid, spec.Model)
+		}
 	}
 	chunks, err := s.Store.Chunks(ctx, docID, spec.Chapter)
 	if err != nil {

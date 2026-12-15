@@ -657,6 +657,7 @@ type jobJSON struct {
 	State      string  `json:"state"`
 	Model      string  `json:"model"`
 	Voice      string  `json:"voice"`
+	Route      string  `json:"route"`
 	Chapter    *int    `json:"chapter"`
 	Attempts   int     `json:"attempts"`
 	Done       int     `json:"done"`
@@ -672,8 +673,12 @@ func jobView(j store.Job) jobJSON {
 		ID: j.ID, Document: j.DocID, State: j.State, Attempts: j.Attempts, Done: j.Done, Total: j.Total,
 		LastError: j.LastError, CreatedAt: stamp(j.CreatedAt),
 	}
+	out.Route = "auto"
 	if spec, err := narrate.ParseSpec(j.SpecJSON); err == nil {
 		out.Model, out.Voice = spec.Model, spec.Voice
+		if spec.Route == narrate.RoutePaid {
+			out.Route = "paid"
+		}
 		if spec.Chapter != narrate.AllChapters {
 			out.Chapter = &spec.Chapter
 		}
@@ -689,14 +694,23 @@ func jobView(j store.Job) jobJSON {
 	return out
 }
 
-// specFrom validates the model and voice a client named, filling in the defaults for what it left out.
-func specFrom(model, voiceID string, chapter *int) (narrate.Spec, error) {
+// specFrom validates the model, voice and route a client named, filling in the defaults for what it left
+// out. "auto" and an omitted route are the same request; "paid" asks for the chapter entry from the start.
+func specFrom(model, voiceID, route string, chapter *int) (narrate.Spec, error) {
 	spec := narrate.Spec{Model: model, Voice: voiceID, Chapter: narrate.AllChapters}
 	if spec.Model == "" {
 		spec.Model = narrate.DefaultModel
 	}
 	if spec.Voice == "" {
 		spec.Voice = narrate.DefaultVoice
+	}
+	switch route {
+	case "", "auto":
+		spec.Route = narrate.RouteAuto
+	case "paid":
+		spec.Route = narrate.RoutePaid
+	default:
+		return spec, fmt.Errorf("%w: route %q is not auto or paid", narrate.ErrInvalid, route)
 	}
 	if !modelName.MatchString(spec.Model) {
 		return spec, fmt.Errorf("%w: %q is not a model name", narrate.ErrInvalid, spec.Model)
@@ -713,17 +727,28 @@ func specFrom(model, voiceID string, chapter *int) (narrate.Spec, error) {
 	return spec, nil
 }
 
+// paidVoice reports whether the chain has an entry that can record a whole chapter for the default model,
+// which is what the Book panel asks to show the explicit paid switch.
+func (a *API) paidVoice() bool {
+	if a.Voices == nil {
+		return false
+	}
+	chapterVoicer, ok := a.Voices.(interface{ CanSpeakChapter(string) bool })
+	return ok && chapterVoicer.CanSpeakChapter(narrate.DefaultModel)
+}
+
 func (a *API) narrate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Voice   string `json:"voice"`
 		Model   string `json:"model"`
+		Route   string `json:"route"`
 		Chapter *int   `json:"chapter"`
 	}
 	// An empty body is a request for the defaults, so a client that has nothing to choose can send nothing.
 	if r.ContentLength != 0 && !decode(w, r, maxSmallBody, &in) {
 		return
 	}
-	spec, err := specFrom(in.Model, in.Voice, in.Chapter)
+	spec, err := specFrom(in.Model, in.Voice, in.Route, in.Chapter)
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -815,7 +840,7 @@ func (a *API) timeline(w http.ResponseWriter, r *http.Request) {
 		}
 		chapter = n
 	}
-	spec, err := specFrom(q.Get("model"), q.Get("voice"), &chapter)
+	spec, err := specFrom(q.Get("model"), q.Get("voice"), "", &chapter)
 	if err != nil {
 		a.fail(w, r, err)
 		return
