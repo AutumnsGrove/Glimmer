@@ -177,6 +177,36 @@ func TestAlignWordsKeepsPunctuationInTheTextAndOutOfTheWord(t *testing.T) {
 	}
 }
 
+func TestAlignWordsSkipsATokenThatIsOnlyPunctuation(t *testing.T) {
+	text := "Wait - don't go."
+	words, err := alignWords(text, []orWord{
+		{Text: "Wait", Start: 0, End: 0.1},
+		{Text: "-", Start: 0.1, End: 0.2},
+		{Text: "don't", Start: 0.2, End: 0.3},
+		{Text: "go.", Start: 0.3, End: 0.4},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(words) != 3 || text[words[1].Start:words[1].End] != "don't" {
+		t.Fatalf("words = %+v", words)
+	}
+}
+
+func TestAlignWordsFoldsStraightAndCurlyApostrophes(t *testing.T) {
+	text := "Don\u2019t stop."
+	words, err := alignWords(text, []orWord{
+		{Text: "Don't", Start: 0, End: 0.2},
+		{Text: "stop.", Start: 0.2, End: 0.4},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := text[words[0].Start:words[0].End]; got != "Don\u2019t" {
+		t.Errorf("first word slices %q, want the curly form", got)
+	}
+}
+
 func TestAlignWordsPutsARepeatedWordInItsOwnPlace(t *testing.T) {
 	text := "the cat and the hat"
 	words, err := alignWords(text, []orWord{
