@@ -375,14 +375,18 @@ export class Player {
     }
   }
 
-  /** Narrates every chapter that is not recorded yet, in the voice she is hearing. */
-  async narrateRest() {
+  /** Narrates every chapter that is not recorded yet, in the voice she is hearing. `paid` asks the paid
+   *  chapter entry explicitly instead of the auto chain. */
+  async narrateRest(paid = false) {
     this.error = '';
     this.stopped = false;
     const id = this.id;
     const epoch = this.epoch;
     try {
-      const { job } = await api.narrate(id, { voice: this.voice || undefined });
+      const { job } = await api.narrate(id, {
+        voice: this.voice || undefined,
+        route: paid ? 'paid' : undefined,
+      });
       if (this.destroyed || epoch !== this.epoch) return;
       this.follow(job);
     } catch (e) {
@@ -395,7 +399,7 @@ export class Player {
    * the difference from `narrate`, which is Listen: this one is for "record this chapter", whether she is
    * listening or reading silently. A chapter with everything already recorded finishes at once (D10).
    */
-  async recordChapter() {
+  async recordChapter(paid = false) {
     this.error = '';
     this.stopped = false;
     const id = this.id;
@@ -404,6 +408,7 @@ export class Player {
       const { job } = await api.narrate(id, {
         voice: this.voice || undefined,
         model: this.doc?.model,
+        route: paid ? 'paid' : undefined,
         chapter: this.chapter,
       });
       if (this.destroyed || epoch !== this.epoch) return;
