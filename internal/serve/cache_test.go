@@ -62,6 +62,24 @@ func TestTheShellIsRevalidatedAndTheAssetsAreImmutable(t *testing.T) {
 	}
 }
 
+// The worker script is the one file the browser asks for again to discover a release. It is not a hashed
+// asset, so it must revalidate like the shell and never be kept for a year.
+func TestTheServiceWorkerIsRevalidated(t *testing.T) {
+	handler := New(Options{Version: testStamp, Static: testBuild()})
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/service-worker.js", nil)
+	req.Header.Set(identityHeader, "autumn@grove.place")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("service-worker.js = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("service-worker.js Cache-Control = %q, want no-cache", got)
+	}
+}
+
 // The immutable header belongs to the file that is served, not to the path that was asked for. An asset
 // URL that misses falls back to the shell, and a shell kept for a year under an asset URL is the stale
 // build this all exists to prevent.

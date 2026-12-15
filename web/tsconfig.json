@@ -1,6 +1,9 @@
 {
   "extends": "$app/tsconfig",
   "include": ["src", "*"],
+  // The worker has its own tsconfig (src/service-worker/tsconfig.json) with the WebWorker lib instead of
+  // DOM, and its own `tsc` pass in `pnpm run check`.
+  "exclude": ["src/service-worker"],
   "compilerOptions": {
     "types": ["$app/types", "node"]
   }

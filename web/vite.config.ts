@@ -31,6 +31,9 @@ export default defineConfig(async () => ({
         // server can do it without a dependency (docs/BUILD.md 7).
         precompress: false,
       }),
+      // There is no SSR, so Kit's injected registration never reaches the static fallback; the app
+      // registers the worker itself in the root layout. Disabling it keeps one registrar.
+      serviceWorker: { register: false },
       csp: {
         // Hash mode: SvelteKit adds a hash for every inline script it emits, so the app runs no inline
         // script and loads nothing from a third-party origin. No font CDN, no icon CDN, no analytics.
