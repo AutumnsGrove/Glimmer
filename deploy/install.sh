@@ -84,7 +84,11 @@ fi
 RUNNING="$(cd "$INSTALL_DIR" && docker compose ps -q glimmer 2>/dev/null || true)"
 port_holder() {
 	if command -v ss >/dev/null 2>&1; then
-		ss -ltn "sport = :$PORT" 2>/dev/null | grep -q ":$PORT"
+		# Only a listener on loopback or the wildcard collides with the app's 127.0.0.1 bind.
+		# tailscaled holds the port on tailscale0 for `tailscale serve`, and that is not a conflict:
+		# the app listens on loopback and tailscaled proxies to it.
+		ss -ltn "sport = :$PORT" 2>/dev/null | awk 'NR > 1 { print $4 }' |
+			grep -Eq '^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]|\[::1\]):'
 	elif command -v lsof >/dev/null 2>&1; then
 		lsof -tiTCP@"127.0.0.1:$PORT" -sTCP:LISTEN >/dev/null 2>&1
 	else
