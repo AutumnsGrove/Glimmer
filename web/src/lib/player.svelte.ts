@@ -887,8 +887,9 @@ export class Player {
       had.some((h) => !h.fresh && covers(h) && !jobs.some((j) => j.id === h.id));
     const takingOver = this.switchingTo !== null;
     if (takeCommitted) {
-      // The take is committed: swap at the same word now rather than waiting for the old file to drain.
-      this.switchingTo = this.voice;
+      // The take is committed: swap at the same word now rather than waiting for the old file to drain. Use the
+      // take's own voice, so a pending switch to it is preserved rather than replaced by the voice playing.
+      this.switchingTo = takeVoice;
       this.switchJob = '';
       await this.reloadTimeline();
     } else if (
