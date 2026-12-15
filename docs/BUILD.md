@@ -1,4 +1,4 @@
-# Building Vesper
+# Building Glimmer
 
 How to build it, how to run it, and the shape of the tree. `PLAN.md` says what it is and why; `AGENTS.md`
 lists what must never be violated. This file is the working detail those two leave out.
@@ -24,14 +24,14 @@ only needed to build or run the image; nothing in `make check` uses it.
 ```bash
 make check          # everything CI requires: the only command to remember
 make check-fast     # formatting, vet and the Go tests: the pre-commit subset
-make build          # the frontend, embedded, into bin/vesper
+make build          # the frontend, embedded, into bin/glimmer
 make run            # run from source on 127.0.0.1:8900 (every route but /healthz wants a login, see below)
 make web            # the frontend alone, into web/build
 make test           # the Go tests under the race detector
 make lint           # staticcheck and golangci-lint
 make watcher-test   # the update watcher's paths, against fake docker, curl and timeout commands
 make backup-test    # the nightly backup's paths, against fake docker and rclone commands
-make docker         # the image for this machine, tagged vesper:local
+make docker         # the image for this machine, tagged glimmer:local
 make clean          # remove build output, keeping the embed placeholder
 ```
 
@@ -50,14 +50,14 @@ curl -s -H "$H" -d '{"text":"The curb was wet."}' http://127.0.0.1:8900/api/v1/d
 ```
 
 Narration needs a voice box. Without one the app still starts and reads, and says in its log that nothing can
-be narrated; point `VESPER_TTS_URL` at a box (`make run VESPER_TTS_URL=http://127.0.0.1:8880`, or export it)
+be narrated; point `GLIMMER_TTS_URL` at a box (`make run GLIMMER_TTS_URL=http://127.0.0.1:8880`, or export it)
 to hear it. A browser pointed at the port gets a 401 for the same reason. The built app is meant to be opened through
-the tailnet address, and the frontend's dev server (`pnpm dev` in `web/`) sends the header itself and forwards `/api`, `/audio` and `/healthz` to `127.0.0.1:8900` (`VESPER_DEV_TARGET` and `VESPER_DEV_LOGIN` override the target and the login).
+the tailnet address, and the frontend's dev server (`pnpm dev` in `web/`) sends the header itself and forwards `/api`, `/audio` and `/healthz` to `127.0.0.1:8900` (`GLIMMER_DEV_TARGET` and `GLIMMER_DEV_LOGIN` override the target and the login).
 
 ## 3. The tree
 
 ```
-cmd/vesper/        the entry point, and nothing else: flags, signals, loopback check
+cmd/glimmer/       the entry point, and nothing else: flags, signals, loopback check
 internal/text/     the canonical string, the chapters that make it, its spoken sidecar and the map between them
 internal/fetch/    the one outbound call: a pasted link, bounded, and refused at dial time for any address not public
 internal/ingest/   what was handed to us, into chapters: paste, link, epub, and the bounds a hostile file meets
@@ -107,13 +107,13 @@ The version is stamped from git:
 r<commit count>.<short hash>
 ```
 
-so `bin/vesper version` and `/healthz` name a commit rather than a hand-typed string. A plain
+so `bin/glimmer version` and `/healthz` name a commit rather than a hand-typed string. A plain
 `go build` says `dev`, which is the honest answer for a binary nobody can place.
 
 ## 6. The image
 
 CI builds `linux/amd64` and `linux/arm64` on a green `main` and publishes both under one manifest at
-`ghcr.io/autumnsgrove/vesper`. The potato pulls a digest; it never compiles (AGENTS.md,
+`ghcr.io/autumnsgrove/glimmer`. The potato pulls a digest; it never compiles (AGENTS.md,
 `docs/INSTALL.md`).
 
 - **Two build stages, none of them emulated.** The frontend build and the Go build both run on
@@ -124,7 +124,7 @@ multi-arch build from spending its time under QEMU.
   no shell, no package manager, no libc. `CGO_ENABLED=0` is what makes that possible, so the `nocgo`
   check and this image are the same invariant.
 - **The health check is the binary.** Distroless has no `curl`, so `HEALTHCHECK` runs
-  `vesper healthcheck`, which asks `127.0.0.1:8900/healthz` and exits non-zero when nothing answers
+  `glimmer healthcheck`, which asks `127.0.0.1:8900/healthz` and exits non-zero when nothing answers
   (`internal/serve/probe.go`). The check cannot drift from the endpoint, because it is the same code.
 - **The container shares the host's network.** The process binds loopback and refuses anything else, so
   a published port would mean binding `0.0.0.0` inside the container. `network_mode: host` keeps the
@@ -133,9 +133,9 @@ multi-arch build from spending its time under QEMU.
   `.env`, `.env.*`, `data/` and the rest of the local state. A secrets file in a layer is a secrets file
   in a registry.
 
-`make docker` builds for the machine you are on and tags it `vesper:local`. It is the only build that
+`make docker` builds for the machine you are on and tags it `glimmer:local`. It is the only build that
 runs without CI, and it says `dev-docker` or the local `r<count>.<sha>` rather than pretending to be a
-release. `docker run --rm vesper:local healthcheck` fails until a server is listening, which is the
+release. `docker run --rm glimmer:local healthcheck` fails until a server is listening, which is the
 honest answer.
 
 ## 7. How a slice is worked
@@ -178,13 +178,13 @@ honest answer.
   health check, the served page); testing it from the Mac needs a published port, which this service
   must not have.
 - `docker compose exec` is `docker exec`: it runs the command directly and ignores the image's
-  `ENTRYPOINT`, and a distroless `PATH` has no `/app`. `docker compose exec vesper healthcheck` therefore
+  `ENTRYPOINT`, and a distroless `PATH` has no `/app`. `docker compose exec glimmer healthcheck` therefore
   fails with exit 127 and reads like a broken container. Spell the path out:
-  `docker compose exec vesper /app/vesper healthcheck`.
+  `docker compose exec glimmer /app/glimmer healthcheck`.
 
 ## 9. The database
 
-The library is one SQLite file, `<data>/vesper.db`, where `<data>` is `VESPER_DATA_DIR` (set to `/data` in
+The library is one SQLite file, `<data>/glimmer.db`, where `<data>` is `GLIMMER_DATA_DIR` (set to `/data` in
 `docker-compose.yml`, `./data` in a checkout). The file is mode `0600` and its directory `0700`: the text is the
 irreplaceable part, and the box is shared with other services.
 
@@ -213,18 +213,18 @@ Two consequences worth knowing:
   database a newer one migrated, so opening one whose version is ahead is an error that says so, not a silent
   write-through. The rollback restores the snapshot before the older binary starts, which is why that is safe.
 
-`vesper snapshot` writes `data/backups/pre-update.db` with `VACUUM INTO` to a temporary file and a rename, so
+`glimmer snapshot` writes `data/backups/pre-update.db` with `VACUUM INTO` to a temporary file and a rename, so
 the update watcher's rule ("a snapshot file exists only when this run wrote it") holds even if the process is
 killed mid-write. It prints the byte count, because a backup nobody measured is a backup nobody checked. The
 watcher calls it before it pulls a new image.
 
-Restoring one is a stopped container, `cp data/backups/pre-update.db data/vesper.db`, and removal of
-`vesper.db-wal` and `vesper.db-shm` before it starts: a snapshot is a whole database, and a leftover WAL
+Restoring one is a stopped container, `cp data/backups/pre-update.db data/glimmer.db`, and removal of
+`glimmer.db-wal` and `glimmer.db-shm` before it starts: a snapshot is a whole database, and a leftover WAL
 beside it is a different database's tail replayed over the top. The watcher's rollback does exactly this
 (`deploy/watcher/update.sh`, `rollback_container`), and it is the same four commands an operator runs by
 hand.
 
-`vesper doctor` reports on the installation: build, data directory, database (schema, `quick_check`, journal
+`glimmer doctor` reports on the installation: build, data directory, database (schema, `quick_check`, journal
 mode, mode), disk space, and config presence by name only. It opens the database read-only, never migrates and
 never repairs, makes no network calls, and exits non-zero if any check failed. The voice box check belongs to
 the voice chain (S4), where the code that uses it lives.

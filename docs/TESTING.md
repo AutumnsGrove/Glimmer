@@ -12,7 +12,7 @@ real thing only in an operator run, and no paid model in a test.
 - **No network, no money, no clock.** A test that needs a provider, the voice box or the wall clock is a
   live check, and those are run by hand and documented as such.
 - **A fixture is text in the repository, not a recording.** Kokoro is not deterministic (PLAN.md, known
-  unknowns), so a golden audio byte comparison would be a test of the machine, not of Vesper.
+  unknowns), so a golden audio byte comparison would be a test of the machine, not of Glimmer.
 
 ## 2. Layers
 
@@ -75,16 +75,16 @@ down in `docs/` rather than asserted in CI:
   input exactly (the X1 spike, `docs/spikes/`);
 - OpenRouter's catalogue still advertises `timestamp_granularities` and still returns words for the
   models that claim it (the shootout);
-- one real chapter through the paid fallback, operator-run once, with the key in `~/Vesper/.env` and both
+- one real chapter through the paid fallback, operator-run once, with the key in `~/Glimmer/.env` and both
   Macs asleep: the job finishes, the chapter plays, the highlight keeps up, and the cost shown on the
   account matches about $0.05 an audio-hour. The fake in `internal/narrate` proves the plumbing; only this
   proves the provider still answers the way the driver reads it;
 - a real chapter, not a paragraph: timings start at zero, are monotonic, and cover the audio. Short
   inputs hid a chunk-offset bug once, which is why the chapter is the unit;
 - the player in a real browser against a running service (`pnpm dev` in `web/`, `make run` with
-  `VESPER_TTS_URL` set): paste a few paragraphs with accents and curly quotes, press "Add and listen", watch
+  `GLIMMER_TTS_URL` set): paste a few paragraphs with accents and curly quotes, press "Add and listen", watch
   the pill advance, tap a word and see it land there, pause, reload and see it resume at the same word, and
-  check that the text on screen is exactly the text you pasted. Use a fresh `VESPER_DATA_DIR`, because the
+  check that the text on screen is exactly the text you pasted. Use a fresh `GLIMMER_DATA_DIR`, because the
   vault keeps every recording, wrong offsets included;
 - the rollback drill: a deliberately broken image, rolled back to the previous digest, with a `result`
   written (`docs/UPDATE.md` §6).
