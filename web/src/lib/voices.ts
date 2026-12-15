@@ -75,10 +75,12 @@ export function entryNote(cat: Catalogue, e: Catalogue['entries'][number], index
 
 export type EntryState = 'Online' | 'Asleep' | 'Recovering';
 
-/** Open means the breaker is skipping it until a time; failures without that means it is on probation. */
+/** Asleep is a failed live probe. A box that answered while its breaker is still open, or is on probation
+ *  from earlier failures, is Recovering; only a clean answer with no failures is Online. */
 export function entryState(e: Catalogue['entries'][number]): EntryState {
-  if (e.open_until) return 'Asleep';
-  return e.failures > 0 ? 'Recovering' : 'Online';
+  if (!e.online) return 'Asleep';
+  if (e.open_until || e.failures > 0) return 'Recovering';
+  return 'Online';
 }
 
 export function modelNote(cat: Catalogue): string {

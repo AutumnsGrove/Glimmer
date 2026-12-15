@@ -92,6 +92,13 @@ func TestSpeakReadsTheProvidersAudioAndWords(t *testing.T) {
 	}
 }
 
+func TestThePaidEntryAsksForALongerProbeDeadlineThanATailnetBox(t *testing.T) {
+	o := openRouter(t, func(w http.ResponseWriter, r *http.Request) { t.Fatal("no request needed") })
+	if o.ProbeTimeout() <= DefaultProbeTimeout {
+		t.Errorf("paid probe deadline = %v, want more than the tailnet's %v", o.ProbeTimeout(), DefaultProbeTimeout)
+	}
+}
+
 func TestSpeakRefusesAChapterPastTheModelsReach(t *testing.T) {
 	o := openRouter(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Fatal("a request that cannot fit should never be sent")

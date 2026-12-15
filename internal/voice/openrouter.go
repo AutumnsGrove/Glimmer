@@ -34,6 +34,11 @@ const (
 	// tokens, near three thousand words, so this refuses locally with a sentence a person can act on rather
 	// than spending a round trip to be told the same thing by a 400.
 	openRouterMaxInput = 15_000
+
+	// openRouterProbeTimeout is the deadline for the paid entry's health probe. It fetches the speech
+	// catalogue over the internet, 156 KB measured at about half a second, which the chain's 500 ms tailnet
+	// deadline refuses. The catalogue is cached for ten minutes, so only a cold or failing probe pays this.
+	openRouterProbeTimeout = 3 * time.Second
 )
 
 // OpenRouter is a driver for OpenRouter's audio speech endpoint. One driver, one model: a different model
@@ -78,6 +83,9 @@ func (o *OpenRouter) Model() string { return o.model }
 func (o *OpenRouter) Capability() Capability {
 	return Capability{Timings: "word", CostPerAudioHourUSD: openRouterCost, Granularity: GranularityChapter}
 }
+
+// ProbeTimeout is the entry's own probe deadline (Prober), because its probe crosses the internet.
+func (o *OpenRouter) ProbeTimeout() time.Duration { return openRouterProbeTimeout }
 
 // Probe asks for the speech catalogue, which is the cheapest call that proves both the network and the key.
 func (o *OpenRouter) Probe(ctx context.Context) error {

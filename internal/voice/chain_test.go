@@ -21,6 +21,10 @@ type fake struct {
 	speaks   int
 	// blockUntilDone makes Speak wait for its context, to prove the chain bounds a render.
 	blockUntilDone bool
+	// probeBudget is the deadline this entry asks for (Prober), zero for the chain's default.
+	probeBudget time.Duration
+	// probeNeed, when set, makes Probe fail unless its context has at least this long left.
+	probeNeed time.Duration
 	// duration is the length the fake claims to have produced, which is what the chain prices.
 	duration int
 	// costMicros is set by a driver that knows its own bill.
@@ -42,8 +46,13 @@ func (f *fake) Capability() Capability {
 	return f.capability
 }
 
-func (f *fake) Probe(context.Context) error {
+func (f *fake) Probe(ctx context.Context) error {
 	f.probes++
+	if f.probeNeed > 0 {
+		if dl, ok := ctx.Deadline(); !ok || time.Until(dl) < f.probeNeed {
+			return errors.New("probe deadline too short")
+		}
+	}
 	if len(f.probeSeq) > 0 {
 		err := f.probeSeq[0]
 		f.probeSeq = f.probeSeq[1:]
@@ -51,6 +60,8 @@ func (f *fake) Probe(context.Context) error {
 	}
 	return f.probeErr
 }
+
+func (f *fake) ProbeTimeout() time.Duration { return f.probeBudget }
 
 func (f *fake) Speak(ctx context.Context, req Request) (Result, error) {
 	f.speaks++
@@ -304,7 +315,7 @@ func TestTheCatalogueGroupsEntriesUnderTheirModelInChainOrder(t *testing.T) {
 		&fake{name: "mini"},
 	}, Options{Now: newClock().Now})
 
-	got := chain.Catalogue()
+	got := chain.Catalogue(t.Context())
 
 	if len(got) != 2 || got[0].ID != ModelKokoro || got[1].ID != "other-model" {
 		t.Fatalf("catalogue = %+v, want kokoro then other-model", got)
@@ -329,6 +340,101 @@ func TestVoicesComeFromTheFirstEntryThatCanSay(t *testing.T) {
 	}
 	if _, err := chain.Voices(t.Context(), "nobody-has-this"); !errors.Is(err, ErrNoVoice) {
 		t.Errorf("a model no entry serves gave %v, want ErrNoVoice", err)
+	}
+}
+
+func TestTheCatalogueProbesEachEntryAndLeavesTheBreakerAlone(t *testing.T) {
+	air := &fake{name: "air"}
+	mini := &fake{name: "mini", probeErr: errors.New("connection refused")}
+	chain := NewChain([]Driver{air, mini}, Options{Now: newClock().Now})
+
+	entries := chain.Catalogue(t.Context())[0].Entries
+
+	if len(entries) != 2 || !entries[0].Online || entries[1].Online {
+		t.Fatalf("entries = %+v, want air online and mini asleep", entries)
+	}
+	if air.probes != 1 || mini.probes != 1 {
+		t.Errorf("probes = %d and %d, want one each", air.probes, mini.probes)
+	}
+	if entries[1].Failures != 0 || !entries[1].OpenUntil.IsZero() {
+		t.Errorf("a status probe counted against the breaker: %+v", entries[1])
+	}
+}
+
+func TestTheCatalogueShowsAnAwakeBoxWhoseBreakerIsStillOpen(t *testing.T) {
+	clock := newClock()
+	box := &fake{name: "air", probeErr: errors.New("asleep")}
+	backup := &fake{name: "mini"}
+	chain := NewChain([]Driver{box, backup}, Options{Now: clock.Now})
+
+	for range DefaultThreshold {
+		if _, err := chain.Speak(t.Context(), req); err != nil {
+			t.Fatalf("Speak = %v, want the backup to answer", err)
+		}
+		clock.advance(time.Second)
+	}
+	box.probeErr = nil
+
+	entries := chain.Catalogue(t.Context())[0].Entries
+
+	if !entries[0].Online {
+		t.Errorf("box reported offline though its live probe just answered: %+v", entries[0])
+	}
+	if entries[0].Failures != DefaultThreshold || entries[0].OpenUntil.IsZero() {
+		t.Errorf("breaker state = %+v, want it still open from the failures", entries[0])
+	}
+}
+
+func TestVoicesSkipsAnEntryThatFailsItsProbe(t *testing.T) {
+	asleep := &voicer{fake: fake{name: "air", probeErr: errors.New("timeout")}, voices: []string{"wrong"}}
+	awake := &voicer{fake: fake{name: "mini"}, voices: []string{"af_heart"}}
+	chain := NewChain([]Driver{asleep, awake}, Options{Now: newClock().Now})
+
+	got, err := chain.Voices(t.Context(), ModelKokoro)
+	if err != nil || len(got) != 1 || got[0] != "af_heart" {
+		t.Fatalf("Voices = %v, %v; want the awake entry's list", got, err)
+	}
+}
+
+func TestThePaidEntryGetsItsOwnProbeDeadline(t *testing.T) {
+	box := &fake{name: "air", probeNeed: time.Second}
+	paid := &fake{name: "openrouter", probeBudget: 2 * time.Second, probeNeed: time.Second, capability: Capability{
+		Timings: "word", Granularity: GranularityChapter,
+	}}
+	chain := NewChain([]Driver{box, paid}, Options{ProbeTimeout: 50 * time.Millisecond, Now: newClock().Now})
+
+	entries := chain.Catalogue(t.Context())[0].Entries
+
+	if entries[0].Online {
+		t.Errorf("a box needing 1s answered with a 50ms tailnet budget: %+v", entries[0])
+	}
+	if !entries[1].Online {
+		t.Errorf("the paid entry did not get its own probe deadline: %+v", entries[1])
+	}
+}
+
+func TestVoicesGivesAPaidEntryItsOwnBudget(t *testing.T) {
+	paid := &voicer{
+		fake:   fake{name: "openrouter", probeBudget: 2 * time.Second, probeNeed: time.Second},
+		voices: []string{"af_heart"},
+	}
+	chain := NewChain([]Driver{paid}, Options{ProbeTimeout: 50 * time.Millisecond, Now: newClock().Now})
+
+	got, err := chain.Voices(t.Context(), ModelKokoro)
+	if err != nil || len(got) != 1 || got[0] != "af_heart" {
+		t.Fatalf("Voices = %v, %v; want the paid entry's list", got, err)
+	}
+}
+
+func TestAPaidEntryCanAnswerAChapterWithItsOwnProbeBudget(t *testing.T) {
+	paid := &fake{name: "openrouter", probeBudget: 2 * time.Second, probeNeed: time.Second, capability: Capability{
+		Timings: "word", Granularity: GranularityChapter,
+	}}
+	chain := NewChain([]Driver{paid}, Options{ProbeTimeout: 50 * time.Millisecond, Now: newClock().Now})
+
+	res, err := chain.SpeakChapter(t.Context(), req)
+	if err != nil || res.Source != "openrouter" {
+		t.Fatalf("SpeakChapter = %q, %v; want the paid entry", res.Source, err)
 	}
 }
 
@@ -389,7 +495,7 @@ func TestEveryEntrysCatalogueRowIsReportedWithIt(t *testing.T) {
 	}}
 	chain := NewChain([]Driver{box, paid}, Options{Now: newClock().Now})
 
-	entries := chain.Catalogue()[0].Entries
+	entries := chain.Catalogue(t.Context())[0].Entries
 
 	if len(entries) != 2 {
 		t.Fatalf("entries = %+v", entries)

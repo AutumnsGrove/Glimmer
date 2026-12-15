@@ -46,7 +46,7 @@ var (
 
 // Catalogue is the voice chain as the API sees it: what it can serve and what voices it has.
 type Catalogue interface {
-	Catalogue() []voice.Model
+	Catalogue(ctx context.Context) []voice.Model
 	Voices(ctx context.Context, model string) ([]string, error)
 }
 
@@ -1082,6 +1082,7 @@ func (a *API) deleteBookmark(w http.ResponseWriter, r *http.Request) {
 func (a *API) voices(w http.ResponseWriter, r *http.Request) {
 	type entry struct {
 		Name        string  `json:"name"`
+		Online      bool    `json:"online"`
 		Failures    int     `json:"failures"`
 		OpenUntil   *string `json:"open_until"`
 		LastError   string  `json:"last_error"`
@@ -1099,14 +1100,14 @@ func (a *API) voices(w http.ResponseWriter, r *http.Request) {
 		Entries      []entry  `json:"entries"`
 	}
 	out := []model{}
-	for _, m := range a.Voices.Catalogue() {
+	for _, m := range a.Voices.Catalogue(r.Context()) {
 		row := model{
 			ID: m.ID, Timings: m.Capability.Timings, CostPerHour: m.Capability.CostPerAudioHourUSD,
 			DefaultVoice: narrate.DefaultVoice, Voices: []string{}, Entries: []entry{},
 		}
 		for _, e := range m.Entries {
 			ent := entry{
-				Name: e.Name, Failures: e.Failures, LastError: e.LastError,
+				Name: e.Name, Online: e.Online, Failures: e.Failures, LastError: e.LastError,
 				Timings: e.Capability.Timings, CostPerHour: e.Capability.CostPerAudioHourUSD,
 				Granularity: e.Capability.Granularity,
 			}
