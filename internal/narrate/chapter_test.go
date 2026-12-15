@@ -491,3 +491,79 @@ func TestAPartCutFromDifferentSentencesIsNotReused(t *testing.T) {
 		t.Errorf("the mismatched part's timings were kept: %+v", stored[0].TimingJSON)
 	}
 }
+
+func TestTwoChapterRendersAtOnceBuyTheChapterOnce(t *testing.T) {
+	v := &chapterVoice{fakeVoice: &fakeVoice{}}
+	var mu sync.Mutex
+	speaking := 0
+	first := make(chan struct{})
+	release := make(chan struct{})
+	v.beforeChapter = func() error {
+		mu.Lock()
+		speaking++
+		n := speaking
+		mu.Unlock()
+		if n == 1 {
+			close(first)
+			<-release
+		}
+		return nil
+	}
+	r := newRigWith(t, v)
+	doc := r.add(t, story)
+	chapters, err := r.store.Chapters(t.Context(), doc.ID)
+	if err != nil || len(chapters) == 0 {
+		t.Fatalf("chapters = %v, %v", chapters, err)
+	}
+	chunks, err := r.store.Chunks(t.Context(), doc.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := Spec{Model: DefaultModel, Voice: DefaultVoice}
+
+	errs := make(chan error, 2)
+	go func() { errs <- r.svc.renderChapter(t.Context(), chapters[0], chunks, spec) }()
+	<-first
+	go func() { errs <- r.svc.renderChapter(t.Context(), chapters[0], chunks, spec) }()
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	mu.Lock()
+	got := speaking
+	mu.Unlock()
+	if got != 1 {
+		t.Errorf("the chapter was spoken %d times, want one", got)
+	}
+}
+
+func TestAChapterFinishedFromSegmentsIsNotBoughtByThePaidPath(t *testing.T) {
+	v := &chapterVoice{fakeVoice: &fakeVoice{}}
+	r := newRigWith(t, v)
+	r.start(t)
+	doc := r.add(t, story)
+	job, _, err := r.svc.Narrate(t.Context(), doc.ID, defaultSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done := r.await(t, job.ID, store.JobDone, store.JobFailed); done.State != store.JobDone {
+		t.Fatalf("job = %+v", done)
+	}
+	chapters, err := r.store.Chapters(t.Context(), doc.ID)
+	if err != nil || len(chapters) == 0 {
+		t.Fatalf("chapters = %v, %v", chapters, err)
+	}
+	chunks, err := r.store.Chunks(t.Context(), doc.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, Spec{Model: DefaultModel, Voice: DefaultVoice}); err != nil {
+		t.Fatal(err)
+	}
+	if calls, _ := v.chapters(); calls != 0 {
+		t.Errorf("a chapter already finished from segments was bought %d time(s)", calls)
+	}
+}

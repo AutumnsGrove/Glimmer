@@ -175,7 +175,11 @@ func (s *Service) runPaid(ctx context.Context, job store.Job, spec Spec, todo []
 			done += len(list)
 			continue
 		}
-		if existing, found := s.Store.Renditions(ctx, chapter.ID, segSpec); found == nil && recordedWhole(existing) {
+		existing, found := s.Store.Renditions(ctx, chapter.ID, segSpec)
+		if found != nil {
+			return fmt.Errorf("read chapter %d renditions of %q: %w", idx+1, job.DocID, found)
+		}
+		if recordedWhole(existing) {
 			covered[idx] = true
 			done += len(list)
 		}
@@ -213,7 +217,21 @@ func chapterSegmented(list []store.Chunk, have map[string]store.Segment, segSpec
 // renderChapter records a chapter through the paid fallback: one request per part that fits the model, one
 // file per part, no segments (D15, D35). A part already stored under the same plan is not bought again, so a
 // retry after a failure costs only the parts that are missing.
+//
+// Two jobs can be rendering the same chapter at once (an auto job falling through while a paid job runs), so
+// chapter renders are serialised in the service's flight table keyed by chapter and spec. The second caller
+// waits and then sees the stored parts instead of buying the chapter again.
 func (s *Service) renderChapter(ctx context.Context, chapter store.Chapter, chunks []store.Chunk, spec Spec) error {
+	segSpec := SegmentSpecJSON(spec.Model, spec.Voice)
+	return s.flight.do(ctx, "chapter:"+chapter.ID+":"+segSpec, func() error {
+		return s.renderChapterLocked(ctx, chapter, chunks, spec, segSpec)
+	})
+}
+
+// renderChapterLocked is renderChapter's body, run under the chapter's flight key. It re-reads what is stored
+// after any wait, so a chapter another job finished from segments or a whole rendition while this one queued
+// is never bought again.
+func (s *Service) renderChapterLocked(ctx context.Context, chapter store.Chapter, chunks []store.Chunk, spec Spec, segSpec string) error {
 	speaker, ok := s.Speaker.(ChapterSpeaker)
 	if !ok || !speaker.CanSpeakChapter(spec.Model) {
 		return fmt.Errorf("%w: no entry can record a whole chapter", voice.ErrNoVoice)
@@ -233,23 +251,38 @@ func (s *Service) renderChapter(ctx context.Context, chapter store.Chapter, chun
 	if len(sentences) == 0 {
 		return nil
 	}
-	groups := packSentences(sentences, maxChapterRequest)
 
-	segSpec := SegmentSpecJSON(spec.Model, spec.Voice)
+	// Another job may have finished every sentence of this chapter from segments while this one waited for its
+	// turn. The free path's audio is what the player reads then, so do not buy the chapter.
+	ids := make([]string, len(sentences))
+	for i, sentence := range sentences {
+		ids[i] = SegmentID(sentence.chunk.Text, segSpec)
+	}
+	have, err := s.Store.Segments(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("read segments of chapter %q: %w", chapter.ID, err)
+	}
+	if chapterSegmentedSentences(sentences, have, segSpec) {
+		return nil
+	}
+
+	groups := packSentences(sentences, maxChapterRequest)
+	existing, err := s.Store.Renditions(ctx, chapter.ID, segSpec)
+	if err != nil {
+		return fmt.Errorf("read renditions of chapter %q: %w", chapter.ID, err)
+	}
 	stored := map[int]bool{}
-	if existing, err := s.Store.Renditions(ctx, chapter.ID, segSpec); err == nil {
-		for _, r := range existing {
-			if r.PartsTotal != len(groups) || r.Part < 0 || r.Part >= len(groups) {
-				continue
-			}
-			// Only a part from the same plan is the same part: the same total, and the same sentences at both
-			// ends. The second half is what keeps a changed budget from reusing a part cut at a different
-			// sentence, whose timings would then point into text it never read.
-			group := groups[r.Part]
-			first, last, ok := timingChunks(r.TimingJSON)
-			if ok && first == group[0].chunk.Idx && last == group[len(group)-1].chunk.Idx {
-				stored[r.Part] = true
-			}
+	for _, r := range existing {
+		if r.PartsTotal != len(groups) || r.Part < 0 || r.Part >= len(groups) {
+			continue
+		}
+		// Only a part from the same plan is the same part: the same total, and the same sentences at both
+		// ends. The second half is what keeps a changed budget from reusing a part cut at a different
+		// sentence, whose timings would then point into text it never read.
+		group := groups[r.Part]
+		first, last, ok := timingChunks(r.TimingJSON)
+		if ok && first == group[0].chunk.Idx && last == group[len(group)-1].chunk.Idx {
+			stored[r.Part] = true
 		}
 	}
 
@@ -263,6 +296,16 @@ func (s *Service) renderChapter(ctx context.Context, chapter store.Chapter, chun
 	}
 	// A shorter plan than last time leaves parts past the end, which would play after the chapter had finished.
 	return s.Store.DeleteRenditionParts(ctx, chapter.ID, segSpec, len(groups))
+}
+
+// chapterSegmentedSentences reports whether every sentence already has its segment in this spec.
+func chapterSegmentedSentences(sentences []chapterSentence, have map[string]store.Segment, segSpec string) bool {
+	for _, sentence := range sentences {
+		if _, ok := have[SegmentID(sentence.chunk.Text, segSpec)]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // renderPart asks for one part and stores it with timings into the document and into its own audio.
