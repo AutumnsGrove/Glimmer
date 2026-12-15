@@ -1,7 +1,13 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { api, type ChapterNarration } from '#lib/api.ts';
-  import { bookTotals, chapterComplete, hasUnnarrated, leftToRecord } from '#lib/chapters.ts';
+  import {
+    bookTotals,
+    chapterComplete,
+    hasUnnarrated,
+    jobCover,
+    leftToRecord,
+  } from '#lib/chapters.ts';
   import { formatDuration } from '#lib/library.ts';
   import { formatMoney } from '#lib/money.ts';
   import { voiceInfo } from '#lib/voices.ts';
@@ -44,6 +50,7 @@
   const totals = $derived(bookTotals(narration));
   const left = $derived(leftToRecord(narration));
   const running = $derived(player.jobs.length > 0);
+  const freshRunning = $derived(player.jobs.some((job) => job.fresh));
   const current = $derived(narration[player.chapter]);
   const recorded = $derived(
     totals.durationMs > 0 ? formatDuration(totals.durationMs) : 'Nothing yet',
@@ -62,11 +69,6 @@
     if (wasRunning && !running) void reload();
     wasRunning = running;
   });
-
-  /** One job's line: what it covers, how far it has got, and whether it is waiting on a voice. */
-  function jobCover(job: { chapter: number | null }): string {
-    return job.chapter === null ? 'The whole book' : `Chapter ${job.chapter + 1}`;
-  }
 
   /**
    * The rest of a book is hours of synthesis and possibly money, so it is asked for rather than done on one tap.
@@ -178,6 +180,9 @@
         </li>
       {/each}
     </ul>
+    {#if freshRunning}
+      <p class="fine">The old take keeps playing until the new one finishes.</p>
+    {/if}
   {/if}
 
   {#if paidVoice && !running}
