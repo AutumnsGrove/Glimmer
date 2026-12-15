@@ -887,7 +887,7 @@ func TestAFreshNarrationNeedsAChapterAndChangesTheTimeline(t *testing.T) {
 		t.Fatalf("fresh without a chapter: status = %d, want 400\n%s", rec.Code, rec.Body.String())
 	}
 	job := w.narrateAndWait(t, id, `{"chapter":0,"fresh":true}`)
-	if job["state"] != "done" {
+	if job["state"] != "done" || job["fresh"] != true {
 		t.Fatalf("fresh job = %v", job)
 	}
 	after := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/timeline", ""))

@@ -77,8 +77,8 @@ without a chapter, or a chapter that does not exist; `404` for a document that d
 
 ```json
 {"id": "...", "document": "...", "state": "queued|running|done|failed|cancelled", "model": "kokoro-82m",
- "voice": "af_heart", "route": "auto", "chapter": null, "attempts": 1, "done": 3, "total": 3,
- "last_error": "", "created_at": "...", "finished_at": null, "retry_at": null}
+ "voice": "af_heart", "route": "auto", "fresh": false, "chapter": null, "attempts": 1, "done": 3,
+ "total": 3, "last_error": "", "created_at": "...", "finished_at": null, "retry_at": null}
 ```
 
 `queued` with a `retry_at` and a `last_error` means the voice boxes could not be reached and the job will try

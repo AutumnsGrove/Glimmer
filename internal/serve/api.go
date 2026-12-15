@@ -658,6 +658,7 @@ type jobJSON struct {
 	Model      string  `json:"model"`
 	Voice      string  `json:"voice"`
 	Route      string  `json:"route"`
+	Fresh      bool    `json:"fresh"`
 	Chapter    *int    `json:"chapter"`
 	Attempts   int     `json:"attempts"`
 	Done       int     `json:"done"`
@@ -679,6 +680,7 @@ func jobView(j store.Job) jobJSON {
 		if spec.Route == narrate.RoutePaid {
 			out.Route = "paid"
 		}
+		out.Fresh = spec.Fresh
 		if spec.Chapter != narrate.AllChapters {
 			out.Chapter = &spec.Chapter
 		}

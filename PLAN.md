@@ -1379,5 +1379,6 @@ voice. While the job runs the old take keeps playing; the take is committed only
 recorded, so a failure, stop or crash leaves the old audio in place with the finished pieces of the new take in
 the vault for the retry. Old takes are never deleted (D9). A fresh request names one chapter, because the
 commit is one chapter's; whole-book catch-up still fills gaps rather than replacing. A rendition's id covers
-audio and spec so the same bytes in a second take are their own row, and a fresh take takes over the player
-the way a new voice does once its job finishes.
+audio and spec so the same bytes in a second take are their own row. The player does not treat a fresh job
+as a voice switch while it runs (the old timeline would satisfy the switch and hide the new take); it notices
+the fresh job finishing and takes over the new take at the current word then, the way a new voice does.

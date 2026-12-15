@@ -413,12 +413,6 @@ export class Player {
         chapter: this.chapter,
       });
       if (this.destroyed || epoch !== this.epoch) return;
-      if (fresh) {
-        // A fresh take takes over the way a new voice does: the old audio plays until the new take is recorded
-        // whole, then the job finishing swaps the timeline and the audio at the same word.
-        this.switchingTo = this.voice;
-        this.switchJob = job.id;
-      }
       this.follow(job);
     } catch (e) {
       if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
@@ -860,6 +854,8 @@ export class Player {
   private async adopt(id: string, jobs: Job[]) {
     const had = this.jobs;
     this.jobs = jobs;
+    const covers = (j: Job) => j.chapter === this.chapter || j.chapter === null;
+    let takeCommitted = false;
 
     for (const old of had) {
       if (jobs.some((j) => j.id === old.id)) continue;
@@ -872,6 +868,7 @@ export class Player {
           this.switchJob = '';
           this.error = ended.last_error || 'Narration failed. Try again.';
         }
+        if (ended.state === 'done' && ended.fresh && covers(old)) takeCommitted = true;
       } catch {
         // Gone from the record too: there is nothing left to say about it.
       }
@@ -879,14 +876,27 @@ export class Player {
 
     // The chapter on screen gains audio while a job covers it, and it may gain its last sentences as that job
     // goes. Read again only when something covering it actually moved: a chapter that is already whole, or that
-    // nothing is recording, is not fetched once a second for nothing.
-    const covers = (j: Job) => j.chapter === this.chapter || j.chapter === null;
+    // nothing is recording, is not fetched once a second for nothing. A fresh take is deliberately left out
+    // until it commits: mid-job the server still serves the old take, which would satisfy a voice switch and
+    // hide the new audio.
     const moved =
-      jobs.some((j) => covers(j) && had.find((h) => h.id === j.id)?.done !== j.done) ||
-      had.some((h) => covers(h) && !jobs.some((j) => j.id === h.id));
-    // `ready` is the chapter in the voice now playing, so a switch still has to be read even when the chapter is
-    // whole: without that the new voice never takes over and the switch waits forever (review, #91).
-    if (moved && (!this.ready || this.switchingTo !== null)) await this.reloadTimeline();
+      jobs.some((j) => !j.fresh && covers(j) && had.find((h) => h.id === j.id)?.done !== j.done) ||
+      had.some((h) => !h.fresh && covers(h) && !jobs.some((j) => j.id === h.id));
+    const takingOver = this.switchingTo !== null;
+    if (takeCommitted) {
+      // The take is committed: swap at the same word now rather than waiting for the old file to drain.
+      this.switchingTo = this.voice;
+      this.switchJob = '';
+      await this.reloadTimeline();
+    } else if (
+      (moved || (takingOver && !jobs.some((j) => j.id === this.switchJob))) &&
+      (!this.ready || takingOver)
+    ) {
+      // `ready` is the chapter in the voice now playing, so a switch still has to be read even when the chapter
+      // is whole: without that the new voice never takes over and the switch waits forever (review, #91). A
+      // takeover that failed to fetch is retried by the next poll because switchingTo stays set.
+      await this.reloadTimeline();
+    }
 
     if (this.jobs.length > 0) this.pollJobs();
   }

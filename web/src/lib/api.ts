@@ -141,6 +141,8 @@ export interface Job {
   voice: string;
   /** How the job was asked to narrate: auto falls through the chain, paid asks the chapter entry. */
   route: 'auto' | 'paid';
+  /** True when the job is recording a fresh take of one chapter (D56). */
+  fresh: boolean;
   chapter: number | null;
   attempts: number;
   done: number;
