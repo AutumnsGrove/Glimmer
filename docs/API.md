@@ -59,23 +59,26 @@ just started.
 ## 3. Narration
 
 `POST /api/v1/documents/{id}/narrate` takes
-`{"voice": "af_heart", "model": "kokoro-82m", "chapter": 0, "route": "auto"}`, every field optional (no body at
-all means the defaults, and no `chapter` means the whole document). `route` is `auto` (the default: boxes first,
-paid fallback when they cannot answer, D35) or `paid` (the chapter entry from the start, D55; the job is stored
-with it so retries stay on it). It answers `202` with `{"job": {...}, "created": true}` for a new job and `200`
-with the existing one if the same request is already waiting or running. A request for something already in the
-vault still returns a job; it finishes at once and spends nothing.
+`{"voice": "af_heart", "model": "kokoro-82m", "chapter": 0, "route": "auto", "fresh": false}`, every field
+optional (no body at all means the defaults, and no `chapter` means the whole document). `route` is `auto` (the
+default: boxes first, paid fallback when they cannot answer, D35) or `paid` (the chapter entry from the start,
+D55; the job is stored with it so retries stay on it). `fresh` asks for a new take of the named chapter (D56):
+it requires `chapter`, records the chapter again even though it is already in the vault, and only makes the new
+take current when the whole take is recorded, so a failure or stop leaves the old audio playing and the old take
+stays in the vault. It answers `202` with `{"job": {...}, "created": true}` for a new job and `200` with the
+existing one if the same request is already waiting or running. A request for something already in the vault
+still returns a job; it finishes at once and spends nothing.
 
 It is `400` for a model no entry in the chain serves, a voice or model name with characters it cannot have, a
-route that is not `auto` or `paid`, a `paid` route when the chain has no chapter entry configured, or a chapter
-that does not exist; `404` for a document that does not.
+route that is not `auto` or `paid`, a `paid` route when the chain has no chapter entry configured, `fresh`
+without a chapter, or a chapter that does not exist; `404` for a document that does not.
 
 `GET /api/v1/jobs/{id}`:
 
 ```json
 {"id": "...", "document": "...", "state": "queued|running|done|failed|cancelled", "model": "kokoro-82m",
- "voice": "af_heart", "route": "auto", "chapter": null, "attempts": 1, "done": 3, "total": 3,
- "last_error": "", "created_at": "...", "finished_at": null, "retry_at": null}
+ "voice": "af_heart", "route": "auto", "fresh": false, "chapter": null, "attempts": 1, "done": 3,
+ "total": 3, "last_error": "", "created_at": "...", "finished_at": null, "retry_at": null}
 ```
 
 `queued` with a `retry_at` and a `last_error` means the voice boxes could not be reached and the job will try

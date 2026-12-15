@@ -144,7 +144,7 @@ func packSentences(sentences []chapterSentence, max int) [][]chapterSentence {
 // whole (or finished from segments) is rendered through the chapter entry, skipping the sentence boxes and the
 // auto fallthrough entirely (D55). A chapter already complete from free segments is not bought again, because
 // this still asks for what is not recorded yet rather than re-recording what is.
-func (s *Service) runPaid(ctx context.Context, job store.Job, spec Spec, todo []store.Chunk, have map[string]store.Segment, total int, segSpec string) error {
+func (s *Service) runPaid(ctx context.Context, job store.Job, spec Spec, todo []store.Chunk, have map[string]store.Segment, total int, specs func(int) string) error {
 	chapterSpeaker, ok := s.Speaker.(ChapterSpeaker)
 	if !ok || !chapterSpeaker.CanSpeakChapter(spec.Model) {
 		return fmt.Errorf("%w: no paid voice is configured for model %q", ErrInvalid, spec.Model)
@@ -170,12 +170,12 @@ func (s *Service) runPaid(ctx context.Context, job store.Job, spec Spec, todo []
 		if len(list) == 0 {
 			continue
 		}
-		if chapterSegmented(list, have, segSpec) {
+		if chapterSegmented(list, have, specs(idx)) {
 			covered[idx] = true
 			done += len(list)
 			continue
 		}
-		existing, found := s.Store.Renditions(ctx, chapter.ID, segSpec)
+		existing, found := s.Store.Renditions(ctx, chapter.ID, specs(idx))
 		if found != nil {
 			return fmt.Errorf("read chapter %d renditions of %q: %w", idx+1, job.DocID, found)
 		}
@@ -193,7 +193,7 @@ func (s *Service) runPaid(ctx context.Context, job store.Job, spec Spec, todo []
 		if len(list) == 0 || covered[idx] {
 			continue
 		}
-		if err := s.renderChapter(ctx, chapter, list, spec); err != nil {
+		if err := s.renderChapter(ctx, chapter, list, spec, specs(idx)); err != nil {
 			return fmt.Errorf("chapter %d of %q: %w", idx+1, job.DocID, err)
 		}
 		done += len(list)
@@ -221,8 +221,7 @@ func chapterSegmented(list []store.Chunk, have map[string]store.Segment, segSpec
 // Two jobs can be rendering the same chapter at once (an auto job falling through while a paid job runs), so
 // chapter renders are serialised in the service's flight table keyed by chapter and spec. The second caller
 // waits and then sees the stored parts instead of buying the chapter again.
-func (s *Service) renderChapter(ctx context.Context, chapter store.Chapter, chunks []store.Chunk, spec Spec) error {
-	segSpec := SegmentSpecJSON(spec.Model, spec.Voice)
+func (s *Service) renderChapter(ctx context.Context, chapter store.Chapter, chunks []store.Chunk, spec Spec, segSpec string) error {
 	return s.flight.do(ctx, "chapter:"+chapter.ID+":"+segSpec, func() error {
 		return s.renderChapterLocked(ctx, chapter, chunks, spec, segSpec)
 	})
@@ -290,7 +289,7 @@ func (s *Service) renderChapterLocked(ctx context.Context, chapter store.Chapter
 		if stored[i] {
 			continue
 		}
-		if err := s.renderPart(ctx, chapter, spec, group, i, len(groups)); err != nil {
+		if err := s.renderPart(ctx, chapter, spec, segSpec, group, i, len(groups)); err != nil {
 			return err
 		}
 	}
@@ -309,7 +308,7 @@ func chapterSegmentedSentences(sentences []chapterSentence, have map[string]stor
 }
 
 // renderPart asks for one part and stores it with timings into the document and into its own audio.
-func (s *Service) renderPart(ctx context.Context, chapter store.Chapter, spec Spec, group []chapterSentence, part, total int) error {
+func (s *Service) renderPart(ctx context.Context, chapter store.Chapter, spec Spec, segSpec string, group []chapterSentence, part, total int) error {
 	var parts []chapterPart
 	var joined strings.Builder
 	for _, s := range group {
@@ -335,14 +334,18 @@ func (s *Service) renderPart(ctx context.Context, chapter store.Chapter, spec Sp
 		return fmt.Errorf("encode the chapter's timings: %w", err)
 	}
 
-	sum := sha256.Sum256(res.Audio)
-	id := hex.EncodeToString(sum[:])
+	// The id covers the audio and the spec, so the same audio in a later take is its own row and URL while the
+	// old take keeps the vault entry it had (D56).
+	sum := sha256.New()
+	sum.Write(res.Audio)
+	sum.Write([]byte(segSpec))
+	id := hex.EncodeToString(sum.Sum(nil))
 	rel := filepath.Join(AudioDir, RenditionDir, id+".mp3")
 	if err := writeFile(filepath.Join(s.DataDir, rel), res.Audio); err != nil {
 		return err
 	}
 	return s.Store.PutRendition(ctx, store.Rendition{
-		ID: id, ChapterID: chapter.ID, SpecJSON: SegmentSpecJSON(spec.Model, spec.Voice), Part: part,
+		ID: id, ChapterID: chapter.ID, SpecJSON: segSpec, Part: part,
 		PartsTotal: total, AudioPath: rel, Bytes: len(res.Audio), DurationMS: res.DurationMS,
 		CostMicros: res.CostMicros,
 		SampleRate: res.SampleRate, Channels: res.Channels, TimingJSON: string(timing), TimingKind: "word",

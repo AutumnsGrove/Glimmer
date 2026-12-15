@@ -289,7 +289,7 @@ func TestALongChapterIsRecordedInPartsWithOneTimeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := Spec{Model: DefaultModel, Voice: DefaultVoice}
-	if renderErr := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); renderErr != nil {
+	if renderErr := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec, SegmentSpecJSON(spec.Model, spec.Voice)); renderErr != nil {
 		t.Fatal(renderErr)
 	}
 
@@ -369,7 +369,7 @@ func TestARetryAfterAFailedPartBuysOnlyTheMissingPart(t *testing.T) {
 	}
 	spec := Spec{Model: DefaultModel, Voice: DefaultVoice}
 
-	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); err == nil {
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec, SegmentSpecJSON(spec.Model, spec.Voice)); err == nil {
 		t.Fatal("a failed part did not fail the render")
 	}
 	first, _ := r.store.Renditions(t.Context(), chapters[0].ID, SegmentSpecJSON(DefaultModel, DefaultVoice))
@@ -378,7 +378,7 @@ func TestARetryAfterAFailedPartBuysOnlyTheMissingPart(t *testing.T) {
 	}
 
 	callsBefore := chapterCalls
-	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); err != nil {
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec, SegmentSpecJSON(spec.Model, spec.Voice)); err != nil {
 		t.Fatal(err)
 	}
 	total := len(mustRenditions(t, r, chapters[0].ID))
@@ -460,7 +460,7 @@ func TestAPartCutFromDifferentSentencesIsNotReused(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := Spec{Model: DefaultModel, Voice: DefaultVoice}
-	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); err != nil {
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec, SegmentSpecJSON(spec.Model, spec.Voice)); err != nil {
 		t.Fatal(err)
 	}
 	calls, _ := v.chapters()
@@ -478,7 +478,7 @@ func TestAPartCutFromDifferentSentencesIsNotReused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec); err != nil {
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, spec, SegmentSpecJSON(spec.Model, spec.Voice)); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := v.chapters()
@@ -522,9 +522,13 @@ func TestTwoChapterRendersAtOnceBuyTheChapterOnce(t *testing.T) {
 	spec := Spec{Model: DefaultModel, Voice: DefaultVoice}
 
 	errs := make(chan error, 2)
-	go func() { errs <- r.svc.renderChapter(t.Context(), chapters[0], chunks, spec) }()
+	go func() {
+		errs <- r.svc.renderChapter(t.Context(), chapters[0], chunks, spec, SegmentSpecJSON(spec.Model, spec.Voice))
+	}()
 	<-first
-	go func() { errs <- r.svc.renderChapter(t.Context(), chapters[0], chunks, spec) }()
+	go func() {
+		errs <- r.svc.renderChapter(t.Context(), chapters[0], chunks, spec, SegmentSpecJSON(spec.Model, spec.Voice))
+	}()
 	time.Sleep(50 * time.Millisecond)
 	close(release)
 	for range 2 {
@@ -560,7 +564,7 @@ func TestAChapterFinishedFromSegmentsIsNotBoughtByThePaidPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, Spec{Model: DefaultModel, Voice: DefaultVoice}); err != nil {
+	if err := r.svc.renderChapter(t.Context(), chapters[0], chunks, Spec{Model: DefaultModel, Voice: DefaultVoice}, SegmentSpecJSON(DefaultModel, DefaultVoice)); err != nil {
 		t.Fatal(err)
 	}
 	if calls, _ := v.chapters(); calls != 0 {

@@ -99,7 +99,10 @@ func (s *Service) Timeline(ctx context.Context, docID string, chapterIdx int, sp
 		return Timeline{}, err
 	}
 
-	segSpec := SegmentSpecJSON(spec.Model, spec.Voice)
+	segSpec, err := s.chapterSegSpec(ctx, chapter.ID, spec.Model, spec.Voice)
+	if err != nil {
+		return Timeline{}, err
+	}
 	var speakable []store.Chunk
 	var ids []string
 	for _, k := range chunks {
@@ -325,11 +328,11 @@ func (s *Service) ChapterNarration(ctx context.Context, docID string, spec Spec)
 		return nil, err
 	}
 	specJSON := SegmentSpecJSON(spec.Model, spec.Voice)
-	readings, err := s.Store.Readings(ctx, []string{docID}, specJSON)
+	readings, err := s.Store.Readings(ctx, []string{docID}, spec.Model, spec.Voice, specJSON)
 	if err != nil {
 		return nil, err
 	}
-	whole, err := s.Store.RenditionDurations(ctx, []string{docID}, specJSON)
+	whole, err := s.Store.RenditionDurations(ctx, []string{docID}, spec.Model, spec.Voice, specJSON)
 	if err != nil {
 		return nil, err
 	}
@@ -376,11 +379,11 @@ func (s *Service) Narrations(ctx context.Context, docIDs []string, spec Spec) (m
 		return out, nil
 	}
 	specJSON := SegmentSpecJSON(spec.Model, spec.Voice)
-	readings, err := s.Store.Readings(ctx, docIDs, specJSON)
+	readings, err := s.Store.Readings(ctx, docIDs, spec.Model, spec.Voice, specJSON)
 	if err != nil {
 		return nil, err
 	}
-	whole, err := s.Store.RenditionDurations(ctx, docIDs, specJSON)
+	whole, err := s.Store.RenditionDurations(ctx, docIDs, spec.Model, spec.Voice, specJSON)
 	if err != nil {
 		return nil, err
 	}

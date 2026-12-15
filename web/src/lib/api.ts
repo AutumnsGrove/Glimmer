@@ -141,6 +141,8 @@ export interface Job {
   voice: string;
   /** How the job was asked to narrate: auto falls through the chain, paid asks the chapter entry. */
   route: 'auto' | 'paid';
+  /** True when the job is recording a fresh take of one chapter (D56). */
+  fresh: boolean;
   chapter: number | null;
   attempts: number;
   done: number;
@@ -313,7 +315,13 @@ export const api = {
   addLink: (url: string) => call<Doc>('POST', '/documents', { url }),
   narrate: (
     id: string,
-    opts: { voice?: string; model?: string; route?: 'auto' | 'paid'; chapter?: number } = {},
+    opts: {
+      voice?: string;
+      model?: string;
+      route?: 'auto' | 'paid';
+      chapter?: number;
+      fresh?: boolean;
+    } = {},
   ) => call<{ job: Job; created: boolean }>('POST', `/documents/${id}/narrate`, opts),
   getJob: (id: string) => call<Job>('GET', `/jobs/${id}`),
   // What is narrating a document: queued and running only, newest first (#48).

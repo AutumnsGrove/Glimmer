@@ -51,6 +51,7 @@
   const spent = $derived(formatMoney(totals.spentMicroUSD));
   const usingPaid = $derived(paid && paidVoice);
   const chapter = $derived(player.chapter + 1);
+  const reRecording = $derived(chapterComplete(current));
 
   // The phone's sheet is read again every time it opens, but the laptop's rail stays on screen, so the tab
   // watches the job it started: when that job stops running, the figures and the primary row are read again.
@@ -108,7 +109,7 @@
     busy = true;
     try {
       onnavigate?.();
-      await player.recordChapter(usingPaid);
+      await player.recordChapter({ paid: usingPaid, fresh: reRecording });
       await reload();
     } finally {
       busy = false;
@@ -207,13 +208,13 @@
          follows, and the Stop above it is driven by that one field, so pressing it would then stop the
          chapter and leave the whole book running with no way to stop it. -->
     <button class="second" disabled={busy || !player.doc || running} onclick={record}>
-      {chapterComplete(current) ? 'Re-narrate' : 'Record'} chapter {chapter} in {voiceName}
+      {reRecording ? 'Re-narrate' : 'Record'} chapter {chapter} in {voiceName}
     </button>
   </div>
 
   <p class="fine">
     Audio is content-addressed, so anything already recorded is reused. Re-narrating a finished
-    chapter finishes at once.
+    chapter records a new take and keeps the old one in the vault.
   </p>
 
   {#if player.error}
@@ -224,12 +225,14 @@
 <Confirm
   bind:this={ask}
   title={action === 'chapter'
-    ? `Record chapter ${chapter} on the paid voice?`
+    ? `${reRecording ? 'Re-narrate' : 'Record'} chapter ${chapter} on the paid voice?`
     : 'Narrate the rest?'}
   body={action === 'chapter'
-    ? `Chapter ${chapter} is recorded whole through the paid voice, about $0.05 per audio hour.`
+    ? reRecording
+      ? `Chapter ${chapter} is recorded again whole through the paid voice, about $0.05 per audio hour. The old recording stays in the vault.`
+      : `Chapter ${chapter} is recorded whole through the paid voice, about $0.05 per audio hour.`
     : `${left.chapters} ${left.chapters === 1 ? 'chapter' : 'chapters'} and ${left.sentences.toLocaleString('en-US')} ${left.sentences === 1 ? 'sentence' : 'sentences'} left, in ${voiceName}. ${usingPaid ? 'It records with the paid voice, about $0.05 per audio hour. ' : ''}It runs in the background and can take hours.`}
-  confirmLabel={action === 'chapter' ? 'Record' : 'Narrate'}
+  confirmLabel={action === 'chapter' ? (reRecording ? 'Re-narrate' : 'Record') : 'Narrate'}
   onconfirm={() => void confirm()}
 />
 

@@ -193,6 +193,7 @@ function job(over: Partial<Job> = {}): Job {
     model: 'kokoro-82m',
     voice: 'af_heart',
     route: 'auto',
+    fresh: false,
     chapter: null,
     attempts: 1,
     done: 62,

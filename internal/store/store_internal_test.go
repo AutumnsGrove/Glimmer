@@ -239,7 +239,7 @@ func TestTheLibraryListJoinIsIndexed(t *testing.T) {
 		t.Fatalf("ANALYZE: %v", err)
 	}
 
-	rows, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+readingsSQL(documents), `{"voice":"v"}`, "d1")
+	rows, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+readingsSQL(documents), "m", "v", `{"voice":"v"}`, "d1")
 	if err != nil {
 		t.Fatalf("explain: %v", err)
 	}

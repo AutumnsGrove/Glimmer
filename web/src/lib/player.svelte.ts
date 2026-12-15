@@ -399,7 +399,7 @@ export class Player {
    * the difference from `narrate`, which is Listen: this one is for "record this chapter", whether she is
    * listening or reading silently. A chapter with everything already recorded finishes at once (D10).
    */
-  async recordChapter(paid = false) {
+  async recordChapter({ paid = false, fresh = false }: { paid?: boolean; fresh?: boolean } = {}) {
     this.error = '';
     this.stopped = false;
     const id = this.id;
@@ -409,6 +409,7 @@ export class Player {
         voice: this.voice || undefined,
         model: this.doc?.model,
         route: paid ? 'paid' : undefined,
+        fresh: fresh || undefined,
         chapter: this.chapter,
       });
       if (this.destroyed || epoch !== this.epoch) return;
@@ -853,6 +854,8 @@ export class Player {
   private async adopt(id: string, jobs: Job[]) {
     const had = this.jobs;
     this.jobs = jobs;
+    const covers = (j: Job) => j.chapter === this.chapter || j.chapter === null;
+    let takeVoice = '';
 
     for (const old of had) {
       if (jobs.some((j) => j.id === old.id)) continue;
@@ -865,23 +868,41 @@ export class Player {
           this.switchJob = '';
           this.error = ended.last_error || 'Narration failed. Try again.';
         }
+        if (ended.state === 'done' && ended.fresh && covers(old)) takeVoice = ended.voice;
       } catch {
         // Gone from the record too: there is nothing left to say about it.
       }
     }
+    // A fresh take is for the voice it was recorded in. If she has since chosen another voice, that switch
+    // stays in charge; the committed take will be waiting the next time that voice is asked for.
+    const takeCommitted = takeVoice !== '' && takeVoice === (this.switchingTo ?? this.voice);
 
     // The chapter on screen gains audio while a job covers it, and it may gain its last sentences as that job
     // goes. Read again only when something covering it actually moved: a chapter that is already whole, or that
-    // nothing is recording, is not fetched once a second for nothing.
-    const covers = (j: Job) => j.chapter === this.chapter || j.chapter === null;
+    // nothing is recording, is not fetched once a second for nothing. A fresh take is deliberately left out
+    // until it commits: mid-job the server still serves the old take, which would satisfy a voice switch and
+    // hide the new audio.
     const moved =
-      jobs.some((j) => covers(j) && had.find((h) => h.id === j.id)?.done !== j.done) ||
-      had.some((h) => covers(h) && !jobs.some((j) => j.id === h.id));
-    // `ready` is the chapter in the voice now playing, so a switch still has to be read even when the chapter is
-    // whole: without that the new voice never takes over and the switch waits forever (review, #91).
-    if (moved && (!this.ready || this.switchingTo !== null)) await this.reloadTimeline();
+      jobs.some((j) => !j.fresh && covers(j) && had.find((h) => h.id === j.id)?.done !== j.done) ||
+      had.some((h) => !h.fresh && covers(h) && !jobs.some((j) => j.id === h.id));
+    const takingOver = this.switchingTo !== null;
+    if (takeCommitted) {
+      // The take is committed: swap at the same word now rather than waiting for the old file to drain. Use the
+      // take's own voice, so a pending switch to it is preserved rather than replaced by the voice playing.
+      this.switchingTo = takeVoice;
+      this.switchJob = '';
+      await this.reloadTimeline();
+    } else if (
+      (moved || (takingOver && !jobs.some((j) => j.id === this.switchJob))) &&
+      (!this.ready || takingOver)
+    ) {
+      // `ready` is the chapter in the voice now playing, so a switch still has to be read even when the chapter
+      // is whole: without that the new voice never takes over and the switch waits forever (review, #91). A
+      // takeover that failed to fetch is retried by the next poll because switchingTo stays set.
+      await this.reloadTimeline();
+    }
 
-    if (this.jobs.length > 0) this.pollJobs();
+    if (this.jobs.length > 0 || this.switchingTo !== null) this.pollJobs();
   }
 
   /**
