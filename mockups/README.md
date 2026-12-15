@@ -39,7 +39,7 @@ the first one re-rendered without it.
 | `Annotate.dc.html` | phone, a selection with its chip menu, an existing highlight with a note, the header's bookmark toggle | `previews/annotate-phone.png` |
 | `Note.dc.html` | phone, the note sheet: the quote, the note, the color, delete, cancel, save | `previews/note-phone.png` |
 | `Marks.dc.html` | phone, the Marks list: bookmarks, highlights and notes by chapter, with export | `previews/marks-phone.png` |
-| `Book.dc.html` | phone, the Book tab: what the recording adds up to, and the two things she can ask of the whole book | `previews/book-phone.png` |
+| `Book.dc.html` | phone, the Book tab: what the recording adds up to, the paid voice switch, and the two things she can ask of the whole book | `previews/book-phone.png` |
 | `BookNarrating.dc.html` | phone, the same tab while a whole-book job runs: its count, its bar and its Stop | `previews/book-narrating.png` |
 | `Settings.dc.html` | phone, the build, updates, voice boxes and appearance | `previews/settings-phone.png` |
 | `AnnotateLaptop.dc.html` | laptop, the rail's Marks tab, the edit menu on an existing note, the bookmark button, two new keys | `previews/annotate-laptop.png` |

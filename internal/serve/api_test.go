@@ -74,6 +74,51 @@ func (f *fakeBox) Speak(_ context.Context, req voice.Request) (voice.Result, err
 	}, nil
 }
 
+// fakePaid is a chapter-granularity driver, like the paid fallback: it records a whole chapter in one call.
+type fakePaid struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (f *fakePaid) Name() string  { return "fake-paid" }
+func (f *fakePaid) Model() string { return voice.ModelKokoro }
+func (f *fakePaid) Capability() voice.Capability {
+	return voice.Capability{Timings: "word", CostPerAudioHourUSD: 0.054, Granularity: voice.GranularityChapter}
+}
+func (f *fakePaid) Probe(context.Context) error { return nil }
+
+func (f *fakePaid) Speak(_ context.Context, req voice.Request) (voice.Result, error) {
+	f.mu.Lock()
+	f.calls++
+	f.mu.Unlock()
+	var words []voice.Word
+	at := 0
+	for i := 0; i < len(req.Text); {
+		for i < len(req.Text) && req.Text[i] == ' ' {
+			i++
+		}
+		j := i
+		for j < len(req.Text) && req.Text[j] != ' ' {
+			j++
+		}
+		if j > i {
+			words = append(words, voice.Word{Start: i, End: j, StartMS: at, EndMS: at + 100})
+			at += 100
+		}
+		i = j
+	}
+	return voice.Result{
+		Audio: []byte("paid:" + req.Text), Words: words, Engine: "kokoro", Model: req.Model, Voice: req.Voice,
+		SampleRate: 24000, Channels: 1, DurationMS: at, Source: f.Name(),
+	}, nil
+}
+
+func (f *fakePaid) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
 type world struct {
 	handler http.Handler
 	store   *store.Store
@@ -89,6 +134,12 @@ func newWorld(t *testing.T) *world { return newWorldWith(t, true) }
 // box is in before its workers start, and the only state in which a queued job stays queued.
 func newWorldWith(t *testing.T, workers bool) *world {
 	t.Helper()
+	return newWorldWithExtra(t, workers)
+}
+
+// newWorldWithExtra is newWorldWith with drivers after the sentence box, such as a chapter-granularity one.
+func newWorldWithExtra(t *testing.T, workers bool, extra ...voice.Driver) *world {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "data")
 	db, err := store.Open(t.Context(), dir)
 	if err != nil {
@@ -97,7 +148,8 @@ func newWorldWith(t *testing.T, workers bool) *world {
 	t.Cleanup(func() { _ = db.Close() })
 
 	box := &fakeBox{voices: []string{"af_heart", "am_adam"}}
-	chain := voice.NewChain([]voice.Driver{box}, voice.Options{})
+	drivers := append([]voice.Driver{box}, extra...)
+	chain := voice.NewChain(drivers, voice.Options{})
 	svc := narrate.New(narrate.Config{Store: db, Speaker: chain, DataDir: dir})
 
 	if workers {
@@ -772,6 +824,55 @@ func TestTheCatalogueSaysWhenABoxIsAsleepEvenWithAnUntrippedBreaker(t *testing.T
 	}
 	if e.Failures != 0 || e.OpenUntil != nil {
 		t.Errorf("the status probe touched the breaker: %+v", e)
+	}
+}
+
+func TestANarrationCanAskForThePaidVoiceExplicitly(t *testing.T) {
+	paid := &fakePaid{}
+	w := newWorldWithExtra(t, true, paid)
+
+	sys := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/system", ""))
+	if sys["paid_voice"] != true {
+		t.Errorf("paid_voice = %v, want true with a chapter entry configured", sys["paid_voice"])
+	}
+
+	id := w.paste(t, "The curb was wet. The bus was already pulling away.")["id"].(string)
+	job := w.narrateAndWait(t, id, `{"route":"paid"}`)
+	if job["state"] != "done" || job["route"] != "paid" {
+		t.Fatalf("job = %v, want done on the paid route", job)
+	}
+	if paid.callCount() != 1 {
+		t.Errorf("paid entry was asked %d time(s), want one chapter", paid.callCount())
+	}
+	w.box.mu.Lock()
+	spoken := len(w.box.spoken)
+	w.box.mu.Unlock()
+	if spoken != 0 {
+		t.Errorf("the box was asked to speak %d time(s) during an explicit paid job", spoken)
+	}
+	tl := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/timeline", ""))
+	if audio, _ := tl["audio"].(string); len(audio) < len("/audio/rendition/") || audio[:len("/audio/rendition/")] != "/audio/rendition/" {
+		t.Errorf("timeline audio = %v, want a rendition URL", tl["audio"])
+	}
+	doc := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/documents/"+id, ""))
+	if spent, _ := doc["spent_micro_usd"].(float64); spent <= 0 {
+		t.Errorf("spent_micro_usd = %v, want the paid chapter priced", doc["spent_micro_usd"])
+	}
+}
+
+func TestThePaidRouteIsRefusedWithoutAPaidEntryAndUnknownRoutesAreRefused(t *testing.T) {
+	w := newWorld(t)
+	sys := decodeBody[map[string]any](t, w.do(t, http.MethodGet, "/api/v1/system", ""))
+	if sys["paid_voice"] != false {
+		t.Errorf("paid_voice = %v, want false with only a sentence box", sys["paid_voice"])
+	}
+	id := w.paste(t, "One sentence only.")["id"].(string)
+
+	for _, body := range []string{`{"route":"paid"}`, `{"route":"free"}`, `{"route":7}`} {
+		rec := w.do(t, http.MethodPost, "/api/v1/documents/"+id+"/narrate", body)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("narrate %s: status = %d, want 400\n%s", body, rec.Code, rec.Body.String())
+		}
 	}
 }
 

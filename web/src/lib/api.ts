@@ -45,6 +45,8 @@ export interface DeleteResult {
 export interface SystemInfo {
   version: string;
   updates_configured: boolean;
+  /** Whether a chapter-granularity entry is in the chain, so a narration can ask for it explicitly. */
+  paid_voice: boolean;
 }
 
 /** The watcher's answer to a check (docs/API.md §7). */
@@ -137,6 +139,8 @@ export interface Job {
   state: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
   model: string;
   voice: string;
+  /** How the job was asked to narrate: auto falls through the chain, paid asks the chapter entry. */
+  route: 'auto' | 'paid';
   chapter: number | null;
   attempts: number;
   done: number;
@@ -307,8 +311,10 @@ export const api = {
   // A link is one page, fetched by the box at the moment it is added: the title comes from the page, so there
   // is nothing to send but the address.
   addLink: (url: string) => call<Doc>('POST', '/documents', { url }),
-  narrate: (id: string, opts: { voice?: string; model?: string; chapter?: number } = {}) =>
-    call<{ job: Job; created: boolean }>('POST', `/documents/${id}/narrate`, opts),
+  narrate: (
+    id: string,
+    opts: { voice?: string; model?: string; route?: 'auto' | 'paid'; chapter?: number } = {},
+  ) => call<{ job: Job; created: boolean }>('POST', `/documents/${id}/narrate`, opts),
   getJob: (id: string) => call<Job>('GET', `/jobs/${id}`),
   // What is narrating a document: queued and running only, newest first (#48).
   /** What is queued or running anywhere in the library, newest first: the shelf's one question (#48). */

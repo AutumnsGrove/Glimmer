@@ -58,21 +58,24 @@ just started.
 
 ## 3. Narration
 
-`POST /api/v1/documents/{id}/narrate` takes `{"voice": "af_heart", "model": "kokoro-82m", "chapter": 0}`, every
-field optional (no body at all means the defaults, and no `chapter` means the whole document). It answers
-`202` with `{"job": {...}, "created": true}` for a new job and `200` with the existing one if the same request
-is already waiting or running. A request for something already in the vault still returns a job; it finishes at
-once and spends nothing.
+`POST /api/v1/documents/{id}/narrate` takes
+`{"voice": "af_heart", "model": "kokoro-82m", "chapter": 0, "route": "auto"}`, every field optional (no body at
+all means the defaults, and no `chapter` means the whole document). `route` is `auto` (the default: boxes first,
+paid fallback when they cannot answer, D35) or `paid` (the chapter entry from the start, D55; the job is stored
+with it so retries stay on it). It answers `202` with `{"job": {...}, "created": true}` for a new job and `200`
+with the existing one if the same request is already waiting or running. A request for something already in the
+vault still returns a job; it finishes at once and spends nothing.
 
-It is `400` for a model no entry in the chain serves, a voice or model name with characters it cannot have, or
-a chapter that does not exist; `404` for a document that does not.
+It is `400` for a model no entry in the chain serves, a voice or model name with characters it cannot have, a
+route that is not `auto` or `paid`, a `paid` route when the chain has no chapter entry configured, or a chapter
+that does not exist; `404` for a document that does not.
 
 `GET /api/v1/jobs/{id}`:
 
 ```json
 {"id": "...", "document": "...", "state": "queued|running|done|failed|cancelled", "model": "kokoro-82m",
- "voice": "af_heart", "chapter": null, "attempts": 1, "done": 3, "total": 3, "last_error": "",
- "created_at": "...", "finished_at": null, "retry_at": null}
+ "voice": "af_heart", "route": "auto", "chapter": null, "attempts": 1, "done": 3, "total": 3,
+ "last_error": "", "created_at": "...", "finished_at": null, "retry_at": null}
 ```
 
 `queued` with a `retry_at` and a `last_error` means the voice boxes could not be reached and the job will try
@@ -82,7 +85,7 @@ repeats counts once for each place it appears, so a finished job always reads `d
 asterisks has nothing to say and is not counted.
 
 `GET /api/v1/documents/{id}/jobs` lists what is narrating for that document, newest first:
-`{"jobs": [{"id", "document", "state", "model", "voice", "chapter", "attempts", "done", "total", ...}]}`. It is
+`{"jobs": [{"id", "document", "state", "model", "voice", "route", "chapter", "attempts", "done", "total", ...}]}`. It is
 only what is still to come, `queued` or `running`, because a player asks it to find the narration it was
 following and to draw its progress (#48). A document with nothing under way answers `{"jobs": []}`, and a
 document that does not exist is `404`. A job that has finished is not in the answer, so a client that needs to
@@ -246,7 +249,7 @@ means updates are managed on the box, and the Settings screen says so.
 
 | | |
 |---|---|
-| `GET /api/v1/system` | `{"version": "r12.4f2a1c9", "updates_configured": true}` |
+| `GET /api/v1/system` | `{"version": "r12.4f2a1c9", "updates_configured": true, "paid_voice": true}`. `paid_voice` is whether a chapter-granularity entry is in the chain, which is what the Book panel asks before offering the explicit paid switch. |
 | `GET /api/v1/system/update` | `{"configured": true, "watcher": "alive", "heartbeat": "2026-12-13T11:58:00Z", "available": {…} or null, "result": {…} or null, "pending": false}`. `watcher` is `silent` when the heartbeat is older than 30 minutes (the tick is every ten), absent or unreadable; `pending` is a signal file waiting for the watcher. |
 | `POST /api/v1/system/update/check` | Takes `{}` (a JSON object, so a form or a cross-site simple request is refused), writes `update-signal/check`, `202`. `409` while a request waits, `503` when there is no folder or it is missing. It changes nothing about the running box. |
 | `POST /api/v1/system/update/apply` | Takes `{}`, writes `update-signal/requested` containing the single word `latest`, `202`. The same `409` and `503`. |

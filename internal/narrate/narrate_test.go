@@ -154,6 +154,19 @@ var defaultSpec = Spec{Model: DefaultModel, Voice: DefaultVoice, Chapter: AllCha
 
 const story = "The curb was wet. The bus was already pulling away.\n\nShe ran anyway."
 
+func TestASpecKeepsTheRouteAndAutoMatchesTheOldShape(t *testing.T) {
+	auto := Spec{Model: DefaultModel, Voice: DefaultVoice, Chapter: AllChapters}
+	if got := auto.JSON(); got != `{"model":"kokoro-82m","voice":"af_heart","chapter":-1}` {
+		t.Errorf("auto spec JSON = %s, want the shape a job had before routes", got)
+	}
+	paid := auto
+	paid.Route = RoutePaid
+	back, err := ParseSpec(paid.JSON())
+	if err != nil || back.Route != RoutePaid {
+		t.Fatalf("ParseSpec = %+v, %v; want the paid route", back, err)
+	}
+}
+
 func TestNarrationsCountsAPageAndAgreesWithOneDocument(t *testing.T) {
 	r := newRig(t)
 	r.start(t)

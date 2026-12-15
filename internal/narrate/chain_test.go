@@ -37,6 +37,31 @@ func (noVoiceBox) Speak(context.Context, voice.Request) (voice.Result, error) {
 	return voice.Result{}, voice.Unavailable("voice %q is not cached", "af_nicole")
 }
 
+// awakeBox is a healthy sentence entry that must not be asked when the route is explicitly paid.
+type awakeBox struct {
+	mu    sync.Mutex
+	calls int
+}
+
+func (b *awakeBox) Name() string  { return "air" }
+func (b *awakeBox) Model() string { return DefaultModel }
+func (b *awakeBox) Capability() voice.Capability {
+	return voice.Capability{Timings: "word", Granularity: voice.GranularitySentence}
+}
+func (b *awakeBox) Probe(context.Context) error { return nil }
+func (b *awakeBox) Speak(context.Context, voice.Request) (voice.Result, error) {
+	b.mu.Lock()
+	b.calls++
+	b.mu.Unlock()
+	return voice.Result{}, errors.New("the box was asked during an explicit paid job")
+}
+
+func (b *awakeBox) callCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.calls
+}
+
 // paidEntry is a chapter entry shaped like OpenRouter: it asks for a probe deadline longer than the
 // tailnet's 500 ms and needs that budget to answer.
 type paidEntry struct {
@@ -133,6 +158,61 @@ func TestTheRealChainRecordsAChapterThroughThePaidEntryWhenTheBoxIsAsleep(t *tes
 		if w.Start < 0 || w.End > len(doc.Text) || w.End <= w.Start {
 			t.Fatalf("word %d..%d is outside the document (%d bytes)", w.Start, w.End, len(doc.Text))
 		}
+	}
+}
+
+// The explicit route asks the chapter entry from the start, even while a box is awake and healthy.
+func TestThePaidRouteSkipsAnAwakeBoxAndRecordsTheChapterWhole(t *testing.T) {
+	box := &awakeBox{}
+	paid := &paidEntry{}
+	chain := voice.NewChain([]voice.Driver{box, paid}, voice.Options{})
+	r := newRigWith(t, chain)
+	r.start(t)
+
+	doc := r.add(t, story)
+	spec := Spec{Model: DefaultModel, Voice: DefaultVoice, Chapter: AllChapters, Route: RoutePaid}
+	job, _, err := r.svc.Narrate(t.Context(), doc.ID, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := r.await(t, job.ID, store.JobDone, store.JobFailed)
+	if done.State != store.JobDone {
+		t.Fatalf("job = %+v, want it done through the paid entry", done)
+	}
+	if box.callCount() != 0 {
+		t.Errorf("the awake box was asked %d time(s) during a paid job", box.callCount())
+	}
+	if paid.callCount() != 1 {
+		t.Errorf("the paid entry was asked %d time(s), want one chapter request", paid.callCount())
+	}
+	chapters, err := r.store.Chapters(t.Context(), doc.ID)
+	if err != nil || len(chapters) == 0 {
+		t.Fatalf("chapters = %v, %v", chapters, err)
+	}
+	stored, err := r.store.Renditions(t.Context(), chapters[0].ID, SegmentSpecJSON(DefaultModel, DefaultVoice))
+	if err != nil || len(stored) != 1 {
+		t.Fatalf("renditions = %v, %v; want the chapter stored whole", stored, err)
+	}
+
+	// Asking again for something already recorded finishes without buying the chapter a second time.
+	again, _, err := r.svc.Narrate(t.Context(), doc.ID, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done := r.await(t, again.ID, store.JobDone, store.JobFailed); done.State != store.JobDone {
+		t.Fatalf("second job = %+v, want done", done)
+	}
+	if paid.callCount() != 1 {
+		t.Errorf("the paid entry was asked %d time(s) on the repeat, want the chapter reused", paid.callCount())
+	}
+}
+
+func TestAPaidRouteIsRefusedWhenNoPaidEntryIsConfigured(t *testing.T) {
+	r := newRig(t)
+	doc := r.add(t, story)
+	spec := Spec{Model: DefaultModel, Voice: DefaultVoice, Chapter: AllChapters, Route: RoutePaid}
+	if _, _, err := r.svc.Narrate(t.Context(), doc.ID, spec); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("Narrate = %v, want ErrInvalid with no chapter entry", err)
 	}
 }
 

@@ -26,6 +26,7 @@ func (a *API) getSystem(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version":            v,
 		"updates_configured": a.signal().Configured(),
+		"paid_voice":         a.paidVoice(),
 	})
 }
 

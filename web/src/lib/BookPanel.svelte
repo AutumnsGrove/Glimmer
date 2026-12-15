@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { api, type ChapterNarration } from '#lib/api.ts';
   import { bookTotals, chapterComplete, hasUnnarrated, leftToRecord } from '#lib/chapters.ts';
   import { formatDuration } from '#lib/library.ts';
@@ -16,6 +17,10 @@
   let failed = $state(false);
   let ask = $state<Confirm>();
   let busy = $state(false);
+  /** Whether the chain has a chapter entry at all, and whether she has asked to use it for this visit. */
+  let paidVoice = $state(false);
+  let paid = $state(false);
+  let action = $state<'rest' | 'chapter'>('rest');
 
   /** Read when the tab appears, and again whenever the job it is watching stops running. */
   export async function reload() {
@@ -25,6 +30,13 @@
       narration = (await api.getNarration(player.doc.id)).chapters;
     } catch {
       failed = true;
+      return;
+    }
+    try {
+      paidVoice = (await api.getSystem()).paid_voice;
+    } catch {
+      // Without the system answer the ordinary route still works; the paid option is simply not offered.
+      paidVoice = false;
     }
   }
 
@@ -36,7 +48,9 @@
   const recorded = $derived(
     totals.durationMs > 0 ? formatDuration(totals.durationMs) : 'Nothing yet',
   );
-  const paid = $derived(formatMoney(totals.spentMicroUSD));
+  const spent = $derived(formatMoney(totals.spentMicroUSD));
+  const usingPaid = $derived(paid && paidVoice);
+  const chapter = $derived(player.chapter + 1);
 
   // The phone's sheet is read again every time it opens, but the laptop's rail stays on screen, so the tab
   // watches the job it started: when that job stops running, the figures and the primary row are read again.
@@ -55,15 +69,18 @@
 
   /**
    * The rest of a book is hours of synthesis and possibly money, so it is asked for rather than done on one tap.
-   * Stopping is the safe direction and needs no question.
+   * A paid chapter is asked for too: it spends money on one chapter in one request. Stopping is the safe
+   * direction and needs no question.
    */
-  function rest() {
+  async function rest() {
+    action = 'rest';
+    await tick();
     ask?.showModal();
   }
 
   async function start() {
     onnavigate?.();
-    await player.narrateRest();
+    await player.narrateRest(usingPaid);
     await reload();
   }
 
@@ -78,14 +95,29 @@
   }
 
   async function record() {
+    if (usingPaid) {
+      action = 'chapter';
+      await tick();
+      ask?.showModal();
+      return;
+    }
+    await recordNow();
+  }
+
+  async function recordNow() {
     busy = true;
     try {
       onnavigate?.();
-      await player.recordChapter();
+      await player.recordChapter(usingPaid);
       await reload();
     } finally {
       busy = false;
     }
+  }
+
+  async function confirm() {
+    if (action === 'chapter') await recordNow();
+    else await start();
   }
 </script>
 
@@ -111,9 +143,9 @@
           {left.chapters === 1 ? 'chapter' : 'chapters'}
         {/if}
       </dd>
-      {#if paid}
+      {#if spent}
         <dt>Paid voice</dt>
-        <dd>{paid}</dd>
+        <dd>{spent}</dd>
       {/if}
     </dl>
   {/if}
@@ -147,6 +179,25 @@
     </ul>
   {/if}
 
+  {#if paidVoice && !running}
+    <div class="paid-row">
+      <div class="who">
+        <p class="name">Use the paid voice</p>
+        <p class="detail">Skips the free voice boxes · about $0.05 per audio hour</p>
+      </div>
+      <button
+        class="switch"
+        role="switch"
+        aria-checked={paid}
+        aria-label="Use the paid voice"
+        onclick={() => (paid = !paid)}
+      >
+        <span class="state">{paid ? 'On' : 'Off'}</span>
+        <span class="track"><span class="thumb"></span></span>
+      </button>
+    </div>
+  {/if}
+
   <div class="acts">
     {#if !running && hasUnnarrated(narration)}
       <button class="primary" onclick={rest}>Narrate the rest in {voiceName}</button>
@@ -155,8 +206,8 @@
     <!-- Disabled while a job runs, and not only for tidiness: this row would become the job the player
          follows, and the Stop above it is driven by that one field, so pressing it would then stop the
          chapter and leave the whole book running with no way to stop it. -->
-    <button class="second" disabled={busy || !player.doc || running} onclick={() => void record()}>
-      {chapterComplete(current) ? 'Re-narrate' : 'Record'} chapter {player.chapter + 1} in {voiceName}
+    <button class="second" disabled={busy || !player.doc || running} onclick={record}>
+      {chapterComplete(current) ? 'Re-narrate' : 'Record'} chapter {chapter} in {voiceName}
     </button>
   </div>
 
@@ -172,10 +223,14 @@
 
 <Confirm
   bind:this={ask}
-  title="Narrate the rest?"
-  body={`${left.chapters} ${left.chapters === 1 ? 'chapter' : 'chapters'} and ${left.sentences.toLocaleString('en-US')} ${left.sentences === 1 ? 'sentence' : 'sentences'} left, in ${voiceName}. It runs in the background and can take hours.`}
-  confirmLabel="Narrate"
-  onconfirm={() => void start()}
+  title={action === 'chapter'
+    ? `Record chapter ${chapter} on the paid voice?`
+    : 'Narrate the rest?'}
+  body={action === 'chapter'
+    ? `Chapter ${chapter} is recorded whole through the paid voice, about $0.05 per audio hour.`
+    : `${left.chapters} ${left.chapters === 1 ? 'chapter' : 'chapters'} and ${left.sentences.toLocaleString('en-US')} ${left.sentences === 1 ? 'sentence' : 'sentences'} left, in ${voiceName}. ${usingPaid ? 'It records with the paid voice, about $0.05 per audio hour. ' : ''}It runs in the background and can take hours.`}
+  confirmLabel={action === 'chapter' ? 'Record' : 'Narrate'}
+  onconfirm={() => void confirm()}
 />
 
 <style>
@@ -317,5 +372,71 @@
 
   .error {
     color: var(--danger);
+  }
+
+  .paid-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding-top: 0.25rem;
+  }
+
+  .paid-row .who {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .paid-row .name {
+    margin: 0;
+    font-family: var(--ui);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .paid-row .detail {
+    margin: 0.125rem 0 0;
+    font-family: var(--ui);
+    font-size: 0.75rem;
+    color: var(--text-2);
+  }
+
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: var(--target);
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  .track {
+    width: 3.25rem;
+    height: 2rem;
+    padding: 0.25rem;
+    border: 2px solid var(--line);
+    border-radius: 999px;
+  }
+
+  .thumb {
+    display: block;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background: var(--text-3);
+    transition: transform 0.15s;
+  }
+
+  .switch[aria-checked='true'] .track {
+    border-color: var(--pill);
+    background: var(--pill);
+  }
+
+  .switch[aria-checked='true'] .thumb {
+    background: var(--pill-ink);
+    transform: translateX(1.25rem);
   }
 </style>
