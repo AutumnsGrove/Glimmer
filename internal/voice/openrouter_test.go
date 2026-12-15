@@ -131,6 +131,19 @@ func TestSpeakDoesNotBlameTheRequestForAnEmptyAccount(t *testing.T) {
 	}
 }
 
+func TestSpeakTreatsAProvider404AsTheRequestsFault(t *testing.T) {
+	o := openRouter(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"error":{"message":"No endpoints found that support timestamp_granularities word"}}`, http.StatusNotFound)
+	})
+	_, err := o.Speak(t.Context(), Request{Text: "Hello.", Model: ModelKokoro, Voice: "af_heart"})
+	if !errors.Is(err, ErrRejected) {
+		t.Fatalf("err = %v, want ErrRejected: a provider 404 is permanent, not a cache miss", err)
+	}
+	if errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v, must not fall through as ErrUnavailable", err)
+	}
+}
+
 func TestSpeakRefusesAudioItsOwnFrameHeadersCannotConfirm(t *testing.T) {
 	o := openRouter(t, func(w http.ResponseWriter, r *http.Request) {
 		timed(map[string]any{
