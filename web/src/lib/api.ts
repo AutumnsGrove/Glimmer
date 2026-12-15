@@ -313,7 +313,13 @@ export const api = {
   addLink: (url: string) => call<Doc>('POST', '/documents', { url }),
   narrate: (
     id: string,
-    opts: { voice?: string; model?: string; route?: 'auto' | 'paid'; chapter?: number } = {},
+    opts: {
+      voice?: string;
+      model?: string;
+      route?: 'auto' | 'paid';
+      chapter?: number;
+      fresh?: boolean;
+    } = {},
   ) => call<{ job: Job; created: boolean }>('POST', `/documents/${id}/narrate`, opts),
   getJob: (id: string) => call<Job>('GET', `/jobs/${id}`),
   // What is narrating a document: queued and running only, newest first (#48).

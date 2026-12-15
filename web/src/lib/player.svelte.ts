@@ -399,7 +399,7 @@ export class Player {
    * the difference from `narrate`, which is Listen: this one is for "record this chapter", whether she is
    * listening or reading silently. A chapter with everything already recorded finishes at once (D10).
    */
-  async recordChapter(paid = false) {
+  async recordChapter({ paid = false, fresh = false }: { paid?: boolean; fresh?: boolean } = {}) {
     this.error = '';
     this.stopped = false;
     const id = this.id;
@@ -409,9 +409,16 @@ export class Player {
         voice: this.voice || undefined,
         model: this.doc?.model,
         route: paid ? 'paid' : undefined,
+        fresh: fresh || undefined,
         chapter: this.chapter,
       });
       if (this.destroyed || epoch !== this.epoch) return;
+      if (fresh) {
+        // A fresh take takes over the way a new voice does: the old audio plays until the new take is recorded
+        // whole, then the job finishing swaps the timeline and the audio at the same word.
+        this.switchingTo = this.voice;
+        this.switchJob = job.id;
+      }
       this.follow(job);
     } catch (e) {
       if (!this.destroyed && epoch === this.epoch) this.error = messageOf(e);
