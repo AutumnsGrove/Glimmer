@@ -136,6 +136,13 @@
    "w": 390,
    "h": 844,
    "title": "Book tab, narrating"
+  },
+  "BookFresh.dc.html": {
+   "x": 5620,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Book tab, fresh take"
   }
  },
  "order": [
@@ -156,6 +163,7 @@
   "Settings.dc.html",
   "Book.dc.html",
   "BookNarrating.dc.html",
+  "BookFresh.dc.html",
   "AnnotateLaptop.dc.html"
  ],
  "notes": {
