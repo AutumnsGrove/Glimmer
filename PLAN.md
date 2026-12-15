@@ -1381,4 +1381,6 @@ the vault for the retry. Old takes are never deleted (D9). A fresh request names
 commit is one chapter's; whole-book catch-up still fills gaps rather than replacing. A rendition's id covers
 audio and spec so the same bytes in a second take are their own row. The player does not treat a fresh job
 as a voice switch while it runs (the old timeline would satisfy the switch and hide the new take); it notices
-the fresh job finishing and takes over the new take at the current word then, the way a new voice does.
+the fresh job finishing and takes over the new take at the current word then, the way a new voice does. The
+take is for the voice it was recorded in: if she chooses another voice before it finishes, that switch wins
+and the committed take is there when that voice is asked for again.

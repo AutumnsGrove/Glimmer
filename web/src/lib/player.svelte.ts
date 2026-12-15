@@ -855,7 +855,7 @@ export class Player {
     const had = this.jobs;
     this.jobs = jobs;
     const covers = (j: Job) => j.chapter === this.chapter || j.chapter === null;
-    let takeCommitted = false;
+    let takeVoice = '';
 
     for (const old of had) {
       if (jobs.some((j) => j.id === old.id)) continue;
@@ -868,11 +868,14 @@ export class Player {
           this.switchJob = '';
           this.error = ended.last_error || 'Narration failed. Try again.';
         }
-        if (ended.state === 'done' && ended.fresh && covers(old)) takeCommitted = true;
+        if (ended.state === 'done' && ended.fresh && covers(old)) takeVoice = ended.voice;
       } catch {
         // Gone from the record too: there is nothing left to say about it.
       }
     }
+    // A fresh take is for the voice it was recorded in. If she has since chosen another voice, that switch
+    // stays in charge; the committed take will be waiting the next time that voice is asked for.
+    const takeCommitted = takeVoice !== '' && takeVoice === (this.switchingTo ?? this.voice);
 
     // The chapter on screen gains audio while a job covers it, and it may gain its last sentences as that job
     // goes. Read again only when something covering it actually moved: a chapter that is already whole, or that
@@ -898,7 +901,7 @@ export class Player {
       await this.reloadTimeline();
     }
 
-    if (this.jobs.length > 0) this.pollJobs();
+    if (this.jobs.length > 0 || this.switchingTo !== null) this.pollJobs();
   }
 
   /**
