@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/fetch"
+	"github.com/AutumnsGrove/glimmer/internal/fetch"
 )
 
 func TestIngestTextIsOneChapter(t *testing.T) {

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# Vesper update watcher. Runs on the potato itself, never inside a container, as the deploy user, as a
+# Glimmer update watcher. Runs on the potato itself, never inside a container, as the deploy user, as a
 # systemd oneshot. Design: docs/UPDATE.md.
 #
 # It is started in three ways, and all three end up here:
-#   1. vesper-update.path, the moment the app writes update-signal/check or update-signal/requested;
-#   2. Meridian, or a hand, running `sudo systemctl start vesper-update.service` with no signal file at
+#   1. glimmer-update.path, the moment the app writes update-signal/check or update-signal/requested;
+#   2. Meridian, or a hand, running `sudo systemctl start glimmer-update.service` with no signal file at
 #      all. That means "update to the newest image";
-#   3. vesper-tick.timer, which runs `update.sh --tick`: refresh the heartbeat, and act only if a signal
+#   3. glimmer-tick.timer, which runs `update.sh --tick`: refresh the heartbeat, and act only if a signal
 #      file is waiting.
 #
 # Safety rules, all enforced below:
@@ -21,10 +21,10 @@
 #     database snapshot taken before the update is restored.
 set -euo pipefail
 
-REPO="ghcr.io/autumnsgrove/vesper"
+REPO="ghcr.io/autumnsgrove/glimmer"
 REPO_PATH="${REPO#ghcr.io/}"
-SERVICE="vesper"
-# The tag to follow. Normally "latest". The operator can set VESPER_UPDATE_TAG in .env to follow another
+SERVICE="glimmer"
+# The tag to follow. Normally "latest". The operator can set GLIMMER_UPDATE_TAG in .env to follow another
 # tag from the same repository (the rollback drill uses "broken-test"). Only the host's .env decides
 # this; the app cannot.
 DEFAULT_TAG="latest"
@@ -37,7 +37,7 @@ DATA_DIR="$INSTALL_DIR/data"
 # The live database. The data layer (stage 3) owns this name; if the schema lands on another, this is the
 # one line that follows it. Until there is a database there is nothing to snapshot, which is why the
 # snapshot step is guarded by the file existing rather than by the version of the binary.
-DB_FILE="$DATA_DIR/vesper.db"
+DB_FILE="$DATA_DIR/glimmer.db"
 LOCK_FILE="$INSTALL_DIR/.update-watcher.lock"
 CHECK_FILE="$SIGNAL_DIR/check"
 REQUESTED_FILE="$SIGNAL_DIR/requested"
@@ -98,20 +98,20 @@ env_get() { # <NAME> <default>
 	printf '%s' "${v:-$2}"
 }
 
-TAG="$(env_get VESPER_UPDATE_TAG "$DEFAULT_TAG")"
+TAG="$(env_get GLIMMER_UPDATE_TAG "$DEFAULT_TAG")"
 
 set_pinned_image() {
 	local value="$1"
-	if grep -q '^VESPER_IMAGE=' "$ENV_FILE" 2>/dev/null; then
-		sed -i.bak "s|^VESPER_IMAGE=.*|VESPER_IMAGE=$value|" "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+	if grep -q '^GLIMMER_IMAGE=' "$ENV_FILE" 2>/dev/null; then
+		sed -i.bak "s|^GLIMMER_IMAGE=.*|GLIMMER_IMAGE=$value|" "$ENV_FILE" && rm -f "$ENV_FILE.bak"
 	else
-		printf 'VESPER_IMAGE=%s\n' "$value" >>"$ENV_FILE"
+		printf 'GLIMMER_IMAGE=%s\n' "$value" >>"$ENV_FILE"
 	fi
 }
 
 unpin_image() {
-	if grep -q '^VESPER_IMAGE=' "$ENV_FILE" 2>/dev/null; then
-		sed -i.bak '/^VESPER_IMAGE=/d' "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+	if grep -q '^GLIMMER_IMAGE=' "$ENV_FILE" 2>/dev/null; then
+		sed -i.bak '/^GLIMMER_IMAGE=/d' "$ENV_FILE" && rm -f "$ENV_FILE.bak"
 	fi
 }
 
@@ -123,7 +123,7 @@ restore_pin() {
 
 # Only this exact shape is ever accepted as an image reference.
 valid_target() {
-	[[ "$1" =~ ^ghcr\.io/autumnsgrove/vesper@sha256:[0-9a-f]{64}$ ]]
+	[[ "$1" =~ ^ghcr\.io/autumnsgrove/glimmer@sha256:[0-9a-f]{64}$ ]]
 }
 
 short() { # sha256:abcdef... -> abcdef123456
@@ -152,7 +152,7 @@ resolve_latest_digest() {
 # is pinned yet. "unknown" if neither works.
 current_digest() {
 	local pinned id
-	pinned="$(env_get VESPER_IMAGE "")"
+	pinned="$(env_get GLIMMER_IMAGE "")"
 	if [[ "$pinned" == *@sha256:* ]]; then
 		printf 'sha256:%s' "${pinned##*@sha256:}"
 		return
@@ -184,7 +184,7 @@ service_running() {
 # failed, which includes the previous image coming up but never becoming healthy: `up` succeeding only
 # means the container was told to start.
 #
-# There is deliberately no "wait for in-flight work" step here, unlike Warbler's upload check. Vesper has
+# There is deliberately no "wait for in-flight work" step here, unlike Warbler's upload check. Glimmer has
 # no uploads, text lives in the database rather than in a request, and audio is disposable: a chapter
 # interrupted by a restart is finished by the next queue run, and no segment is paid for twice because a
 # segment is addressed by its text and specification (D10). When S1 or later puts real work in flight,
@@ -206,7 +206,7 @@ rollback_container() {
 		for _ in $(seq 1 "$HEALTH_POLLS"); do
 			health="$(docker inspect --format '{{.State.Health.Status}}' "$id" 2>/dev/null || echo unknown)"
 			if [ "$health" = "healthy" ] || [ "$health" = "unhealthy" ]; then break; fi
-			sleep "${VESPER_HEALTH_SLEEP:-3}"
+			sleep "${GLIMMER_HEALTH_SLEEP:-3}"
 		done
 		[ "$health" = "healthy" ]
 		return
@@ -240,7 +240,7 @@ fi
 if [ "$HAS_CHECK" = "yes" ] && [ "$HAS_REQUESTED" = "no" ]; then
 	: >"$CMD_LOG"
 	if ! [[ "$TAG" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then
-		echo "VESPER_UPDATE_TAG in .env is not a valid tag name: $TAG" >&2
+		echo "GLIMMER_UPDATE_TAG in .env is not a valid tag name: $TAG" >&2
 		rm -f "$CHECK_FILE"
 		exit 0
 	fi
@@ -257,7 +257,7 @@ fi
 # ---------------------------------------------------------------------------
 # update (a request file, or a bare start from Meridian or by hand)
 
-PREVIOUS_IMAGE="$(env_get VESPER_IMAGE "")"
+PREVIOUS_IMAGE="$(env_get GLIMMER_IMAGE "")"
 SNAPSHOT_TAKEN="no"
 
 finish_failed() { # <detail>
@@ -276,7 +276,7 @@ if [ "$HAS_REQUESTED" = "yes" ]; then
 fi
 
 if ! [[ "$TAG" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then
-	finish_failed "VESPER_UPDATE_TAG in .env is not a valid tag name: $TAG"
+	finish_failed "GLIMMER_UPDATE_TAG in .env is not a valid tag name: $TAG"
 fi
 
 : >"$CMD_LOG"
@@ -295,7 +295,7 @@ if [ "$CURRENT" = "$digest" ]; then
 	rm -f "$REQUESTED_FILE" "$CHECK_FILE"
 	exit 0
 fi
-echo "updating vesper: $(short "$CURRENT") -> $(short "$digest")"
+echo "updating glimmer: $(short "$CURRENT") -> $(short "$digest")"
 
 # Snapshot the database through the running app. Migrations only go forward, so an older version may not
 # understand a newer database; the snapshot is what makes rollback safe. Two cases skip it, both on
@@ -308,7 +308,7 @@ if service_running && [ -f "$DB_FILE" ]; then
 	# rollback, turning a missing snapshot into a stale one. After this, the file existing means this run
 	# wrote it.
 	rm -f "$SNAPSHOT_FILE"
-	if timeout 60 docker compose exec -T "$SERVICE" /app/vesper snapshot 2>&1 | tee "$CMD_LOG"; then
+	if timeout 60 docker compose exec -T "$SERVICE" /app/glimmer snapshot 2>&1 | tee "$CMD_LOG"; then
 		# The exit status is not the promise: the rollback restores this exact file, so a command that
 		# says it succeeded and wrote somewhere else must stop the update now rather than leave a silent
 		# gap in the rollback later.
@@ -334,7 +334,7 @@ if ! timeout 60 docker compose up -d --force-recreate --no-deps "$SERVICE" 2>&1 
 	if rollback_container; then
 		finish_failed "$detail"
 	else
-		finish_failed "update failed AND rollback to the previous image also failed, Vesper may be down right now: $detail"
+		finish_failed "update failed AND rollback to the previous image also failed, Glimmer may be down right now: $detail"
 	fi
 fi
 
@@ -345,7 +345,7 @@ HEALTH="unknown"
 for _ in $(seq 1 "$HEALTH_POLLS"); do
 	HEALTH="$(docker inspect --format '{{.State.Health.Status}}' "$CONTAINER_ID" 2>/dev/null || echo unknown)"
 	if [ "$HEALTH" = "healthy" ] || [ "$HEALTH" = "unhealthy" ]; then break; fi
-	sleep "${VESPER_HEALTH_SLEEP:-3}"
+	sleep "${GLIMMER_HEALTH_SLEEP:-3}"
 done
 
 if [ "$HEALTH" != "healthy" ]; then
@@ -354,7 +354,7 @@ if [ "$HEALTH" != "healthy" ]; then
 	if rollback_container; then
 		finish_failed "$detail"
 	else
-		finish_failed "update failed AND rollback to the previous image also failed, Vesper may be down right now: $detail"
+		finish_failed "update failed AND rollback to the previous image also failed, Glimmer may be down right now: $detail"
 	fi
 fi
 

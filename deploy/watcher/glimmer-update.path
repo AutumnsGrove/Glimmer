@@ -1,5 +1,5 @@
 [Unit]
-Description=Start the Vesper update watcher when the app asks for a check or an update
+Description=Start the Glimmer update watcher when the app asks for a check or an update
 
 [Path]
 # The app writes one of these files. The watcher deletes them on every exit path, so this is an edge
@@ -7,7 +7,7 @@ Description=Start the Vesper update watcher when the app asks for a check or an 
 # S1, and until then the watcher is started by hand or by Meridian (docs/UPDATE.md).
 PathExists=@INSTALL_DIR@/update-signal/check
 PathExists=@INSTALL_DIR@/update-signal/requested
-Unit=vesper-update.service
+Unit=glimmer-update.service
 
 [Install]
 WantedBy=multi-user.target

@@ -184,7 +184,7 @@ func (f *HTTP) Fetch(ctx context.Context, raw string) (Link, error) {
 	if err != nil {
 		return Link{}, fmt.Errorf("%w: %w", ErrBadLink, err)
 	}
-	req.Header.Set("User-Agent", "vesper/ingest")
+	req.Header.Set("User-Agent", "glimmer/ingest")
 	req.Header.Set("Accept", "text/html,application/xhtml+xml")
 
 	resp, err := f.client.Do(req)

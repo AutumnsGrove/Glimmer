@@ -15,8 +15,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/AutumnsGrove/vesper/internal/human"
-	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/human"
+	"github.com/AutumnsGrove/glimmer/internal/store"
 )
 
 // Status is the outcome of one check. Fail is the only one that changes the exit code; a warning is something
@@ -49,7 +49,7 @@ type Options struct {
 	DataDir string
 
 	// Env is the process environment as a name to value map. main builds it from os.Environ; a test
-	// supplies one directly, which is also how the "VESPER_TOKEN_*" names are found without guessing.
+	// supplies one directly, which is also how the "GLIMMER_TOKEN_*" names are found without guessing.
 	Env map[string]string
 
 	// MinFreeBytes is the disk floor. Below this the reading pane runs out of room mid-chapter.
@@ -61,13 +61,13 @@ type Options struct {
 const defaultMinFree = 2 << 30 // 2 GiB
 
 // voiceBoxVar is the address list of the voice boxes (docs/INSTALL.md), the first config the binary reads.
-const voiceBoxVar = "VESPER_TTS_URL"
+const voiceBoxVar = "GLIMMER_TTS_URL"
 
 // secretVars are the names doctor reports presence for, in the order they appear. A value is never printed.
 var secretVars = []string{
-	"VESPER_TTS_URL",
-	"VESPER_TTS_KEY",
-	"VESPER_OPENROUTER_KEY",
+	"GLIMMER_TTS_URL",
+	"GLIMMER_TTS_KEY",
+	"GLIMMER_OPENROUTER_KEY",
 }
 
 // Run performs every check and returns them in report order. It returns an error only for a failure that
@@ -109,7 +109,7 @@ func checkDataDir(dir string) (Check, bool) {
 		return Check{
 			Name:   "data",
 			Status: Fail,
-			Detail: "no VESPER_DATA_DIR; the library has nowhere to live",
+			Detail: "no GLIMMER_DATA_DIR; the library has nowhere to live",
 		}, false
 	}
 	info, err := os.Stat(dir)
@@ -130,11 +130,11 @@ func checkDataDir(dir string) (Check, bool) {
 	// Writing a file and removing it is the only honest test of writability: a mode bit lies when the
 	// directory is owned by someone else, and a full disk also fails here.
 	probe := filepath.Join(dir, ".doctor-write-test")
-	if err := os.WriteFile(probe, []byte("vesper doctor\n"), store.FileMode); err != nil {
+	if err := os.WriteFile(probe, []byte("glimmer doctor\n"), store.FileMode); err != nil {
 		return Check{
 			Name:   "data",
 			Status: Fail,
-			Detail: fmt.Sprintf("%s is not writable: %v (check the owner and the VESPER_UID the container runs as)", dir, err),
+			Detail: fmt.Sprintf("%s is not writable: %v (check the owner and the GLIMMER_UID the container runs as)", dir, err),
 		}, false
 	}
 	if err := os.Remove(probe); err != nil {
@@ -211,7 +211,7 @@ func checkDatabase(ctx context.Context, dir string, dirOK bool) (Check, *store.S
 		return Check{
 			Name:   "database",
 			Status: Fail,
-			Detail: fmt.Sprintf("%s has schema %d, this build knows %d: it was written by a newer Vesper, so this build refuses to use it", path, applied, known),
+			Detail: fmt.Sprintf("%s has schema %d, this build knows %d: it was written by a newer Glimmer, so this build refuses to use it", path, applied, known),
 		}, s
 	case applied < known:
 		return Check{
@@ -292,16 +292,16 @@ func checkConfig(env map[string]string) Check {
 			// Without it the library still opens and reads, but narration depends on the paid fallback, which
 			// costs money. That is worth a warning and not a failure: the box may be read-only on purpose.
 			detail := name + " missing (no voice box, so nothing can be narrated)"
-			if strings.TrimSpace(env["VESPER_OPENROUTER_KEY"]) != "" {
+			if strings.TrimSpace(env["GLIMMER_OPENROUTER_KEY"]) != "" {
 				detail = name + " missing (no voice box; narration would use the paid fallback)"
 			}
 			parts = append(parts, detail)
 			if status == OK {
 				status = Warn
 			}
-		case !ok && name == "VESPER_TTS_KEY":
+		case !ok && name == "GLIMMER_TTS_KEY":
 			parts = append(parts, name+" missing (optional: no key is sent to the voice boxes)")
-		case !ok && name == "VESPER_OPENROUTER_KEY":
+		case !ok && name == "GLIMMER_OPENROUTER_KEY":
 			parts = append(parts, name+" missing (optional: no paid fallback when both voice boxes are asleep)")
 		case !ok:
 			parts = append(parts, name+" missing (not used yet)")
@@ -322,7 +322,7 @@ func checkConfig(env map[string]string) Check {
 func tokenNames(env map[string]string) []string {
 	var names []string
 	for name := range env {
-		if strings.HasPrefix(name, "VESPER_TOKEN_") {
+		if strings.HasPrefix(name, "GLIMMER_TOKEN_") {
 			names = append(names, name)
 		}
 	}
@@ -334,7 +334,7 @@ func tokenNames(env map[string]string) []string {
 // it in its Detail, because a report that only names the problem is half a report.
 func Report(version, dataDir string, checks []Check) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "vesper doctor %s (data: %s)\n", version, dataDir)
+	fmt.Fprintf(&b, "glimmer doctor %s (data: %s)\n", version, dataDir)
 	for _, c := range checks {
 		fmt.Fprintf(&b, "%-5s %-9s %s\n", c.Status, c.Name, c.Detail)
 	}

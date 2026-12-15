@@ -1,5 +1,5 @@
 [Unit]
-Description=Vesper update watcher heartbeat (one-shot)
+Description=Glimmer update watcher heartbeat (one-shot)
 After=network-online.target
 StartLimitIntervalSec=0
 

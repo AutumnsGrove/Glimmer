@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AutumnsGrove/vesper/internal/update"
+	"github.com/AutumnsGrove/glimmer/internal/update"
 )
 
 func TestTheSystemEndpointSaysTheBuildAndWhetherUpdatesAreConfigured(t *testing.T) {

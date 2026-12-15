@@ -115,8 +115,8 @@ function png(bytes: Buffer): Png {
 
 describe('the manifest', () => {
   it('names the app and installs as its own window', () => {
-    assert.equal(manifest.name, 'Vesper');
-    assert.equal(manifest.short_name, 'Vesper');
+    assert.equal(manifest.name, 'Glimmer');
+    assert.equal(manifest.short_name, 'Glimmer');
     assert.equal(manifest.start_url, '/');
     assert.equal(manifest.scope, '/');
     assert.equal(manifest.display, 'standalone');

@@ -238,7 +238,7 @@ Each entry also carries its own catalogue row, because they are not all the same
 
 The app's half of the update handshake (D20, D42). The app never calls GHCR, never touches Docker and never
 changes what the box runs: it writes one of two signal files and reads the three the host watcher leaves.
-Every file is written to a temporary name and renamed into place. `VESPER_SIGNAL_DIR` names the folder; empty
+Every file is written to a temporary name and renamed into place. `GLIMMER_SIGNAL_DIR` names the folder; empty
 means updates are managed on the box, and the Settings screen says so.
 
 | | |

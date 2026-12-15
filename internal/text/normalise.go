@@ -1,4 +1,4 @@
-// Package text owns the one string every offset in Vesper points into, and the spoken form that is sent
+// Package text owns the one string every offset in Glimmer points into, and the spoken form that is sent
 // to a voice.
 //
 // There are two strings and one map, on purpose:

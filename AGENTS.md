@@ -62,10 +62,10 @@ machine, and the highlight pill color is a setting, never a constant.
 ```bash
 make check          # everything CI requires: fmt, vet, lint, test -race, nocgo, scripts, web check
 make check-fast     # the pre-commit subset: fmt, vet, the Go tests
-make build          # the binary with the frontend embedded, into bin/vesper
+make build          # the binary with the frontend embedded, into bin/glimmer
 make run            # run from source on 127.0.0.1:8900
 make web            # the frontend alone, into web/build
-make docker         # the image for this machine, into vesper:local
+make docker         # the image for this machine, into glimmer:local
 make clean          # remove build output, keeping web/build/.gitkeep
 ```
 

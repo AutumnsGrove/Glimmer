@@ -210,7 +210,7 @@ async function text(path: string): Promise<string> {
   try {
     res = await fetch(`/api/v1${path}`);
   } catch {
-    throw new ApiError(0, 'Vesper cannot be reached. Check your connection and try again.');
+    throw new ApiError(0, 'Glimmer cannot be reached. Check your connection and try again.');
   }
   if (!res.ok) {
     const data = await res.json().catch(() => null);
@@ -226,7 +226,7 @@ async function deleteDocument(id: string, confirm = false): Promise<DeleteResult
       method: 'DELETE',
     });
   } catch {
-    throw new ApiError(0, 'Vesper cannot be reached. Check your connection and try again.');
+    throw new ApiError(0, 'Glimmer cannot be reached. Check your connection and try again.');
   }
   if (res.status === 204) return { removed: true };
   const data = await res.json().catch(() => null);
@@ -260,7 +260,7 @@ async function upload<T>(path: string, file: File): Promise<T> {
       body: file,
     });
   } catch {
-    throw new ApiError(0, 'Vesper cannot be reached. Check your connection and try again.');
+    throw new ApiError(0, 'Glimmer cannot be reached. Check your connection and try again.');
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
@@ -279,7 +279,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(0, 'Vesper cannot be reached. Check your connection and try again.');
+    throw new ApiError(0, 'Glimmer cannot be reached. Check your connection and try again.');
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);

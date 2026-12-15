@@ -1,8 +1,8 @@
-# Vesper
+# Glimmer
 
 **A book that reads to you, and shows you where it is.**
 
-Vesper turns anything you are reading into clean text, narrates it in a voice you chose, and moves a
+Glimmer turns anything you are reading into clean text, narrates it in a voice you chose, and moves a
 highlight over each word as the audio plays, so you can read and listen at the same time.
 
 It is a personal tool, not a service. One library, one reader, on a small box in the corner, reachable
@@ -10,7 +10,7 @@ over Tailscale.
 
 **Status:** stage 3, the data layer. CI publishes the image, the box pulls it by digest, a host-side
 watcher moves it to a new digest and rolls back when the new one is not healthy, and `tailscale serve` is
-the way in from the tailnet. SQLite opens, migrates and snapshots itself, and `vesper doctor` reports on
+the way in from the tailnet. SQLite opens, migrates and snapshots itself, and `glimmer doctor` reports on
 the installation. The binary still serves a placeholder page and a `/healthz`; the reading pane is the
 next thing built. `PLAN.md` is the source of truth for what and why.
 
@@ -35,13 +35,13 @@ that no plan change can take the reading away again.
 
 ```bash
 make check     # everything CI requires
-make build     # the frontend, embedded, into bin/vesper
+make build     # the frontend, embedded, into bin/glimmer
 make run       # 127.0.0.1:8900
 ```
 
 On the box it is a container instead: `deploy/install.sh` pulls the image CI published and starts it on
 `127.0.0.1:8900` behind `tailscale serve` (`docs/INSTALL.md`). After that, `sudo systemctl start
-vesper-update.service` moves it to whatever CI published last, and puts the previous one back if the new
+glimmer-update.service` moves it to whatever CI published last, and puts the previous one back if the new
 one is not healthy (`docs/UPDATE.md`).
 
 The frontend is a SvelteKit app built with `adapter-static` and carried inside the binary, so there is
@@ -51,7 +51,7 @@ the rest.
 ## Layout
 
 ```
-cmd/vesper/        thin entrypoint: flags, signals, the loopback refusal
+cmd/glimmer/       thin entrypoint: flags, signals, the loopback refusal
 internal/          the work: text (the canonical string and its spoken sidecar), serve today;
                    ingest, chunk, synth, align and store as they arrive
 web/               SvelteKit, adapter-static, built into the binary

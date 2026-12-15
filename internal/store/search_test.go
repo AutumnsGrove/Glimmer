@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/store"
 )
 
 // searchDoc is a one-chapter document whose sentences are the given texts, laid out in one string.

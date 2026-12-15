@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/store"
 )
 
 func annotation(id string, start, end int, quote, color string) store.Annotation {

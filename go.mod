@@ -1,4 +1,4 @@
-module github.com/AutumnsGrove/vesper
+module github.com/AutumnsGrove/glimmer
 
 go 1.27.4
 

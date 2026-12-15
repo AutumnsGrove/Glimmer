@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/store"
 )
 
 // saveDoc stores a document the test built, the way ingest will, so an annotation has a real text and
@@ -202,7 +202,7 @@ func TestAnnotationsOutsideAChapterSpanAreStillExported(t *testing.T) {
 	rec := w.do(t, http.MethodGet, "/api/v1/documents/"+id+"/annotations.md", "")
 	wantStatus(t, rec, http.StatusOK)
 	got := rec.Body.String()
-	for _, id := range []string{"vesper: break0000000000", "vesper: past00000000000"} {
+	for _, id := range []string{"glimmer: break0000000000", "glimmer: past00000000000"} {
 		if !strings.Contains(got, id) {
 			t.Errorf("export dropped %q:\n%s", id, got)
 		}

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/AutumnsGrove/vesper/internal/update"
-	"github.com/AutumnsGrove/vesper/internal/version"
+	"github.com/AutumnsGrove/glimmer/internal/update"
+	"github.com/AutumnsGrove/glimmer/internal/version"
 )
 
 // signal is the update handshake, or an unconfigured one when the app has no folder. A checkout has none,
@@ -67,7 +67,7 @@ func (a *API) updateError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, update.ErrNotConfigured):
 		writeError(w, http.StatusServiceUnavailable,
-			"updates are managed on the box: this app has no update folder (set VESPER_SIGNAL_DIR)")
+			"updates are managed on the box: this app has no update folder (set GLIMMER_SIGNAL_DIR)")
 	case errors.Is(err, update.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable,
 			"the update folder is not there: check that the container mounts update-signal (docs/INSTALL.md)")

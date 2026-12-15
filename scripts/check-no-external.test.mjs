@@ -12,7 +12,7 @@ import { scan } from './check-no-external.mjs';
 const roots = [];
 
 async function fixture(files) {
-  const root = await mkdtemp(join(tmpdir(), 'vesper-guard-'));
+  const root = await mkdtemp(join(tmpdir(), 'glimmer-guard-'));
   roots.push(root);
   for (const [name, body] of Object.entries(files)) {
     const path = join(root, name);
@@ -31,7 +31,7 @@ describe('check-no-external', () => {
     const root = await fixture({
       'index.html':
         '<link rel="icon" href="/favicon.svg"><script src="/_app/start.js" type="module"></script>',
-      '_app/start.js': 'console.log("vesper")',
+      '_app/start.js': 'console.log("glimmer")',
       '_app/app.css': 'body { background: url("/bg.png") }',
     });
 

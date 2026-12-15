@@ -1,10 +1,10 @@
 # Voice box
 
 Kokoro on the Air, speaking the OpenAI audio shape, with the word timings the
-model already knows. This is the first entry in Vesper's voice chain and the
+model already knows. This is the first entry in Glimmer's voice chain and the
 only one that returns timings without deriving them.
 
-It is a separate process on a separate machine from the app itself. The Vesper
+It is a separate process on a separate machine from the app itself. The Glimmer
 binary stays one Go binary on the potato; this runs on whichever Mac is awake.
 
 ## Why not Kokoro-FastAPI
@@ -27,9 +27,9 @@ voicebox/deploy/install.sh --uninstall
 ```
 
 That is the normal way to run it. The installer builds a deployed copy at
-`~/Vesper/voicebox` with its own venv, installs a LaunchAgent at
-`~/Library/LaunchAgents/com.autumn.vesper-voicebox.plist`, and starts it at login. The log
-is `~/Library/Logs/vesper-voicebox.log`. `make voicebox-install` from the repository root does
+`~/Glimmer/voicebox` with its own venv, installs a LaunchAgent at
+`~/Library/LaunchAgents/com.autumn.glimmer-voicebox.plist`, and starts it at login. The log
+is `~/Library/Logs/glimmer-voicebox.log`. `make voicebox-install` from the repository root does
 the same thing.
 
 For development, the checkout's venv is enough and nothing is installed:
@@ -38,26 +38,26 @@ For development, the checkout's venv is enough and nothing is installed:
 cd voicebox
 uv venv --python 3.13
 uv pip install -e '.[dev]'
-.venv/bin/vesper-voicebox --host 127.0.0.1 --port 8880
+.venv/bin/glimmer-voicebox --host 127.0.0.1 --port 8880
 ```
 
 Bind loopback and put it on the tailnet with `tailscale serve`; a voice box that listens on `0.0.0.0`
 is a voice box that will one day be found. The Air serves it at
 `https://autumns-macbook-air-2.taild95077.ts.net:8880` (tailnet only, TLS from Tailscale), which is
-what `VESPER_TTS_URL` will point at.
+what `GLIMMER_TTS_URL` will point at.
 
 **A second Mac.** The installer is the same and the port is the same. The mini came up on 2026-12-11 as
-`https://mini.taild95077.ts.net:8880` with the same `tailscale serve` line, and `VESPER_TTS_URL` lists both,
+`https://mini.taild95077.ts.net:8880` with the same `tailscale serve` line, and `GLIMMER_TTS_URL` lists both,
 Air first (`docs/spikes/2026-12-11-mini-voicebox.md`). One difference is worth knowing: the installer builds
-its venv at `~/Vesper/voicebox/.venv`, so a checkout needs its own `uv venv --python 3.13 && uv pip install -e
+its venv at `~/Glimmer/voicebox/.venv`, so a checkout needs its own `uv venv --python 3.13 && uv pip install -e
 '.[dev]'` before `make voicebox-test` will run there.
 
-## Why the service is deployed to ~/Vesper, not run from the checkout
+## Why the service is deployed to ~/Glimmer, not run from the checkout
 
 macOS protects `~/Documents`, `~/Desktop` and `~/Downloads`, and a launchd job is not a terminal. A job
 started from the development checkout cannot read its own venv (`Operation not permitted:
 .venv/pyvenv.cfg`) even though the identical command works when run by hand. So the installer copies
-the package into a venv at `~/Vesper/voicebox` — outside the protected folders — and installs it
+the package into a venv at `~/Glimmer/voicebox` — outside the protected folders — and installs it
 non-editably; an editable install would leave a `.pth` pointing back into `~/Documents`.
 
 Two smaller things the installer does because launchd will not:
@@ -116,12 +116,12 @@ Same request. Returns:
 ```
 
 `start` and `end` are character offsets into the `text` field, which is the
-request `input` echoed back. They are the coordinates Vesper's canonical text
+request `input` echoed back. They are the coordinates Glimmer's canonical text
 model uses, so the caller never has to re-derive which word a timestamp
 belongs to.
 
 Timings are **native**: they come from the model's duration predictor, not from
-a forced alignment or a syllable estimate. `derived: false` in Vesper's schema.
+a forced alignment or a syllable estimate. `derived: false` in Glimmer's schema.
 
 ## The two things the chapter assembler depends on
 
@@ -145,7 +145,7 @@ Segments can be concatenated frame-wise and the result stays valid audio
   block a whole chapter on the network. `/v1/audio/voices` reports the cache.
 - **Synthesis is not deterministic.** The same text and voice give the same
   duration and the same timings but a different waveform, run to run. Dedupe is
-  fine because Vesper addresses a segment by `sha256(text + spec)` and never by
+  fine because Glimmer addresses a segment by `sha256(text + spec)` and never by
   a hash of the audio, but a re-render is a *different recording*, not the same
   one again. That is the measured reason the vault keeps everything (D9).
 - `mlx-audio` is not used here: its `Kokoro-82M-8bit` port fails to load under

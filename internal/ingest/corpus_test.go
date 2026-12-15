@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/text"
+	"github.com/AutumnsGrove/glimmer/internal/text"
 )
 
 type textChapter = text.Chapter
@@ -18,9 +18,9 @@ var textAssemble = text.Assemble
 // The books are Autumn's library and are not in the repository: this is a live check in the sense
 // docs/TESTING.md uses, so it skips unless the folder is there. `make ingest-corpus` runs it.
 func TestCorpus(t *testing.T) {
-	dir := os.Getenv("VESPER_EPUB_CORPUS")
+	dir := os.Getenv("GLIMMER_EPUB_CORPUS")
 	if dir == "" {
-		t.Skip("no VESPER_EPUB_CORPUS; `make ingest-corpus` sets it")
+		t.Skip("no GLIMMER_EPUB_CORPUS; `make ingest-corpus` sets it")
 	}
 	books, err := filepath.Glob(filepath.Join(dir, "*.epub"))
 	if err != nil {

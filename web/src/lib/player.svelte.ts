@@ -604,9 +604,9 @@ export class Player {
     if (typeof MediaMetadata === 'undefined') return;
     const c = this.doc && this.doc.chapters.length > 1 ? this.doc.chapters[this.chapter] : null;
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: this.doc?.title ?? 'Vesper',
+      title: this.doc?.title ?? 'Glimmer',
       artist: c ? chapterTitle(c) : '',
-      album: 'Vesper',
+      album: 'Glimmer',
     });
   }
 

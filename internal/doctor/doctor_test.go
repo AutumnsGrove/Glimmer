@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/doctor"
-	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/doctor"
+	"github.com/AutumnsGrove/glimmer/internal/store"
 )
 
 // newInstall creates a data directory with a migrated database, the state a working box is in.
@@ -65,7 +65,7 @@ func TestAWorkingInstallIsAllGreen(t *testing.T) {
 	checks := run(t, doctor.Options{
 		Version:      "r1.abc1234",
 		DataDir:      dir,
-		Env:          map[string]string{"VESPER_TTS_URL": "https://voicebox.invalid:8880"},
+		Env:          map[string]string{"GLIMMER_TTS_URL": "https://voicebox.invalid:8880"},
 		MinFreeBytes: 1,
 	})
 	if doctor.Failed(checks) {
@@ -90,7 +90,7 @@ func TestNoDataDirectoryFails(t *testing.T) {
 		t.Fatal("an unset data directory passed")
 	}
 	data := byName(t, checks, "data")
-	if !strings.Contains(data.Detail, "VESPER_DATA_DIR") {
+	if !strings.Contains(data.Detail, "GLIMMER_DATA_DIR") {
 		t.Errorf("data detail %q does not name the variable to set", data.Detail)
 	}
 }
@@ -164,11 +164,11 @@ func TestSecretsAreReportedButNeverPrinted(t *testing.T) {
 		DataDir:      dir,
 		MinFreeBytes: 1,
 		Env: map[string]string{
-			"VESPER_TTS_URL":        "https://voicebox.invalid:8880",
-			"VESPER_TTS_KEY":        secret,
-			"VESPER_OPENROUTER_KEY": "",
-			"VESPER_TOKEN_HARBOR":   secret,
-			"VESPER_SOMETHING_ELSE": "not a secret",
+			"GLIMMER_TTS_URL":        "https://voicebox.invalid:8880",
+			"GLIMMER_TTS_KEY":        secret,
+			"GLIMMER_OPENROUTER_KEY": "",
+			"GLIMMER_TOKEN_HARBOR":   secret,
+			"GLIMMER_SOMETHING_ELSE": "not a secret",
 		},
 	})
 	report := doctor.Report("dev", dir, checks)
@@ -180,16 +180,16 @@ func TestSecretsAreReportedButNeverPrinted(t *testing.T) {
 		t.Errorf("an empty secret is %s, want warn", config.Status)
 	}
 	for _, want := range []string{
-		"VESPER_TTS_URL present",
-		"VESPER_TTS_KEY present",
-		"VESPER_OPENROUTER_KEY empty",
-		"VESPER_TOKEN_HARBOR present",
+		"GLIMMER_TTS_URL present",
+		"GLIMMER_TTS_KEY present",
+		"GLIMMER_OPENROUTER_KEY empty",
+		"GLIMMER_TOKEN_HARBOR present",
 	} {
 		if !strings.Contains(config.Detail, want) {
 			t.Errorf("config detail %q does not contain %q", config.Detail, want)
 		}
 	}
-	if strings.Contains(config.Detail, "VESPER_SOMETHING_ELSE") {
+	if strings.Contains(config.Detail, "GLIMMER_SOMETHING_ELSE") {
 		t.Error("config reported a variable it does not own")
 	}
 }
@@ -199,10 +199,10 @@ func TestReportCounts(t *testing.T) {
 	dir := newInstall(t)
 	checks := run(t, doctor.Options{
 		Version: "r9.test", DataDir: dir, MinFreeBytes: 1,
-		Env: map[string]string{"VESPER_TTS_URL": "https://voicebox.invalid:8880"},
+		Env: map[string]string{"GLIMMER_TTS_URL": "https://voicebox.invalid:8880"},
 	})
 	report := doctor.Report("r9.test", dir, checks)
-	if !strings.Contains(report, "vesper doctor r9.test (data: "+dir+")") {
+	if !strings.Contains(report, "glimmer doctor r9.test (data: "+dir+")") {
 		t.Errorf("report header missing: %q", report)
 	}
 	if !strings.Contains(report, "5 checks: 5 ok, 0 warn, 0 failed") {
@@ -278,7 +278,7 @@ func TestNoVoiceBoxIsAWarningNotAFailure(t *testing.T) {
 	if config.Status != doctor.Warn {
 		t.Errorf("config is %s, want warn", config.Status)
 	}
-	for _, want := range []string{"VESPER_TTS_URL missing", "nothing can be narrated", "VESPER_TTS_KEY missing (optional"} {
+	for _, want := range []string{"GLIMMER_TTS_URL missing", "nothing can be narrated", "GLIMMER_TTS_KEY missing (optional"} {
 		if !strings.Contains(config.Detail, want) {
 			t.Errorf("config detail %q does not contain %q", config.Detail, want)
 		}

@@ -1,7 +1,7 @@
 [project]
-name = "vesper-voicebox"
+name = "glimmer-voicebox"
 version = "0.1.0"
-description = "Kokoro voice box for Vesper: OpenAI speech shape plus native word timings"
+description = "Kokoro voice box for Glimmer: OpenAI speech shape plus native word timings"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
@@ -17,14 +17,14 @@ dependencies = [
 dev = ["pytest>=8", "httpx>=0.28"]
 
 [project.scripts]
-vesper-voicebox = "vesper_voicebox.__main__:main"
+glimmer-voicebox = "glimmer_voicebox.__main__:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/vesper_voicebox"]
+packages = ["src/glimmer_voicebox"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

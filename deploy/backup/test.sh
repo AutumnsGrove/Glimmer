@@ -53,7 +53,7 @@ T
 #!/usr/bin/env bash
 echo "docker $*" >>"$SB/calls.log"
 case "$*" in
-"compose exec -T vesper /app/vesper snapshot -data /data -out backups/nightly.db")
+"compose exec -T glimmer /app/glimmer snapshot -data /data -out backups/nightly.db")
 	[ "$FAKE_SNAPSHOT_FAIL" = "1" ] && { echo "database is locked"; exit 1; }
 	[ "$FAKE_SNAPSHOT_NOOP" = "1" ] && exit 0
 	mkdir -p "$INST/data/backups"
@@ -104,12 +104,12 @@ echo "a night with a database and no audio yet"
 setup
 run_backup
 check "exits 0" test "$RC" -eq 0
-check "snapshot goes through the container's own subcommand" contains "$SB/calls.log" "compose exec -T vesper /app/vesper snapshot -data /data -out backups/nightly.db"
+check "snapshot goes through the container's own subcommand" contains "$SB/calls.log" "compose exec -T glimmer /app/glimmer snapshot -data /data -out backups/nightly.db"
 check "snapshot does not write the watcher's name" not_contains "$SB/calls.log" "pre-update.db"
-check "uploads today's name to the default remote" contains "$SB/state/uploaded.txt" "r2vesper:vesper-backups/db/vesper-$today.db"
+check "uploads today's name to the default remote" contains "$SB/state/uploaded.txt" "r2glimmer:glimmer-backups/db/glimmer-$today.db"
 check "no audio copy when there is no audio directory" not_contains "$SB/calls.log" "rclone copy "
-check "summary line names the file and the remote" contains "$SB/out.log" "backup ok: vesper-$today.db"
-check "summary names the remote" contains "$SB/out.log" "r2vesper:vesper-backups"
+check "summary line names the file and the remote" contains "$SB/out.log" "backup ok: glimmer-$today.db"
+check "summary names the remote" contains "$SB/out.log" "r2glimmer:glimmer-backups"
 teardown
 
 echo "the audio vault is copied, never synced"
@@ -119,7 +119,7 @@ printf 'mp3' >"$INST/data/audio/ab/abcdef.mp3"
 printf 'mp3' >"$INST/data/audio/ab/123456.mp3"
 run_backup
 check "exits 0" test "$RC" -eq 0
-check "copies data/audio to the remote" contains "$SB/calls.log" "rclone copy --stats-one-line $INST/data/audio r2vesper:vesper-backups/audio"
+check "copies data/audio to the remote" contains "$SB/calls.log" "rclone copy --stats-one-line $INST/data/audio r2glimmer:glimmer-backups/audio"
 check "never syncs (sync would delete evicted segments from the vault)" not_contains "$SB/calls.log" "rclone sync"
 check "counts the segments it copied" contains "$SB/out.log" "2 audio segment(s)"
 teardown
@@ -164,8 +164,8 @@ teardown
 
 echo "a failed listing fails the run instead of quietly skipping retention"
 setup
-export FAKE_REMOTE_LIST="vesper-2026-12-08.db
-vesper-2026-12-09.db"
+export FAKE_REMOTE_LIST="glimmer-2026-12-08.db
+glimmer-2026-12-09.db"
 export FAKE_LSF_FAIL=1
 run_backup
 check "exits non-zero" test "$RC" -ne 0
@@ -191,25 +191,25 @@ teardown
 
 echo "retention keeps the newest N and deletes the oldest first"
 setup
-export VESPER_BACKUP_KEEP=3
-export FAKE_REMOTE_LIST="vesper-2026-12-01.db
-vesper-2026-12-02.db
-vesper-2026-12-03.db
-vesper-2026-12-04.db
-vesper-2026-12-05.db"
+export GLIMMER_BACKUP_KEEP=3
+export FAKE_REMOTE_LIST="glimmer-2026-12-01.db
+glimmer-2026-12-02.db
+glimmer-2026-12-03.db
+glimmer-2026-12-04.db
+glimmer-2026-12-05.db"
 run_backup
 check "exits 0" test "$RC" -eq 0
 check "deletes the two oldest" test "$(wc -l <"$SB/state/deleted.txt" 2>/dev/null | tr -d ' ')" = "2"
-check "the oldest is one of them" contains "$SB/state/deleted.txt" "vesper-2026-12-01.db"
-check "the newest is kept" not_contains "$SB/state/deleted.txt" "vesper-2026-12-05.db"
+check "the oldest is one of them" contains "$SB/state/deleted.txt" "glimmer-2026-12-01.db"
+check "the newest is kept" not_contains "$SB/state/deleted.txt" "glimmer-2026-12-05.db"
 check "summary counts the removals" contains "$SB/out.log" "2 old snapshot(s) removed"
 teardown
 
 echo "retention is a no-op when there are fewer snapshots than the cap"
 setup
-export VESPER_BACKUP_KEEP=30
-export FAKE_REMOTE_LIST="vesper-2026-12-08.db
-vesper-2026-12-09.db"
+export GLIMMER_BACKUP_KEEP=30
+export FAKE_REMOTE_LIST="glimmer-2026-12-08.db
+glimmer-2026-12-09.db"
 run_backup
 check "exits 0" test "$RC" -eq 0
 check "nothing deleted" test ! -e "$SB/state/deleted.txt"
@@ -218,10 +218,10 @@ teardown
 
 echo "the remote comes from .env when it is set there"
 setup
-printf 'VESPER_BACKUP_REMOTE=r2vesper:some-other-bucket/\n' >"$INST/.env"
+printf 'GLIMMER_BACKUP_REMOTE=r2glimmer:some-other-bucket/\n' >"$INST/.env"
 run_backup
 check "exits 0" test "$RC" -eq 0
-check "uses the .env remote, without the trailing slash" contains "$SB/state/uploaded.txt" "r2vesper:some-other-bucket/db/vesper-$today.db"
+check "uses the .env remote, without the trailing slash" contains "$SB/state/uploaded.txt" "r2glimmer:some-other-bucket/db/glimmer-$today.db"
 teardown
 
 echo "a host with no rclone says so instead of half-running"

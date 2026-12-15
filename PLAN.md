@@ -1,8 +1,8 @@
-# Vesper
+# Glimmer
 
 **A book that reads to you, and shows you where it is.**
 
-Vesper turns any medium into clean text, narrates it in a voice you chose, and moves a highlight over
+Glimmer turns any medium into clean text, narrates it in a voice you chose, and moves a highlight over
 each word as the audio plays. You read and listen at the same time, which is the thing that makes
 reading possible on a bad attention day.
 
@@ -12,9 +12,9 @@ Go; only OmniParser's golden fixtures are uncollected. S4, the voice box, has bo
 paid fallback and parts for long chapters; the catalogue editor, re-narrate a chapter and the failover
 drill are left. S5, the vault, and S6, a consumer, have not started. S8 is an idea, and S9's spike is done
 with its design next. The plan is still the source of truth for **what** and **why**.
-**Repo:** [github.com/AutumnsGrove/vesper](https://github.com/AutumnsGrove/vesper), public, MIT
+**Repo:** [github.com/AutumnsGrove/glimmer](https://github.com/AutumnsGrove/glimmer), public, MIT
 **Port:** 8900, reserved 2026-12-07. Loopback only; `tailscale serve` is the only way in.
-**Box doc:** [homelab/docs/vesper.md](https://github.com/AutumnsGrove/homelab/blob/main/docs/vesper.md)
+**Box doc:** [homelab/docs/glimmer.md](https://github.com/AutumnsGrove/homelab/blob/main/docs/glimmer.md)
 
 ---
 
@@ -39,10 +39,11 @@ when I want a better voice for one chapter.
 
 Copied from `homelab/docs/project-start.md` §4, every line answered.
 
-- **Name:** Vesper. *Vesper* is evening, and the evening office that is read aloud.
+- **Name:** Glimmer, the working name Vesper until 2026-12-13 (#80). A glimmer is a small light in the
+  dark, which is what the reading pane is for.
 - **One sentence:** For Autumn, it turns anything she is reading into clean text, narrates it, and
   highlights each word in sync so she can read and listen at once.
-- **Homelab doc:** `homelab/docs/vesper.md`
+- **Homelab doc:** `homelab/docs/glimmer.md`
 - **Port:** 8900 (verified unallocated in the port map 2026-12-07; **still to be verified free on the
   box at install** — ochre took 8898 and Polaris holds 8899)
 - **Backend:** Go. One static binary, `CGO_ENABLED=0`, the SvelteKit build embedded with `go:embed`.
@@ -51,7 +52,7 @@ Copied from `homelab/docs/project-start.md` §4, every line answered.
 - **Data:** the **text**, the **reading position** and the **audio** are all irreplaceable now. Text,
   chapter boundaries, resume positions, bookmarks and notes, plus every rendered segment of audio in
   the vault. Nothing that cost money or a slow Mac-minutes to produce is ever treated as scratch.
-- **Backup:** its own R2 bucket, `vesper-backups` (does not exist yet). Nightly: SQLite snapshot, the
+- **Backup:** its own R2 bucket, `glimmer-backups` (does not exist yet). Nightly: SQLite snapshot, the
   document text, and **every segment of audio**, because the vault is the point. 30 days of document
   versions, audio kept indefinitely, restore drilled before it counts.
 - **Exposure:** loopback + `tailscale serve`. No exception.
@@ -59,8 +60,8 @@ Copied from `homelab/docs/project-start.md` §4, every line answered.
   token instead, one per consumer, so Harbor can ask for audio without pretending to be a browser.
 - **Outbound calls:** `openrouter.ai` (optional, text-to-speech), the local voice box on the tailnet
   (optional), R2 for the vault, nothing else. No telemetry, no font CDN, no analytics.
-- **Secrets:** `VESPER_OPENROUTER_KEY`, `VESPER_TTS_URL`, `VESPER_TTS_KEY`, `VESPER_TOKEN_<CONSUMER>`,
-  the R2 credentials. In `~/Vesper/.env`, mode `0600`. `doctor` reports present/empty/missing and
+- **Secrets:** `GLIMMER_OPENROUTER_KEY`, `GLIMMER_TTS_URL`, `GLIMMER_TTS_KEY`, `GLIMMER_TOKEN_<CONSUMER>`,
+  the R2 credentials. In `~/Glimmer/.env`, mode `0600`. `doctor` reports present/empty/missing and
   never a value.
 - **Models:** speech models only, via an OpenAI-compatible `/v1/audio/speech`. No LLM in the reading
   path, and no agent runtime in it either: see D12.
@@ -250,7 +251,7 @@ answer:
 4. piper on the potato     (free, works with the internet down, worst voice)       $0
 ```
 
-The two Macs are the same thing twice: Vesper's voice box on the tailnet (D14). They are separate rows
+The two Macs are the same thing twice: Glimmer's voice box on the tailnet (D14). They are separate rows
 only because they come and go on different schedules, and the Air is the one that is usually awake. The
 Air runs it as a launchd LaunchAgent at login and serves it tailnet-only at
 `https://autumns-macbook-air-2.taild95077.ts.net:8880`, so the one dependency in the free path that
@@ -361,7 +362,7 @@ jobs(id, doc_id, chunk_id, state, attempts, last_error, claimed_at)
   fills in.
 - `assemblies` is a **derived cache** of the concatenated chapter MP3, keyed by the ordered set of
   segment ids. Cheap to lose, cheap to rebuild.
-- Audio blobs live at `~/Vesper/data/audio/<hash[0:2]>/<hash>.mp3`. Hashed directories, no
+- Audio blobs live at `~/Glimmer/data/audio/<hash[0:2]>/<hash>.mp3`. Hashed directories, no
   per-document folders, so a segment shared by two documents is not duplicated.
 
 ---
@@ -423,14 +424,14 @@ silently orphaned.
 
 ## The API, and the services it feeds
 
-Vesper is a narration service that happens to ship a player. The player is the **first client of the
+Glimmer is a narration service that happens to ship a player. The player is the **first client of the
 public API**, not a special case with a private path behind it: the SvelteKit app calls the same
 `/api/v1/...` endpoints any other service would call. That is the whole reason the API can be trusted
 with a stranger's consumer later (D11).
 
 Harbor already does the hard part of this problem — it saves a link and extracts its text for search.
 Readwise Reader sells exactly this combination (saved reading, narrated with a word cursor) at about
-$20 a month. Here, Harbor already has the library and Vesper already has the player, and they are on
+$20 a month. Here, Harbor already has the library and Glimmer already has the player, and they are on
 the same box.
 
 ```
@@ -456,7 +457,7 @@ GET    /healthz                          status and version only
 | The player, in a browser | `Tailscale-User-Login`, required | same identity lock as every other service here |
 | Another service on the box | `Authorization: Bearer <token>` | Harbor should not have to forge a browser header |
 
-Tokens are per consumer (`VESPER_TOKEN_HARBOR`), stored as a hash, revocable in one command, and
+Tokens are per consumer (`GLIMMER_TOKEN_HARBOR`), stored as a hash, revocable in one command, and
 logged as the consumer name rather than the token. Loopback and tailnet only; `/healthz` stays exempt
 from both doors so probes still work.
 
@@ -466,7 +467,7 @@ creating a second one, and `narrate` with a spec that is already in the vault re
 segments without spending anything. Saving the same article twice costs nothing and creates nothing.
 
 **Consumers, in order.** Harbor is next, and the surface it uses is deliberately undecided: the
-options are an API call plus its own small player, an iframe onto a Vesper `/embed/{id}` route that
+options are an API call plus its own small player, an iframe onto a Glimmer `/embed/{id}` route that
 hands it the full read-along player for one line of markup, or a link out. Polaris after that, and
 whatever it wants is likely "narrate this search result", which is the same three endpoints. Until
 then, nothing is wired and the player is the only consumer, which is the cheapest way to have a
@@ -483,16 +484,16 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | # | Stage | What it is | Status |
 |---|---|---|---|
 | X1 | Spike | Hit the Air's voice box and OpenRouter from Go, confirm the timestamp shapes, and get one paragraph highlighting against real audio in a throwaway page | done |
-| 0 | Skeleton | `cmd/vesper`, `internal/`, `web/`, embed placeholder, Makefile, lint, CI, the five docs | done |
+| 0 | Skeleton | `cmd/glimmer`, `internal/`, `web/`, embed placeholder, Makefile, lint, CI, the five docs | done |
 | 1 | A way in | compose, Dockerfile, `install.sh`, `/healthz` with two fields | done |
 | 2 | Update handshake | watcher copied from Warbler, digest pin, snapshot, rollback, `result` on every update run | done |
 | 3 | Data layer | schema, migrations, `snapshot` subcommand, `doctor` | done |
-| 4 | Meridian | tile, control target, observed unit, two post-boot checks, `homelab/docs/vesper.md` | done |
+| 4 | Meridian | tile, control target, observed unit, two post-boot checks, `homelab/docs/glimmer.md` | done |
 | 5 | Backups | nightly R2, prune, restore drill | done |
 | S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | done: the backend (`docs/API.md`), the reading pane and transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader, bookmarks (D37), annotations (S7, D38, D39), the laptop shelf with delete (D40), the mini player and the phone's bottom navigation (D41), Settings and the app side of the update handshake (D42), and the audit: every screen and sheet at 390, 1024 and 1440, axe with no serious or critical violations, the 44 px sweep, 320 px and 200% text with no overflow, and visible focus rings |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md, epub and url done; url is a hand-written `x/net/html` pass, chosen after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | done: add, list and resume across devices; bookmarks (D37); the laptop's cover shelf, detail panel and measured delete dialog (U3, D40) |
-| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`VESPER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `VESPER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the parts for chapters past the fallback's context are in (D15, D35: migration 0005, shipped parts with one timeline); the catalogue editor, re-narrate a chapter and the failover drill are left |
+| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`GLIMMER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `GLIMMER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the parts for chapters past the fallback's context are in (D15, D35: migration 0005, shipped parts with one timeline); the catalogue editor, re-narrate a chapter and the failover drill are left |
 | S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started |
 | S6 | A consumer | Harbor gets audio through the same v1 API. Surface deliberately undecided | not started |
 | R | Release | `v1.0.0` on a green main, notes, digest | not started |
@@ -508,7 +509,7 @@ Everything at 0 through 5 is unchanged from the standard.
 
 ### After S6: read, annotate, cast
 
-Three ideas that turn Vesper from a narrator into the place she reads books. Nothing here is decided, so
+Three ideas that turn Glimmer from a narrator into the place she reads books. Nothing here is decided, so
 no D-number is spent. Each has an issue with the feasibility notes (#58, #59, #60), and each is its own slice.
 
 | # | Stage | What it is | Status |
@@ -552,7 +553,7 @@ of a chapter that has not been narrated, so silent reading starts from a working
   which of these characters said it. Jev is a fit for exactly that. It is a decision model from TypeSafe
   that returns a choice among options she defines, with a probability for each, no generated text, and
   input-only pricing (about $0.042 per million tokens when measured on its release). It is reachable through
-  `openrouter.ai`, which is already an allowed host, with `VESPER_OPENROUTER_KEY`. The text of a book leaves
+  `openrouter.ai`, which is already an allowed host, with `GLIMMER_OPENROUTER_KEY`. The text of a book leaves
   the box when it runs, so it is a thing she starts per document, behind a note that says so and an estimate
   of what it will cost, never something that happens on add. Same stance as #40.
 - The result is a sidecar: the cast, and for each span a speaker and the model's confidence. The canonical
@@ -703,9 +704,9 @@ in an install document, so a published port is not available: mapping one would 
 `0.0.0.0` inside the container, which is the exact shape of the accident the check exists to prevent. The
 compose file therefore runs with `network_mode: host`, the listener stays on the host's loopback, and
 `tailscale serve` is still the only way in. The image is distroless, so there is no shell and no `curl` to
-probe with: the health check is `vesper healthcheck`, a subcommand that asks `/healthz` and exits
+probe with: the health check is `glimmer healthcheck`, a subcommand that asks `/healthz` and exits
 non-zero when nothing answers, which also means the check cannot drift from the endpoint. And the
-installer pins what it actually pulled, writing the digest into `VESPER_IMAGE` in `.env`, so a first
+installer pins what it actually pulled, writing the digest into `GLIMMER_IMAGE` in `.env`, so a first
 start is reproducible and stage 2's watcher has one line to rewrite rather than a policy to invent. CI
 builds for both architectures and the box still never compiles.
 
@@ -715,7 +716,7 @@ update is the order of the steps, and that order has already been drilled once o
 change. The snapshot only happens when there is a database file to snapshot, because stage 2 lands before
 the data layer exists: the guard is the file, not the version of the binary, so the same script is
 correct on both sides of stage 3 and a snapshot that fails while both are present still stops the update
-before anything has changed. The busy wait is gone: Warbler waits for an upload, and Vesper has no
+before anything has changed. The busy wait is gone: Warbler waits for an upload, and Glimmer has no
 uploads, keeps its text in the database, and addresses audio by its text (D10), so an interrupted queue
 run costs a re-synthesis that is already paid for. The one real cost of a badly timed restart is a
 chapter rendered through a paid provider (D15), so the operator chooses the moment until the queue gives
@@ -747,11 +748,11 @@ nothing, which also means a compromised app cannot reach the bucket at all.
 so `rclone sync` would delete from the bucket every segment the box had evicted. `copy` is the only verb
 that is safe in that direction, and `deploy/backup/test.sh` fails if the word `sync` appears.
 
-*Its own bucket, its own token.* `vesper-backups`, and an R2 token scoped to that one bucket, per the
-house rule that a project does not share a prefix. The consequence worth knowing: `rclone lsf r2vesper:`
+*Its own bucket, its own token.* `glimmer-backups`, and an R2 token scoped to that one bucket, per the
+house rule that a project does not share a prefix. The consequence worth knowing: `rclone lsf r2glimmer:`
 lists buckets and therefore answers 403, because listing buckets needs an account-wide permission the token
 does not have. Every path names the bucket. The keys live in the deploy user's rclone config rather than
-`~/Vesper/.env`, because the container does not read them; when S5 needs the app to fetch a cold segment,
+`~/Glimmer/.env`, because the container does not read them; when S5 needs the app to fetch a cold segment,
 that is a second, read-only credential with its own line, not this one.
 
 *Thirty daily snapshots, and no retention on audio.* The text changes and the audio does not: keeping every
@@ -778,7 +779,7 @@ built in S1 because the gate runs against the Air and the mini sleeping. What is
 piper: D15 says OpenRouter renders whole chapters and cannot be appended per sentence, which is a different
 shape of entry (a chapter that arrives in parts) and belongs with S4's catalogue, and piper has no timings
 and needs the derived path (D7). The chain takes any `Driver`, so both are an entry later and not a change
-here. The config is one variable: `VESPER_TTS_URL`, the voice box addresses in the order they are tried,
+here. The config is one variable: `GLIMMER_TTS_URL`, the voice box addresses in the order they are tried,
 separated by commas. A request one box refuses (an unknown voice, an empty input) stops the chain instead of
 moving on, because the next entry may cost money and would refuse it too; a request the whole chain cannot
 answer retries with a growing wait, up to eight attempts, and then fails with its last reason.
@@ -960,7 +961,7 @@ different shape; this is that shape arriving, in three parts.
 
 *One entry, chapter-shaped.* The driver serves the same model and voice spec the boxes do (`kokoro-82m`,
 `af_heart`), so a document's spec does not change with the machine that happened to answer. It joins the chain
-only when `VESPER_OPENROUTER_KEY` is set, because audio is never sent to a provider that is not in the config
+only when `GLIMMER_OPENROUTER_KEY` is set, because audio is never sent to a provider that is not in the config
 (AGENTS.md), and an entry that cannot authenticate is not a fallback. The chain asks its sentence entries for a
 sentence and its chapter entries for a chapter, and never mixes the two: a sentence sent to the paid entry
 would be paid per chunk and would return VBR frames that cannot be appended (D5, D15).
@@ -1014,7 +1015,7 @@ contents list. Not in the reading pane: the player is the product, and a running
 noise.
 
 *What this does not do.* It is not a ledger of the account. The provider's own answer (`GET /api/v1/key`) is the
-truth for the month, including anything spent outside Vesper, and a monthly view belongs with that rather than
+truth for the month, including anything spent outside Glimmer, and a monthly view belongs with that rather than
 with a sum of rows. It also does not decide *whether* to spend: that is open in #50.
 
 **D37 — A bookmark is a sentence and a word, and the list learns kinds before it learns notes.** Settled
@@ -1048,7 +1049,7 @@ exported with a note, never silently misplaced and never dropped. The four mark 
 pill color, overlap is allowed, and a document holds at most five thousand.
 
 The Markdown export is the only way out: one document per book, chapters in book order, annotations in text
-order, a `vesper` comment carrying each id, and a quote line escaped so the document's own words cannot become
+order, a `glimmer` comment carrying each id, and a quote line escaped so the document's own words cannot become
 a heading or a list. There is no sync into the vault and no second store; an Obsidian vault is a file she
 imports, not a thing the app writes to. That is deliberate, and it is what S6's bearer-token door can carry
 later.
@@ -1287,7 +1288,7 @@ counts again.
 **D42 — The app asks for an update, and never performs one.** Settled 2026-12-13, in the build of U6, which is
 the app's half of D20.
 
-*What the app may do.* It writes one of two files into the folder `VESPER_SIGNAL_DIR` names: `check` (look up
+*What the app may do.* It writes one of two files into the folder `GLIMMER_SIGNAL_DIR` names: `check` (look up
 the newest digest) or `requested` containing the single word `latest` (move to it), always to a temporary name
 and then a rename, and only after the screen has asked. It reads the three files the host watcher leaves:
 `available.json`, `result` and `heartbeat`. It never calls GHCR, never touches Docker, never changes what the
@@ -1307,5 +1308,12 @@ bottom navigation gains Settings now that the screen exists. `mockups/Settings.d
 Library board's navigation gains the third item, both stills re-rendered.
 
 *Deploying is still the operator's.* Merging this does not update the potato. Its compose file has to gain the
-`update-signal` mount, so the box needs a `git pull` in `~/Vesper` before its next update; the watcher changes
+`update-signal` mount, so the box needs a `git pull` in `~/Glimmer` before its next update; the watcher changes
 the image and not the compose file, and that pull is Autumn's step.
+
+**D52 — The app is Glimmer; Vesper was the working name.** Settled 2026-12-13 (#80). The rename happens once,
+repo-side first and then on the box: the module path, binary, `GLIMMER_*` variables, image, units, database
+file, the voice box package and the docs all change together, while past commits and `docs/handoffs/` keep the
+old name as the record. Two things cannot rename and are replaced instead: the GHCR package starts empty, and
+the R2 bucket is copied to a new one and the old one left read-only for a release before it is deleted. The
+port is not a name and stays 8900.

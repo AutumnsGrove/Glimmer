@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/ingest"
+	"github.com/AutumnsGrove/glimmer/internal/ingest"
 )
 
 func TestReparseReadsAKeptSourceByItsKind(t *testing.T) {

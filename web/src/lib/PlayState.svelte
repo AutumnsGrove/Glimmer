@@ -19,7 +19,7 @@
   <p class="status" role="status">
     {#if !player.hasAudio}
       {#if waitingForVoice}
-        The voice is not answering yet. Vesper will keep trying.
+        The voice is not answering yet. Glimmer will keep trying.
       {:else}
         Getting the first sentences ready.
       {/if}

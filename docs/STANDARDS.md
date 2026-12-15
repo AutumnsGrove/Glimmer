@@ -81,7 +81,7 @@ standard here is wrong, change it in the same pull request that proves it wrong.
 ## 6. Security and secrets
 
 - The repository is public. No key, token, password, fixture or synthetic lookalike is ever committed.
-  Secrets live in `~/Vesper/.env` at mode `0600`, or in the box's environment.
+  Secrets live in `~/Glimmer/.env` at mode `0600`, or in the box's environment.
 - `doctor` reports a secret as `present`, `empty` or `missing` and never prints a value or a prefix.
 - The only outbound hosts are `openrouter.ai` and the voice box on the tailnet (PLAN.md, intake). A new
   host is a decision, not a dependency.

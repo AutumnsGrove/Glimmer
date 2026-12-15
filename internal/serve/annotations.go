@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/store"
 )
 
 // The two bounds a highlight has, in bytes. A highlight longer than this is a whole paragraph, which is not
@@ -287,7 +287,7 @@ func writeMarkBlocks(b *strings.Builder, text string, list []store.Annotation) {
 			b.WriteString(an.Note)
 			b.WriteString("\n\n")
 		}
-		fmt.Fprintf(b, "<!-- vesper: %s -->\n\n", an.ID)
+		fmt.Fprintf(b, "<!-- glimmer: %s -->\n\n", an.ID)
 	}
 }
 

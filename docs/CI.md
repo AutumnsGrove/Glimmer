@@ -22,7 +22,7 @@ change that needs a lockfile update fails in both places, and the fix is to comm
 The `image` job builds for the runner's own architecture and loads it rather than pushing, so it is a
 test of the Dockerfile and nothing else. It asserts `/healthz` is exactly two fields with the version the
 build was given, that `/` answers 401 without a login and serves the index document once the
-`Tailscale-User-Login` header `tailscale serve` sets is there, that the migrations created `vesper.db` in the
+`Tailscale-User-Login` header `tailscale serve` sets is there, that the migrations created `glimmer.db` in the
 mounted data directory, that `doctor` passes inside the image, and that the image's own `HEALTHCHECK`
 succeeds. The data
 directory is mounted because the server opens the database before it listens, so a container without one is a
@@ -49,7 +49,7 @@ secrets, which are live credentials.
 ## 3. Publishing the image (`publish`, on `main` only)
 
 After `go`, `web`, `scripts`, `secrets` and `image` pass on a push to `main`, the image is built for
-`linux/amd64` and `linux/arm64` and pushed to `ghcr.io/autumnsgrove/vesper` under `:latest` and
+`linux/amd64` and `linux/arm64` and pushed to `ghcr.io/autumnsgrove/glimmer` under `:latest` and
 `:r<commit count>.<short sha>`. That is the only thing that produces an image the box can pull: the box
 never compiles (AGENTS.md).
 
@@ -58,7 +58,7 @@ never compiles (AGENTS.md).
 - The job has its own `concurrency` group that does not cancel, because an interrupted multi-arch push
   can leave a partial manifest on GHCR. A push to `main` also no longer cancels its own superseded CI
   run, for the same reason (`cancel-in-progress` is true only for pull requests).
-- `VESPER_IMAGE` in the box's `.env` is what pins a digest; `deploy/install.sh` writes the digest it
+- `GLIMMER_IMAGE` in the box's `.env` is what pins a digest; `deploy/install.sh` writes the digest it
   pulled (docs/INSTALL.md §2).
 
 ## 4. Not yet in CI

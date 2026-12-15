@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
-	"github.com/AutumnsGrove/vesper/internal/text"
-	"github.com/AutumnsGrove/vesper/internal/voice"
+	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/text"
+	"github.com/AutumnsGrove/glimmer/internal/voice"
 )
 
 // chapterVoice is a Speaker that can also record a whole chapter, like the paid fallback. It counts the

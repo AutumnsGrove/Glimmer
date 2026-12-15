@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AutumnsGrove/vesper/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/store"
 )
 
 var t0 = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)

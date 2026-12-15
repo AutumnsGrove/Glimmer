@@ -63,7 +63,7 @@ jobs:
           CGO_ENABLED: '0'
         run: |
           if go list -deps -f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' ./... | grep -v '^$'; then
-            echo "::error::a dependency needs cgo; Vesper is pure Go (AGENTS.md)"
+            echo "::error::a dependency needs cgo; Glimmer is pure Go (AGENTS.md)"
             exit 1
           fi
           echo "nocgo: nothing of ours needs cgo"
@@ -158,20 +158,20 @@ jobs:
         with:
           context: .
           load: true
-          tags: vesper:ci
+          tags: glimmer:ci
           build-args: VERSION=ci
-          cache-from: type=gha,scope=vesper-image
-          cache-to: type=gha,mode=max,scope=vesper-image
+          cache-from: type=gha,scope=glimmer-image
+          cache-to: type=gha,mode=max,scope=glimmer-image
       - name: The image serves the app and reports healthy on loopback
         run: |
           set -euo pipefail
-          # The same shape the box runs: a data directory mounted at /data and VESPER_DATA_DIR pointing at it
+          # The same shape the box runs: a data directory mounted at /data and GLIMMER_DATA_DIR pointing at it
           # (docker-compose.yml). The server opens the database before it listens, so without a writable
           # directory the test would be exercising a container nobody deploys.
           data="$(mktemp -d)"
           chmod 0777 "$data"
-          trap 'docker rm -f vesper >/dev/null 2>&1 || true; rm -rf "$data"' EXIT
-          docker run -d --name vesper --network host -e VESPER_DATA_DIR=/data -v "$data:/data" vesper:ci
+          trap 'docker rm -f glimmer >/dev/null 2>&1 || true; rm -rf "$data"' EXIT
+          docker run -d --name glimmer --network host -e GLIMMER_DATA_DIR=/data -v "$data:/data" glimmer:ci
           for _ in $(seq 1 30); do
             curl -fsS -o /dev/null http://127.0.0.1:8900/healthz && break
             sleep 1
@@ -189,12 +189,12 @@ jobs:
           # file server for a directory would serve.
           curl -fsS -H "$login" http://127.0.0.1:8900/ | head -c 15 | grep -qi '^<!doctype html>'
           # The migrations ran at startup, so the database exists in the mounted directory.
-          test -f "$data/vesper.db"
+          test -f "$data/glimmer.db"
           # doctor's five checks pass in the container, which is the stage 3 gate run somewhere other than the box.
-          docker run --rm -e VESPER_DATA_DIR=/data -v "$data:/data" vesper:ci doctor
+          docker run --rm -e GLIMMER_DATA_DIR=/data -v "$data:/data" glimmer:ci doctor
           # The container's own HEALTHCHECK, which is the only probe available in a distroless image.
-          docker run --rm --network host vesper:ci healthcheck
-          docker logs vesper
+          docker run --rm --network host glimmer:ci healthcheck
+          docker logs glimmer
 
   publish:
     name: publish
@@ -235,7 +235,7 @@ jobs:
           push: true
           build-args: VERSION=${{ steps.vars.outputs.version }}
           tags: |
-            ghcr.io/autumnsgrove/vesper:latest
-            ghcr.io/autumnsgrove/vesper:${{ steps.vars.outputs.version }}
-          cache-from: type=gha,scope=vesper-image
-          cache-to: type=gha,mode=max,scope=vesper-image
+            ghcr.io/autumnsgrove/glimmer:latest
+            ghcr.io/autumnsgrove/glimmer:${{ steps.vars.outputs.version }}
+          cache-from: type=gha,scope=glimmer-image
+          cache-to: type=gha,mode=max,scope=glimmer-image

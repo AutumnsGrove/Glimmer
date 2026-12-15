@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/AutumnsGrove/vesper/internal/narrate"
-	"github.com/AutumnsGrove/vesper/internal/store"
-	"github.com/AutumnsGrove/vesper/internal/version"
+	"github.com/AutumnsGrove/glimmer/internal/narrate"
+	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/version"
 )
 
 func TestVersionPrintsTheBuildStamp(t *testing.T) {
@@ -29,7 +29,7 @@ func TestVersionPrintsTheBuildStamp(t *testing.T) {
 
 // TestFlagsAfterTheCommandAreParsed is the regression test for a real bug: flag.Parse stops at the first
 // non-flag argument, so taking the command out after parsing left every flag after it invisible and
-// `vesper serve -addr 0.0.0.0:9000` quietly listened on the default loopback address instead.
+// `glimmer serve -addr 0.0.0.0:9000` quietly listened on the default loopback address instead.
 func TestFlagsAfterTheCommandAreParsed(t *testing.T) {
 	inv, err := parseInvocation([]string{"serve", "-addr", "0.0.0.0:18912"}, io.Discard)
 	if err != nil {
@@ -113,7 +113,7 @@ func TestHelpIsNotAFailure(t *testing.T) {
 	if err := run([]string{"--help"}, &stdout, &stderr); err != nil {
 		t.Fatalf("run(--help) = %v, want nil", err)
 	}
-	if !strings.Contains(stderr.String(), "usage: vesper") {
+	if !strings.Contains(stderr.String(), "usage: glimmer") {
 		t.Errorf("stderr = %q, want the usage text", stderr.String())
 	}
 }
@@ -157,7 +157,7 @@ func TestMalformedAddressNamesItself(t *testing.T) {
 }
 
 // TestSnapshotWritesThePathTheWatcherRestores is the contract between the two halves of an update: the watcher
-// runs `vesper snapshot` and then restores data/backups/pre-update.db by name.
+// runs `glimmer snapshot` and then restores data/backups/pre-update.db by name.
 func TestSnapshotWritesThePathTheWatcherRestores(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
 	var stdout, stderr bytes.Buffer
@@ -182,13 +182,13 @@ func TestSnapshotWritesThePathTheWatcherRestores(t *testing.T) {
 // TestDataDirComesFromTheEnvironment covers the container, where the variable is set in docker-compose.yml and
 // nobody types a flag.
 func TestDataDirComesFromTheEnvironment(t *testing.T) {
-	t.Setenv("VESPER_DATA_DIR", "/data")
+	t.Setenv("GLIMMER_DATA_DIR", "/data")
 	inv, err := parseInvocation(nil, io.Discard)
 	if err != nil {
 		t.Fatalf("parseInvocation: %v", err)
 	}
 	if inv.dataDir != "/data" {
-		t.Errorf("dataDir = %q, want /data from VESPER_DATA_DIR", inv.dataDir)
+		t.Errorf("dataDir = %q, want /data from GLIMMER_DATA_DIR", inv.dataDir)
 	}
 
 	// A flag still wins, which is what makes `make run` on a checkout possible.
@@ -214,7 +214,7 @@ func TestDoctorPassesOnAWorkingInstall(t *testing.T) {
 	if err := run([]string{"doctor", "-data", dir}, &stdout, &stderr); err != nil {
 		t.Fatalf("run(doctor): %v\n%s", err, stdout.String())
 	}
-	for _, want := range []string{"vesper doctor", "ok    build", "ok    data", "ok    database", "ok    disk"} {
+	for _, want := range []string{"glimmer doctor", "ok    build", "ok    data", "ok    database", "ok    disk"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("doctor output missing %q:\n%s", want, stdout.String())
 		}
@@ -283,7 +283,7 @@ func TestSnapshotOutDefaultsToTheWatchersName(t *testing.T) {
 
 func TestTheVoiceChainFollowsTheOrderOfTheAddresses(t *testing.T) {
 	chain, err := voiceChain(map[string]string{
-		"VESPER_TTS_URL": " https://air.example.ts.net:8880 , ,https://mini.example.ts.net:8880/ ",
+		"GLIMMER_TTS_URL": " https://air.example.ts.net:8880 , ,https://mini.example.ts.net:8880/ ",
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -299,20 +299,20 @@ func TestTheVoiceChainFollowsTheOrderOfTheAddresses(t *testing.T) {
 }
 
 func TestNoVoiceAddressIsAnEmptyChainAndABadOneIsAnError(t *testing.T) {
-	for _, env := range []map[string]string{{}, {"VESPER_TTS_URL": ""}, {"VESPER_TTS_URL": " , "}} {
+	for _, env := range []map[string]string{{}, {"GLIMMER_TTS_URL": ""}, {"GLIMMER_TTS_URL": " , "}} {
 		chain, err := voiceChain(env, nil)
 		if err != nil || chain.Len() != 0 {
 			t.Errorf("voiceChain(%v) = %d entries, %v; want an empty chain and no error", env, chain.Len(), err)
 		}
 	}
-	_, err := voiceChain(map[string]string{"VESPER_TTS_URL": "https://ok.example:8880,not-an-address"}, nil)
-	if err == nil || !strings.Contains(err.Error(), "VESPER_TTS_URL") {
+	_, err := voiceChain(map[string]string{"GLIMMER_TTS_URL": "https://ok.example:8880,not-an-address"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "GLIMMER_TTS_URL") {
 		t.Errorf("a malformed address gave %v, want an error naming the variable", err)
 	}
 }
 
 func TestThePaidFallbackIsLastAndOnlyWithAKey(t *testing.T) {
-	without, err := voiceChain(map[string]string{"VESPER_TTS_URL": "https://air.example.ts.net:8880"}, nil)
+	without, err := voiceChain(map[string]string{"GLIMMER_TTS_URL": "https://air.example.ts.net:8880"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,8 +321,8 @@ func TestThePaidFallbackIsLastAndOnlyWithAKey(t *testing.T) {
 	}
 
 	with, err := voiceChain(map[string]string{
-		"VESPER_TTS_URL":        "https://air.example.ts.net:8880",
-		"VESPER_OPENROUTER_KEY": "not-a-real-key",
+		"GLIMMER_TTS_URL":        "https://air.example.ts.net:8880",
+		"GLIMMER_OPENROUTER_KEY": "not-a-real-key",
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +336,7 @@ func TestThePaidFallbackIsLastAndOnlyWithAKey(t *testing.T) {
 	}
 
 	// A key with nothing else is a chain: the paid entry alone still narrates, which is the point of it.
-	alone, err := voiceChain(map[string]string{"VESPER_OPENROUTER_KEY": "not-a-real-key"}, nil)
+	alone, err := voiceChain(map[string]string{"GLIMMER_OPENROUTER_KEY": "not-a-real-key"}, nil)
 	if err != nil || !alone.CanSpeakChapter(narrate.DefaultModel) || len(alone.Statuses()) != 1 {
 		t.Errorf("a key alone = %d entries, %v", alone.Len(), err)
 	}

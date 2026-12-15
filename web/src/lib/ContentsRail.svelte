@@ -42,7 +42,7 @@
 
 <aside class="rail" aria-label="Book">
   <div class="brand">
-    <span class="word">Vesper</span>
+    <span class="word">Glimmer</span>
     <a class="back" href={resolve('/')} aria-label="Back to the library">
       <Library />
     </a>

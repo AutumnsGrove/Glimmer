@@ -70,7 +70,7 @@ func NewOpenRouter(key string, client *http.Client) (*OpenRouter, error) {
 // Name is the provider, never the key.
 func (o *OpenRouter) Name() string { return o.base.Hostname() }
 
-// Model is the model this entry serves in Vesper's own vocabulary, the same one the boxes serve: the spec a
+// Model is the model this entry serves in Glimmer's own vocabulary, the same one the boxes serve: the spec a
 // document stores is about the voice, not the machine that happened to render it (D17).
 func (o *OpenRouter) Model() string { return o.model }
 

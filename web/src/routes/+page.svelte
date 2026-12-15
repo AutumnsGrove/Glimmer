@@ -161,7 +161,7 @@
 </script>
 
 <svelte:head>
-  <title>Library · Vesper</title>
+  <title>Library · Glimmer</title>
   <meta name="description" content="A book that reads to you, and shows you where it is." />
 </svelte:head>
 

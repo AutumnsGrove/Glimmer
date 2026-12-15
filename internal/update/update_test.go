@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AutumnsGrove/vesper/internal/update"
+	"github.com/AutumnsGrove/glimmer/internal/update"
 )
 
 var now = time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)

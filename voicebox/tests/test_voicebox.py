@@ -1,7 +1,7 @@
 """Pure-logic tests: word offsets and MP3 frame arithmetic.
 
 Neither needs the model, so both run everywhere. The one test that does need
-Kokoro is marked slow and skipped unless `VESPER_VOICEBOX_SLOW=1`.
+Kokoro is marked slow and skipped unless `GLIMMER_VOICEBOX_SLOW=1`.
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 
-from vesper_voicebox.kokoro import _collect_words
-from vesper_voicebox.mp3 import (
+from glimmer_voicebox.kokoro import _collect_words
+from glimmer_voicebox.mp3 import (
     MP3_BITRATE,
     duration_seconds,
     encode,
@@ -158,11 +158,11 @@ def test_bitrate_is_128k():
 
 
 @pytest.mark.skipif(
-    os.environ.get("VESPER_VOICEBOX_SLOW") != "1",
-    reason="loads Kokoro; set VESPER_VOICEBOX_SLOW=1",
+    os.environ.get("GLIMMER_VOICEBOX_SLOW") != "1",
+    reason="loads Kokoro; set GLIMMER_VOICEBOX_SLOW=1",
 )
 def test_real_synthesis_timings_cover_the_audio():
-    from vesper_voicebox.kokoro import VoiceBox
+    from glimmer_voicebox.kokoro import VoiceBox
 
     box = VoiceBox()
     text = "The curb was wet and the bus was already pulling away."
@@ -176,8 +176,8 @@ def test_real_synthesis_timings_cover_the_audio():
 
 
 @pytest.mark.skipif(
-    os.environ.get("VESPER_VOICEBOX_SLOW") != "1",
-    reason="loads Kokoro; set VESPER_VOICEBOX_SLOW=1",
+    os.environ.get("GLIMMER_VOICEBOX_SLOW") != "1",
+    reason="loads Kokoro; set GLIMMER_VOICEBOX_SLOW=1",
 )
 def test_multi_chunk_timeline_spans_the_whole_audio():
     """A long input makes the pipeline emit several chunks.
@@ -186,7 +186,7 @@ def test_multi_chunk_timeline_spans_the_whole_audio():
     shifted by the audio already spoken covers only the first chunk of a
     chapter. This is the regression that found it.
     """
-    from vesper_voicebox.kokoro import VoiceBox
+    from glimmer_voicebox.kokoro import VoiceBox
 
     box = VoiceBox()
     paragraph = (
@@ -209,8 +209,8 @@ def test_multi_chunk_timeline_spans_the_whole_audio():
 
 
 @pytest.mark.skipif(
-    os.environ.get("VESPER_VOICEBOX_SLOW") != "1",
-    reason="loads Kokoro; set VESPER_VOICEBOX_SLOW=1",
+    os.environ.get("GLIMMER_VOICEBOX_SLOW") != "1",
+    reason="loads Kokoro; set GLIMMER_VOICEBOX_SLOW=1",
 )
 def test_synthesis_is_stable_but_not_byte_identical():
     """The property the vault depends on, pinned as a test.
@@ -221,7 +221,7 @@ def test_synthesis_is_stable_but_not_byte_identical():
     output became byte-identical, that is interesting rather than bad, but it
     should be a decision, not a surprise.
     """
-    from vesper_voicebox.kokoro import VoiceBox
+    from glimmer_voicebox.kokoro import VoiceBox
 
     box = VoiceBox()
     text = "Some mornings are like that."
@@ -247,7 +247,7 @@ class _FakeApp:
 
 
 def test_a_clean_load_reports_the_box():
-    from vesper_voicebox.app import _load_box
+    from glimmer_voicebox.app import _load_box
 
     app = _FakeApp()
     sentinel = object()
@@ -262,7 +262,7 @@ def test_a_loading_failure_is_reported_not_left_loading():
     loader let the thread die silently and /health answered "loading" forever.
     Measured on the Air, where spaCy's download calls `sys.exit(1)` because
     launchd's PATH has no pip or uv."""
-    from vesper_voicebox.app import _load_box
+    from glimmer_voicebox.app import _load_box
 
     def blow_up():
         raise SystemExit(1)
@@ -292,7 +292,7 @@ class SlowBox:
         self.started = threading.Event()
 
     def synthesize(self, text: str, voice: str):
-        from vesper_voicebox.kokoro import SAMPLE_RATE, Synthesis
+        from glimmer_voicebox.kokoro import SAMPLE_RATE, Synthesis
 
         self.started.set()
         time.sleep(self.seconds)
@@ -302,7 +302,7 @@ class SlowBox:
 @pytest.mark.parametrize("path", ["/v1/audio/speech", "/v1/audio/speech/timed"])
 def test_health_answers_while_a_sentence_renders(path: str):
     httpx = pytest.importorskip("httpx")
-    from vesper_voicebox.app import create_app
+    from glimmer_voicebox.app import create_app
 
     box = SlowBox(seconds=1.0)
     app = create_app(box=box)

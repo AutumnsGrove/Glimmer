@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AutumnsGrove/vesper/web"
+	"github.com/AutumnsGrove/glimmer/web"
 )
 
 // manifestType is the media type a web app manifest is served as. Go's mime table has no entry for

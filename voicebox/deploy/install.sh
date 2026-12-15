@@ -5,7 +5,7 @@
 # assumes it is always there, and a service remembered by hand is a service that is missing on the day a
 # chapter is queued.
 #
-# Why it deploys to ~/Vesper instead of running from the checkout: macOS protects ~/Documents, ~/Desktop
+# Why it deploys to ~/Glimmer instead of running from the checkout: macOS protects ~/Documents, ~/Desktop
 # and ~/Downloads, and a launchd job is not a terminal. A service started from the development checkout
 # cannot read its own venv ("Operation not permitted: .venv/pyvenv.cfg") even though it starts fine when
 # the same command is run by hand. So the installer builds a deployed copy with its own venv outside those
@@ -24,15 +24,15 @@
 
 set -euo pipefail
 
-LABEL="com.autumn.vesper-voicebox"
+LABEL="com.autumn.glimmer-voicebox"
 PORT="8880"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-DEPLOY_DIR="${VESPER_HOME:-$HOME/Vesper}/voicebox"
+DEPLOY_DIR="${GLIMMER_HOME:-$HOME/Glimmer}/voicebox"
 VENV="$DEPLOY_DIR/.venv"
-ENTRY="$VENV/bin/vesper-voicebox"
+ENTRY="$VENV/bin/glimmer-voicebox"
 TEMPLATE="$REPO/voicebox/deploy/launchd/$LABEL.plist.in"
 AGENT="$HOME/Library/LaunchAgents/$LABEL.plist"
-LOG="$HOME/Library/Logs/vesper-voicebox.log"
+LOG="$HOME/Library/Logs/glimmer-voicebox.log"
 DOMAIN="gui/$(id -u)"
 # How long to wait for the socket to answer. A cold start loads the model: 13 s measured on an idle Air,
 # 33 s after the previous process was killed, so the budget is generous. The wait accepts /health as soon
@@ -90,7 +90,7 @@ stop_hand_started() {
 	for pid in $pids; do
 		command="$(ps -p "$pid" -o command= 2>/dev/null || true)"
 		case "$command" in
-		*vesper-voicebox*)
+		*glimmer-voicebox*)
 			echo "install: stopping the hand-started voice box (pid $pid)"
 			kill -TERM "$pid" 2>/dev/null || true
 			;;

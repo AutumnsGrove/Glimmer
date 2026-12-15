@@ -13,7 +13,7 @@ type Chapter struct {
 }
 
 // ChapterSpan is a chapter's place in the assembled document: byte offsets into the one string every
-// position in Vesper points into (PLAN.md, "The canonical text model"), and the name it goes by.
+// position in Glimmer points into (PLAN.md, "The canonical text model"), and the name it goes by.
 type ChapterSpan struct {
 	Title string
 	Level int

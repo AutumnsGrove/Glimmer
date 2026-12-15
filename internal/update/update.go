@@ -17,7 +17,7 @@ import (
 const SilentAfter = 30 * time.Minute
 
 var (
-	// ErrNotConfigured is VESPER_SIGNAL_DIR unset: the app has no update folder, and updates are managed on
+	// ErrNotConfigured is GLIMMER_SIGNAL_DIR unset: the app has no update folder, and updates are managed on
 	// the box instead.
 	ErrNotConfigured = errors.New("this app is not configured with an update folder")
 	// ErrUnavailable is a configured folder that is not there, usually a missing compose mount.

@@ -17,13 +17,13 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/AutumnsGrove/vesper/internal/appearance"
-	"github.com/AutumnsGrove/vesper/internal/fetch"
-	"github.com/AutumnsGrove/vesper/internal/ingest"
-	"github.com/AutumnsGrove/vesper/internal/narrate"
-	"github.com/AutumnsGrove/vesper/internal/store"
-	"github.com/AutumnsGrove/vesper/internal/update"
-	"github.com/AutumnsGrove/vesper/internal/voice"
+	"github.com/AutumnsGrove/glimmer/internal/appearance"
+	"github.com/AutumnsGrove/glimmer/internal/fetch"
+	"github.com/AutumnsGrove/glimmer/internal/ingest"
+	"github.com/AutumnsGrove/glimmer/internal/narrate"
+	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/update"
+	"github.com/AutumnsGrove/glimmer/internal/voice"
 )
 
 // The request bounds (PLAN.md, intake). A document is the one request that carries a book's worth of text, so
@@ -66,7 +66,7 @@ type API struct {
 	// rather than writing five thousand rows to reach the bound.
 	MaxAnnotations int
 	// Signal is the folder shared with the update watcher (D20, D42). Nil is an app with no folder, which is
-	// the shipped default for a checkout; the container sets VESPER_SIGNAL_DIR.
+	// the shipped default for a checkout; the container sets GLIMMER_SIGNAL_DIR.
 	Signal *update.Signal
 	// Version is the same build stamp /healthz reports. The server fills it from Options.Version, so the two
 	// endpoints cannot answer the question differently.

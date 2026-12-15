@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
-# The Vesper image. CI builds it for linux/amd64 and linux/arm64 and publishes it to
-# ghcr.io/autumnsgrove/vesper; the potato pulls a finished image by digest and never builds one
+# The Glimmer image. CI builds it for linux/amd64 and linux/arm64 and publishes it to
+# ghcr.io/autumnsgrove/glimmer; the potato pulls a finished image by digest and never builds one
 # (AGENTS.md, docs/INSTALL.md).
 #
 # Both build stages run on the build machine's own architecture (`--platform=$BUILDPLATFORM`), so
@@ -39,22 +39,22 @@ ARG TARGETOS
 ARG TARGETARCH
 # CGO_ENABLED=0 is the invariant, not a flag of convenience: the binary is fully static, which is what
 # lets it run in an image with no libc, no shell and nothing else in it.
-RUN --mount=type=cache,target=/root/.cache/go-build,id=vesper-go-${TARGETOS}-${TARGETARCH} \
+RUN --mount=type=cache,target=/root/.cache/go-build,id=glimmer-go-${TARGETOS}-${TARGETARCH} \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath \
-        -ldflags="-s -w -X github.com/AutumnsGrove/vesper/internal/version.Version=${VERSION}" \
-        -o /out/vesper ./cmd/vesper
+        -ldflags="-s -w -X github.com/AutumnsGrove/glimmer/internal/version.Version=${VERSION}" \
+        -o /out/glimmer ./cmd/glimmer
 
 # --- runtime -----------------------------------------------------------
 # Distroless: the program, CA certificates and the tzdata, nothing else. No shell, no package manager,
-# no libc. That is why the health check is `vesper healthcheck` (a subcommand) rather than curl:
+# no libc. That is why the health check is `glimmer healthcheck` (a subcommand) rather than curl:
 # there is no curl, and a check that shells out would need a shell added back to the image.
 FROM gcr.io/distroless/static-debian12:nonroot
 
-LABEL org.opencontainers.image.source="https://github.com/AutumnsGrove/vesper" \
-      org.opencontainers.image.description="Vesper: a book that reads to you, and shows you where it is"
+LABEL org.opencontainers.image.source="https://github.com/AutumnsGrove/glimmer" \
+      org.opencontainers.image.description="Glimmer: a book that reads to you, and shows you where it is"
 
-COPY --from=go-build /out/vesper /app/vesper
+COPY --from=go-build /out/glimmer /app/glimmer
 
 # Runs as uid 1000, the same user that owns ./data on the potato (docker-compose.yml overrides it with
 # the installing user's ids). The process listens on loopback and refuses anything else in code, so
@@ -63,7 +63,7 @@ USER 1000:1000
 EXPOSE 8900
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["/app/vesper", "healthcheck"]
+    CMD ["/app/glimmer", "healthcheck"]
 
-ENTRYPOINT ["/app/vesper"]
+ENTRYPOINT ["/app/glimmer"]
 CMD ["serve"]

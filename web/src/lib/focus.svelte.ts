@@ -2,7 +2,7 @@
 // rather than a server setting, because it is a mood and not a preference, and a stored one would make every
 // device wake up dimmed (PLAN.md, D33).
 
-const KEY = 'vesper.focus';
+const KEY = 'glimmer.focus';
 
 class Focus {
   active = $state(false);

@@ -1,5 +1,5 @@
 // Package human formats the few numbers a person reads in a report. It exists so a byte count is written the
-// same way in doctor and in `vesper snapshot`, and so the rounding has a test rather than two copies.
+// same way in doctor and in `glimmer snapshot`, and so the rounding has a test rather than two copies.
 package human
 
 import "fmt"

@@ -26,7 +26,7 @@ _WORDISH = re.compile(r"[^\W_]", re.UNICODE)
 
 @dataclass(frozen=True)
 class Word:
-    """One word, in both coordinate spaces Vesper cares about."""
+    """One word, in both coordinate spaces Glimmer cares about."""
 
     text: str
     start: int  # character offset into the request's `input`

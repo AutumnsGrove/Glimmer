@@ -1,6 +1,6 @@
 """MP3 encoding, and the frame arithmetic the chapter assembler depends on.
 
-Vesper concatenates segment MP3s frame by frame, so three things have to be
+Glimmer concatenates segment MP3s frame by frame, so three things have to be
 exactly true of every file this module produces:
 
 1. constant bitrate and sample rate, or the concatenation is invalid audio;

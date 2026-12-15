@@ -7,11 +7,11 @@
 #
 # What it does, in order:
 #
-#   1. `vesper snapshot -out backups/nightly.db` inside the container. `VACUUM INTO` under a rename, so a
+#   1. `glimmer snapshot -out backups/nightly.db` inside the container. `VACUUM INTO` under a rename, so a
 #      backup taken while the app runs is a whole database, not a half-written copy. The file name is
 #      deliberately *not* the watcher's `pre-update.db`: the watcher reads "that file exists" as proof
 #      that its own snapshot command ran, and a backup must never satisfy that check.
-#   2. `rclone copyto` that snapshot to `<remote>/db/vesper-<date>.db`. One object per day, named by date,
+#   2. `rclone copyto` that snapshot to `<remote>/db/glimmer-<date>.db`. One object per day, named by date,
 #      so the retention step below is a sort rather than a query.
 #   3. `rclone copy` of `data/audio/` to `<remote>/audio/`. **Copy, never sync.** The local audio tree is
 #      an LRU working set and R2 is the vault (PLAN.md, "The vault"): `rclone sync` would delete every
@@ -22,18 +22,18 @@
 # backup nobody has. The units and the restore drill are in docs/BACKUP.md.
 set -euo pipefail
 
-DIR="${VESPER_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-DATA="${VESPER_DATA_DIR:-$DIR/data}"
-KEEP="${VESPER_BACKUP_KEEP:-30}"
-SERVICE="${VESPER_SERVICE:-vesper}"
+DIR="${GLIMMER_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+DATA="${GLIMMER_DATA_DIR:-$DIR/data}"
+KEEP="${GLIMMER_BACKUP_KEEP:-30}"
+SERVICE="${GLIMMER_SERVICE:-glimmer}"
 
 # The remote comes from .env (one line, no secret in it: the credentials live in rclone's own config,
 # docs/BACKUP.md §2). The default is the bucket this project owns.
-REMOTE="${VESPER_BACKUP_REMOTE:-}"
+REMOTE="${GLIMMER_BACKUP_REMOTE:-}"
 if [ -z "$REMOTE" ] && [ -f "$DIR/.env" ]; then
-	REMOTE="$(sed -n 's/^VESPER_BACKUP_REMOTE=//p' "$DIR/.env" | tail -n 1)"
+	REMOTE="$(sed -n 's/^GLIMMER_BACKUP_REMOTE=//p' "$DIR/.env" | tail -n 1)"
 fi
-REMOTE="${REMOTE:-r2vesper:vesper-backups}"
+REMOTE="${REMOTE:-r2glimmer:glimmer-backups}"
 REMOTE="${REMOTE%/}"
 
 cd "$DIR"
@@ -53,7 +53,7 @@ mkdir -p "$DATA/backups"
 rm -f "$DATA/backups/nightly.db"
 snapshot_log="$(mktemp)"
 trap 'rm -f "$snapshot_log"' EXIT
-if ! timeout 120 docker compose exec -T "$SERVICE" /app/vesper snapshot -data /data -out backups/nightly.db \
+if ! timeout 120 docker compose exec -T "$SERVICE" /app/glimmer snapshot -data /data -out backups/nightly.db \
 	>"$snapshot_log" 2>&1; then
 	cat "$snapshot_log" >&2
 	echo "backup: the snapshot command failed, nothing was uploaded" >&2
@@ -65,7 +65,7 @@ fi
 }
 
 stamp="$(date -u +%Y-%m-%d)"
-name="vesper-$stamp.db"
+name="glimmer-$stamp.db"
 timeout 300 rclone copyto "$DATA/backups/nightly.db" "$REMOTE/db/$name"
 
 # The vault. `copy` adds and updates; it never deletes from the destination. The local tree may be
