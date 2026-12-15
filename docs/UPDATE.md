@@ -150,7 +150,14 @@ health is `healthy` again; and `/healthz` reports the version that was running b
 `AND rollback`, the drill failed: the previous image was put back and did not become healthy either, so
 read `docker compose logs` and fix the watcher before going on.
 
-**Last drilled:** 2026-12-09, on the potato, as the gate for stage 2. It ran from
+**Last drilled: 2026-12-15, after the rename.** From `r398.61d48b1` (`sha256:99b0331a…`) against a
+broken arm64 image (`sha256:554de928…`, `:broken-test`) whose only change was the `CMD` above. The watcher
+pulled it, recreated, polled until `unhealthy`, restored `pre-update.db`, put the previous digest back and
+wrote `failed` with *the new version started but never reported healthy (status: unhealthy)*; `/healthz`
+answered `r398.61d48b1` again 85 seconds after the update started. The `:broken-test` package version is
+inert and remains until a token with `delete:packages` removes it.
+
+**Stage 2 gate, 2026-12-09.** On the potato. It ran from
 `r61.e057aeb` (`sha256:8105cdbd…`) against a broken arm64 image (`sha256:f3e04fd0…`, `:broken-test`) whose
 only change was the `CMD` above. What happened, in order, from the journal (times UTC; the box's journal
 prints them in local time):
