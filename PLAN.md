@@ -9,8 +9,10 @@ reading possible on a bad attention day.
 **Status:** S1, the player, is done: the reading pane, the transport, resume, and every screen at 390, 1024
 and 1440. S3, the library, and S7, annotations, are done. S2, ingest, has txt, md, epub and the url pass in
 Go; only OmniParser's golden fixtures are uncollected. S4, the voice box, has both boxes in the chain, the
-paid fallback and parts for long chapters; the catalogue editor, re-narrate a chapter and the failover
-drill are left. S5, the vault, and S6, a consumer, have not started. S8 is an idea, and S9's spike is done
+paid fallback and parts for long chapters, but the chain is not finished or trusted yet: the catalogue
+reports a box as online from its breaker rather than a probe, the paid fallback has not worked in a real
+run, and there is no way to choose the paid voice on purpose. S4 is being finished before S5.
+S5, the vault, and S6, a consumer, have not started. S8 is an idea, and S9's spike is done
 with its design next. The plan is still the source of truth for **what** and **why**.
 **Repo:** [github.com/AutumnsGrove/glimmer](https://github.com/AutumnsGrove/glimmer), public, MIT
 **Port:** 8900, reserved 2026-12-07. Loopback only; `tailscale serve` is the only way in.
@@ -257,10 +259,15 @@ Air runs it as a launchd LaunchAgent at login and serves it tailnet-only at
 `https://autumns-macbook-air-2.taild95077.ts.net:8880`, so the one dependency in the free path that
 nothing supervised now starts itself (`voicebox/README.md`).
 
-Each entry gets a health probe with a 500 ms deadline and a **circuit breaker**: three consecutive
-failures skips that entry for five minutes, so a sleeping laptop costs one timeout, not one per
-chunk. Every result records `engine`, `model` and `voice` on the chunk, because a book whose chapters
-came from different engines is a real state and the UI should be able to say so out loud.
+Each entry gets a health probe and a **circuit breaker**: three consecutive failures skip that entry for
+five minutes, so a sleeping laptop costs one timeout, not one per chunk. A tailnet box's probe deadline is
+500 ms; the paid entry is not on the tailnet and gets a deadline of its own, because its speech catalogue is
+156 KB and takes about half a second over the internet, which a 500 ms LAN deadline refuses. What the
+catalogue reports as an entry's health is a live probe, not the breaker's memory: a breaker that has not
+tripped yet only means nobody has asked it recently, so `Online` must mean a probe answered and not merely
+that no failure has been recorded. Every result records `engine`, `model` and `voice` on the chunk, because
+a book whose chapters came from different engines is a real state and the UI should be able to say so out
+loud.
 
 **Speed is never bought twice.** Audio is always synthesised at 1.0× and the player uses
 `playbackRate`. Changing speed mid-chapter is free and instant, and the highlight timeline is scaled
@@ -493,7 +500,7 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | done: the backend (`docs/API.md`), the reading pane and transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader, bookmarks (D37), annotations (S7, D38, D39), the laptop shelf with delete (D40), the mini player and the phone's bottom navigation (D41), Settings and the app side of the update handshake (D42), and the audit: every screen and sheet at 390, 1024 and 1440, axe with no serious or critical violations, the 44 px sweep, 320 px and 200% text with no overflow, and visible focus rings |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md, epub and url done; url is a hand-written `x/net/html` pass, chosen after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | done: add, list and resume across devices; bookmarks (D37); the laptop's cover shelf, detail panel and measured delete dialog (U3, D40) |
-| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`GLIMMER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `GLIMMER_OPENROUTER_KEY` is set (D35), so a book can be narrated with both Macs asleep; measurement and the wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the parts for chapters past the fallback's context are in (D15, D35: migration 0005, shipped parts with one timeline); the catalogue editor, re-narrate a chapter and the failover drill are left |
+| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`GLIMMER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `GLIMMER_OPENROUTER_KEY` is set (D35), and the parts for chapters past its context are in (D15, D35: migration 0005, shipped parts with one timeline); measurement and wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`. In flight before S5: live entry health in the catalogue and the UI, the paid path actually answering end to end, an explicit way to choose the paid voice, a re-narrate that replaces a chapter instead of reusing it, the failover drill, and the catalogue editor |
 | S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started |
 | S6 | A consumer | Harbor gets audio through the same v1 API. Surface deliberately undecided | not started |
 | R | Release | `v1.0.0` on a green main, notes, digest | not started |
@@ -506,6 +513,36 @@ before any consumer is wired (S6), because a service that hands out audio it mig
 no service at all.
 
 Everything at 0 through 5 is unchanged from the standard.
+
+### S4, what is left
+
+The chain exists; what is missing is that it tells the truth and can be asked for what she wants.
+
+1. **The chain reports its boxes honestly.** `GET /api/v1/voices` reports an entry as online when its breaker
+   has no failures, which on a fresh process is true of a Mac that is asleep. The catalogue probes each entry
+   for real (short, parallel, never counted against the breaker) and the UI's Online/Asleep/Recovering
+   reads that answer. The Settings mockup already draws the three states, so no board changes.
+2. **The paid fallback answers.** It has not worked in a real run. Two suspects from reading: the 500 ms
+   probe deadline refuses OpenRouter's 156 KB catalogue over the internet before a chapter is ever asked
+   for, and a box's rejection (a voice it has not cached) ends the job with `ErrRejected` instead of
+   letting the chapter path try. Reproduce it, fix the cause, pin it with fakes, and then one cheap
+   operator check that records a chapter through it.
+3. **A way to ask for the paid voice.** Today the only route to OpenRouter is letting both boxes fail, and
+   nothing lets her say "narrate this one on the paid voice". Auto fallthrough stays as it is (D35): the
+   boxes are tried first and the paid entry is there when they are asleep. On top of that, a narration
+   request can ask for the paid voice explicitly (`route: auto | paid`), stored with the job so it is
+   repeatable, and the UI offers it where narration is started. Whether auto-spend itself should change
+   (#50) is still open; the explicit route does not depend on it.
+4. **Re-narrate a chapter replaces it.** The button exists, but it asks for a job whose sentences are
+   already cached, so it finishes at once and says so. Finishing S4 means a chapter can be recorded again in
+   the chosen voice and the new recording takes the old one's place.
+5. **The failover drill.** Sleep the Air mid-book and confirm the mini carries; sleep both and confirm the
+   paid chapter path answers (or that waiting is what it is supposed to do, once #50 is settled). Record
+   the result in `docs/INSTALL.md`. This one needs the Macs.
+6. **The catalogue editor.** Choosing which OpenRouter model narrates (Kokoro today, then ElevenLabs,
+   Mistral and the rest, with their prices), instead of the model being fixed to Kokoro. Every model is a
+   catalogue row already (D3), so this is a choice of which rows are configured and offered, not a new code
+   path. Not needed today and not part of the first pass; recorded here so the payoff is clear.
 
 ### After S6: read, annotate, cast
 
