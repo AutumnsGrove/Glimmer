@@ -228,6 +228,20 @@ func TestASuccessVouchesForTheBoxSoARunDoesNotProbeEveryChunk(t *testing.T) {
 	}
 }
 
+func TestAVoiceOneBoxDoesNotHaveCachedMovesOnToTheNext(t *testing.T) {
+	air := &fake{name: "air", speakErr: Unavailable("voice %q is not cached", "af_nicole")}
+	mini := &fake{name: "mini"}
+	chain := NewChain([]Driver{air, mini}, Options{Now: newClock().Now})
+
+	res, err := chain.Speak(t.Context(), req)
+	if err != nil || res.Source != "mini" {
+		t.Fatalf("got %q, %v; want the mini to answer a voice the air lacks", res.Source, err)
+	}
+	if got := chain.Statuses()[0]; got.Failures != 0 || !got.OpenUntil.IsZero() {
+		t.Errorf("a missing cached voice counted as a failure: %+v", got)
+	}
+}
+
 func TestARejectedRequestStopsTheChainAndIsNotTheBoxsFault(t *testing.T) {
 	air := &fake{name: "air", speakErr: Rejected("voice %q is not cached", "nope")}
 	paid := &fake{name: "paid"}

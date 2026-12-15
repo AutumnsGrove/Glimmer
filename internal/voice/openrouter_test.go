@@ -131,6 +131,19 @@ func TestSpeakDoesNotBlameTheRequestForAnEmptyAccount(t *testing.T) {
 	}
 }
 
+func TestSpeakTreatsAProvider404AsTheRequestsFault(t *testing.T) {
+	o := openRouter(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"error":{"message":"No endpoints found that support timestamp_granularities word"}}`, http.StatusNotFound)
+	})
+	_, err := o.Speak(t.Context(), Request{Text: "Hello.", Model: ModelKokoro, Voice: "af_heart"})
+	if !errors.Is(err, ErrRejected) {
+		t.Fatalf("err = %v, want ErrRejected: a provider 404 is permanent, not a cache miss", err)
+	}
+	if errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err = %v, must not fall through as ErrUnavailable", err)
+	}
+}
+
 func TestSpeakRefusesAudioItsOwnFrameHeadersCannotConfirm(t *testing.T) {
 	o := openRouter(t, func(w http.ResponseWriter, r *http.Request) {
 		timed(map[string]any{
@@ -174,6 +187,36 @@ func TestAlignWordsKeepsPunctuationInTheTextAndOutOfTheWord(t *testing.T) {
 		if got := text[words[i].Start:words[i].End]; got != w {
 			t.Errorf("word %d slices %q, want %q", i, got, w)
 		}
+	}
+}
+
+func TestAlignWordsSkipsATokenThatIsOnlyPunctuation(t *testing.T) {
+	text := "Wait - don't go."
+	words, err := alignWords(text, []orWord{
+		{Text: "Wait", Start: 0, End: 0.1},
+		{Text: "-", Start: 0.1, End: 0.2},
+		{Text: "don't", Start: 0.2, End: 0.3},
+		{Text: "go.", Start: 0.3, End: 0.4},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(words) != 3 || text[words[1].Start:words[1].End] != "don't" {
+		t.Fatalf("words = %+v", words)
+	}
+}
+
+func TestAlignWordsFoldsStraightAndCurlyApostrophes(t *testing.T) {
+	text := "Don\u2019t stop."
+	words, err := alignWords(text, []orWord{
+		{Text: "Don't", Start: 0, End: 0.2},
+		{Text: "stop.", Start: 0.2, End: 0.4},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := text[words[0].Start:words[0].End]; got != "Don\u2019t" {
+		t.Errorf("first word slices %q, want the curly form", got)
 	}
 }
 

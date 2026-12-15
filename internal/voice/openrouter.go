@@ -203,7 +203,7 @@ func alignWords(input string, tokens []orWord) ([]Word, error) {
 	runes := []rune(input)
 	lower := make([]rune, len(runes))
 	for i, r := range runes {
-		lower[i] = unicode.ToLower(r)
+		lower[i] = foldRune(r)
 	}
 	at := make([]int, len(runes)+1)
 	pos := 0
@@ -219,7 +219,7 @@ func alignWords(input string, tokens []orWord) ([]Word, error) {
 		core := strings.TrimFunc(tok.Text, func(r rune) bool {
 			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' && r != '\u2019' && r != '-'
 		})
-		if core == "" {
+		if !strings.ContainsFunc(core, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
 			continue // punctuation on its own has no word to point at
 		}
 		needle := []rune(core)
@@ -257,14 +257,27 @@ func alignWords(input string, tokens []orWord) ([]Word, error) {
 	return words, nil
 }
 
-// equalFoldRunes compares two lowered rune slices.
+// equalFoldRunes compares two rune slices after folding case and the two apostrophe shapes, because the
+// provider may send a straight apostrophe for a curly one in the text.
 func equalFoldRunes(a, b []rune) bool {
+	if len(a) != len(b) {
+		return false
+	}
 	for i := range a {
-		if unicode.ToLower(a[i]) != b[i] && unicode.ToLower(b[i]) != a[i] {
+		if foldRune(a[i]) != foldRune(b[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+// foldRune is the comparison form of a rune: lowercase, with the curly apostrophes folded to a straight one.
+func foldRune(r rune) rune {
+	switch r {
+	case '\u2018', '\u2019':
+		return '\''
+	}
+	return unicode.ToLower(r)
 }
 
 func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }

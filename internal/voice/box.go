@@ -173,7 +173,7 @@ func (b *Box) Speak(ctx context.Context, req Request) (Result, error) {
 		return Result{}, fmt.Errorf("%s answered with more than %d MiB", b.Name(), maxResponse>>20)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return Result{}, statusError(b.Name(), resp.StatusCode, raw)
+		return Result{}, boxStatusError(b.Name(), resp.StatusCode, raw)
 	}
 
 	var out timedResponse
@@ -258,10 +258,21 @@ func (b *Box) authorise(req *http.Request) {
 	}
 }
 
-// statusError sorts an HTTP failure. 400 and 404 are the box saying no to this request (empty input, a voice
-// it has not cached); everything else, including the 503 it sends while the model loads, is the box being
-// unable to, and is the chain's cue to move on.
+// statusError sorts an HTTP failure for a provider whose 404 is not a cache miss: 400, 404 and 422 are the
+// request's fault and stop the chain. Everything else means the provider could not answer and the chain
+// moves on. It is what OpenRouter's calls use; a voice box uses boxStatusError, where a 404 is a voice that
+// box does not have cached (D54).
 func statusError(name string, code int, body []byte) error {
+	return statusErrorFor(name, code, body, false)
+}
+
+// boxStatusError is statusError for a voice box: a 404 means it does not have this voice cached, which is
+// that entry's limit and not the request's, so another entry may still answer (D54).
+func boxStatusError(name string, code int, body []byte) error {
+	return statusErrorFor(name, code, body, true)
+}
+
+func statusErrorFor(name string, code int, body []byte, voiceNotFound bool) error {
 	var detail struct {
 		Detail string `json:"detail"`
 	}
@@ -269,7 +280,13 @@ func statusError(name string, code int, body []byte) error {
 	if err := json.Unmarshal(body, &detail); err == nil && detail.Detail != "" {
 		msg = detail.Detail
 	}
-	if code == http.StatusBadRequest || code == http.StatusNotFound || code == http.StatusUnprocessableEntity {
+	switch code {
+	case http.StatusBadRequest, http.StatusUnprocessableEntity:
+		return Rejected("%s said %d: %s", name, code, msg)
+	case http.StatusNotFound:
+		if voiceNotFound {
+			return Unavailable("%s said %d: %s", name, code, msg)
+		}
 		return Rejected("%s said %d: %s", name, code, msg)
 	}
 	return errors.New(name + " answered " + http.StatusText(code) + ": " + msg)
