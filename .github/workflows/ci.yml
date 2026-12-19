@@ -119,6 +119,8 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: node --test scripts/*.test.mjs
+      - name: the shared read-along client's tests
+        run: node --test packages/readalong/*.test.js
       - name: shellcheck the deploy scripts
         run: shellcheck -x voicebox/deploy/install.sh deploy/install.sh deploy/watcher/update.sh deploy/watcher/test.sh deploy/backup/backup.sh deploy/backup/test.sh
       - name: the update watcher's paths
