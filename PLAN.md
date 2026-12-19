@@ -502,7 +502,7 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md, epub and url done; url is a hand-written `x/net/html` pass, chosen after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | done: add, list and resume across devices; bookmarks (D37); the laptop's cover shelf, detail panel and measured delete dialog (U3, D40) |
 | S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`GLIMMER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `GLIMMER_OPENROUTER_KEY` is set (D35), and the parts for chapters past its context are in (D15, D35: migration 0005, shipped parts with one timeline); measurement and wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue reports live entry health from a probe (#115); the paid entry has its own 3 s probe deadline, and a voice a box lacks cached falls through to the next entry (D54); a narration can ask for the paid voice explicitly (`route: paid`, D55); re-narrating a chapter records a fresh take and commits it whole (D56). Parked for later: the failover drill and the catalogue editor |
-| S6 | A consumer | Headless read-along in host-owned readers (Harbor, the notebook, Polaris): Glimmer supplies audio, timings and word highlight, hosts keep their own UI; bearer-token door; shared narration memory with separate databases | next; see D58 |
+| S6 | A consumer | Headless read-along in host-owned readers (Harbor, the notebook, Polaris): Glimmer supplies audio, timings and word highlight, hosts keep their own UI; bearer-token door; shared narration memory with separate databases | under way: the bearer door is in (`D59`), Harbor is the first host |
 | S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started; moved after S6 (D57) |
 | R | Release | `v1.0.0` on a green main, notes, digest | not started |
 | P | Polish | runbook, papercuts, remove scratch installs | not started |
@@ -1409,3 +1409,25 @@ idempotency and content-addressed audio are the shared memory: the same text sub
 resolves to the same document and narration. The client that maps timings to the host's rendered DOM and
 paints the highlight is still to be designed and packaged; the bearer-token door for service consumers is
 part of S6.
+
+**D59 — The consumer door, and Harbor's contract.** Settled 2026-12-19 (Autumn's answers) and built in the
+first S6 slice. The second door reads `GLIMMER_TOKEN_<CONSUMER>` from the environment: the value is a
+plaintext token the operator writes in `~/Glimmer/.env`, hashed with SHA-256 when the handler is built so
+only the hashes are kept, and compared in constant time. The lowercased suffix is the consumer's name and
+is what the logs show; no code path logs or returns a token. A blank line is not a token, and revoking is
+one command: blank it and recreate the container. `/healthz` stays exempt from both doors, the player's
+`Tailscale-User-Login` door is unchanged, and a request carrying `Authorization` is judged by that header
+alone so a broken token fails loudly instead of silently falling back to the browser door.
+
+Harbor is the first host (`~/Documents/Projects/Harbor`, Go + SQLite + SvelteKit). It sends its normalised
+`reader.text` as plain text to `POST /api/v1/documents`, which becomes Glimmer's canonical text. Harbor
+keeps a link row (`item_id` -> Glimmer document id, text hash, updated_at) in its own SQLite, and its
+backend proxies timeline and audio with `GLIMMER_TOKEN_HARBOR` so the browser talks only to Harbor.
+Glimmer's UTF-8 byte word offsets are converted to code points and painted through Harbor's existing DOM
+source map as a host-styled highlight overlay over the moving word while listening, without rewriting
+Harbor's DOM; Harbor's own highlights stay untouched, and turning the integration off removes the overlay
+and audio and restores the exact reader. No Glimmer voice or engine chrome is shown. Auto fallthrough
+across the chain, paid entry included, is acceptable for headless consumers, and the intake text is the
+host's choice. The notebook app (likely the same Go + SQLite + SvelteKit shape on the tailnet, desktop
+sync later) and Polaris follow once Harbor proves the contract; how the read-along client is packaged is
+still open.
