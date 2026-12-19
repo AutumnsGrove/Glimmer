@@ -10,8 +10,8 @@ reading possible on a bad attention day.
 and 1440. S3, the library, and S7, annotations, are done. S2, ingest, has txt, md, epub and the url pass in
 Go; only OmniParser's golden fixtures are uncollected. S4, the voice box, has both boxes in the chain, the
 paid fallback and parts for long chapters, live entry health, an explicit paid route and fresh re-narrates;
-only the failover drill and the catalogue editor are left. S4 is being finished before S5.
-S5, the vault, and S6, a consumer, have not started. S8 is an idea, and S9's spike is done
+its failover drill and catalogue editor are parked for later. S6, the first embedded consumer, comes next;
+S5, the vault, follows it and has not started. S8 is an idea, and S9's spike is done
 with its design next. The plan is still the source of truth for **what** and **why**.
 **Repo:** [github.com/AutumnsGrove/glimmer](https://github.com/AutumnsGrove/glimmer), public, MIT
 **Port:** 8900, reserved 2026-12-07. Loopback only; `tailscale serve` is the only way in.
@@ -472,12 +472,14 @@ that normalises to an existing `text_hash` returns the existing document with `2
 creating a second one, and `narrate` with a spec that is already in the vault returns the existing
 segments without spending anything. Saving the same article twice costs nothing and creates nothing.
 
-**Consumers, in order.** Harbor is next, and the surface it uses is deliberately undecided: the
-options are an API call plus its own small player, an iframe onto a Glimmer `/embed/{id}` route that
-hands it the full read-along player for one line of markup, or a link out. Polaris after that, and
-whatever it wants is likely "narrate this search result", which is the same three endpoints. Until
-then, nothing is wired and the player is the only consumer, which is the cheapest way to have a
-contract that is actually exercised (D11).
+**Consumers, in order.** Harbor, the new notebook app and Polaris all get the same headless
+integration (D58): the host keeps its own reader and UI, and Glimmer supplies narration, audio and word
+timings through the API; a small read-along client paints the highlight and drives audio without
+injecting Glimmer chrome. Each host keeps its own database and stores a link row to the Glimmer document;
+Glimmer's idempotent `POST /documents` and content-addressed audio are the shared library memory between apps,
+so saving the same text twice in one app or across apps returns the same narration. What is still open is
+the packaging of the client, how each host maps its rendered text to the document offsets, and how audio
+streams are authorised (a host proxy or a signed URL); see D58.
 
 ---
 
@@ -499,25 +501,26 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | S1 | Player | paste text, pick a voice, synthesise through the chain, read along, tap a word to seek | done: the backend (`docs/API.md`), the reading pane and transport, resume, add-text, the library list, the voice picker, appearance, chapters, focus mode, the wide reader, bookmarks (D37), annotations (S7, D38, D39), the laptop shelf with delete (D40), the mini player and the phone's bottom navigation (D41), Settings and the app side of the update handshake (D42), and the audit: every screen and sheet at 390, 1024 and 1440, axe with no serious or critical violations, the 44 px sweep, 320 px and 200% text with no overflow, and visible focus rings |
 | S2 | Ingest | txt, md, url, epub — Go, with OmniParser fixtures as goldens | txt, md, epub and url done; url is a hand-written `x/net/html` pass, chosen after measuring it against two readability ports (D34, `docs/spikes/2026-12-11-ingest-feasibility.md` §6); OmniParser's fixtures are still to collect |
 | S3 | Library | add, list, resume across devices, bookmarks, delete | done: add, list and resume across devices; bookmarks (D37); the laptop's cover shelf, detail panel and measured delete dialog (U3, D40) |
-| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`GLIMMER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `GLIMMER_OPENROUTER_KEY` is set (D35), and the parts for chapters past its context are in (D15, D35: migration 0005, shipped parts with one timeline); measurement and wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue reports live entry health from a probe (#115); the paid entry has its own 3 s probe deadline, and a voice a box lacks cached falls through to the next entry (D54); a narration can ask for the paid voice explicitly (`route: paid`, D55); re-narrating a chapter records a fresh take and commits it whole (D56). Left: the failover drill and the catalogue editor |
-| S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started |
-| S6 | A consumer | Harbor gets audio through the same v1 API. Surface deliberately undecided | not started |
+| S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`GLIMMER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `GLIMMER_OPENROUTER_KEY` is set (D35), and the parts for chapters past its context are in (D15, D35: migration 0005, shipped parts with one timeline); measurement and wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue reports live entry health from a probe (#115); the paid entry has its own 3 s probe deadline, and a voice a box lacks cached falls through to the next entry (D54); a narration can ask for the paid voice explicitly (`route: paid`, D55); re-narrating a chapter records a fresh take and commits it whole (D56). Parked for later: the failover drill and the catalogue editor |
+| S6 | A consumer | Headless read-along in host-owned readers (Harbor, the notebook, Polaris): Glimmer supplies audio, timings and word highlight, hosts keep their own UI; bearer-token door; shared narration memory with separate databases | next; see D58 |
+| S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started; moved after S6 (D57) |
 | R | Release | `v1.0.0` on a green main, notes, digest | not started |
 | P | Polish | runbook, papercuts, remove scratch installs | not started |
 
 The player is S1, ahead of the house's product stage, because S1 *is* the reason for the project and
 X1 de-risks it first. S1 builds against the `/api/v1` endpoints rather than beside them, which is what
-makes D11 true from the first commit instead of from the first external consumer. The vault (S5) lands
-before any consumer is wired (S6), because a service that hands out audio it might lose is worse than
-no service at all.
+makes D11 true from the first commit instead of from the first external consumer. S6 is deliberately
+ahead of S5 (D57): audio can be regenerated, a blackout before the vault is accepted, and real consumer
+integrations size the contract before it is frozen. The vault (S5) lands once a consumer has exercised
+the surface.
 
 Everything at 0 through 5 is unchanged from the standard.
 
-### S4, what is left
+### S4, parked
 
 Live entry health is in (#115), the paid path's probe deadline and missing-voice fallthrough are fixed
 (D54), a narration can ask for the paid voice explicitly (D55), and re-narrate records a fresh take (D56).
-What remains:
+The rest is deliberately parked and does not block S6:
 
 1. **The failover drill.** Sleep the Air mid-book and confirm the mini carries; sleep both and confirm the
    paid chapter path answers (or that waiting is what it is supposed to do, once #50 is settled). Record
@@ -525,7 +528,7 @@ What remains:
 2. **The catalogue editor.** Choosing which OpenRouter model narrates (Kokoro today, then ElevenLabs,
    Mistral and the rest, with their prices), instead of the model being fixed to Kokoro. Every model is a
    catalogue row already (D3), so this is a choice of which rows are configured and offered, not a new code
-   path. Not needed today and not part of the first pass; recorded here so the payoff is clear.
+   path. Kokoro is enough for now; moved to the back of the line.
 
 ### After S6: read, annotate, cast
 
@@ -856,8 +859,9 @@ which Mac is which. Not drawn yet, and so not covered by this decision: Settings
   128 kbps mono MPEG-2 Layer III at the model's native 24 kHz, with no Xing frame, so a 44.1 kHz
   `mp3_44100_128` is not what actually comes out. D13 says record what was actually produced, and the
   answer is 24 kHz. That is a quality ceiling rather than a blocker.
-- **Harbor's surface is deliberately undecided.** API only, an `/embed/{id}` iframe, or a link out. The
-  REST surface is designed so all three stay possible.
+- **How the headless client travels between hosts is undecided.** The goal is settled (D58: hosts keep
+  their own reader and UI; Glimmer supplies audio, timings and highlighting without chrome), but the
+  packaging of the client, the text-offset mapping per host and the audio-authorisation flow are not.
 - **The Macs sleep, and one of them sleeps a lot, and the awake one is busy.** Both are dependencies
   for the free path only, and the chain falls through to OpenRouter within one timeout each. The mini
   is online far less often than the MacBook Air, which is why the Air comes first in the chain. The
@@ -1384,3 +1388,24 @@ as a voice switch while it runs (the old timeline would satisfy the switch and h
 the fresh job finishing and takes over the new take at the current word then, the way a new voice does. The
 take is for the voice it was recorded in: if she chooses another voice before it finishes, that switch wins
 and the committed take is there when that voice is asked for again.
+
+**D57 — A consumer comes before the vault.** Settled 2026-12-19. S6 moves ahead of S5. The earlier ordering
+put the vault first because handing out audio that might be lost was worse than no consumer; that is no
+longer the call. Glimmer's audio can be regenerated and a blackout before S5 is accepted. Embedding the
+read-along into real host readers (Harbor, the new notebook app, Polaris) is what sizes the API and the
+embedding boundary, so that work goes first; the vault follows when a consumer has exercised the surface.
+The S4 failover drill and catalogue editor are parked, and release/polish waits until there is something
+worth releasing.
+
+**D58 — Embeds are headless; the host owns the reader.** Settled 2026-12-19 on the goal. In every host app the reader
+keeps its own look and controls, highlights and annotations; Glimmer adds audio and the moving word
+highlight and gets out of the way. No iframe or link-out is the primary surface, and no Glimmer chrome
+(voice picker, engine state, transport settings) is shown inside a host. Turning the integration off
+leaves the host's ordinary reader unchanged. Glimmer's `/api/v1` is the integration surface: the host
+submits its text (or link/file) to get a document id, asks for narration when wanted, reads the timeline's
+word offsets and timings, and plays the audio. Each app keeps its own SQLite database and stores a small
+link row from its local item to the Glimmer document id; there is no shared database. Glimmer's text-hash
+idempotency and content-addressed audio are the shared memory: the same text submitted by another app
+resolves to the same document and narration. The client that maps timings to the host's rendered DOM and
+paints the highlight is still to be designed and packaged; the bearer-token door for service consumers is
+part of S6.
