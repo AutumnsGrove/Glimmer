@@ -267,3 +267,16 @@ means updates are managed on the box, and the Settings screen says so.
 string; the build stamp comes from `/api/v1/system`). `result` is what happened to the last run: `{"status": "ok|failed|skipped", "detail": "…", "target":
 "…", "finished_at": "…"}`. Control characters are stripped from anything read from these files before it is
 returned, because one raw tab makes the whole file invalid JSON.
+
+## 8. The read-along client
+
+The browser-side pieces every host needs to play a timeline are one shared package, `@autumnsgrove/readalong`,
+in this repository at `packages/readalong` (D60). It is framework-agnostic ESM with type declarations and no
+dependencies: the clock math (`wordIndexAt`, part offsets, `formatClock`), an audio controller that plays one
+or more parts on one clock and reports the active word (`createReadAlong`), and the moving-word rectangles
+(`boxesForRange`, `fillWordBoxes`). The host keeps its own reader, text normalisation, DOM source map, listen
+endpoint and styling. It calls the package with a ready timeline whose words are code point offsets into its
+own reader text and milliseconds, plus parts that point at the host's own audio proxy; it never hands the
+package Glimmer's byte offsets and never gives the browser Glimmer's address or token. A host pins the package
+by commit (`github:AutumnsGrove/Glimmer#<commit>&path:/packages/readalong`) and updates that pin only when the
+contract moves. See `packages/readalong/README.md` for the call shape.

@@ -1,0 +1,21 @@
+{
+  "name": "@autumnsgrove/readalong",
+  "version": "0.1.0",
+  "description": "Host-owned read-along client: timeline clock, moving word overlay and audio parts for Glimmer narration.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test index.test.js"
+  }
+}
