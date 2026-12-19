@@ -6,9 +6,13 @@ sends, what it gets, and the few places it differs from the sketch in `PLAN.md` 
 
 ## 1. Rules for every endpoint
 
-- **Identity.** Everything except `/healthz` needs `Tailscale-User-Login`, which `tailscale serve` sets. Without
-  it the answer is `401` and nothing else happens. There is no bearer-token door yet; it arrives with the first
-  service consumer (S6).
+- **Identity.** Everything except `/healthz` needs one of two explicit doors. The player arrives with
+  `Tailscale-User-Login`, which `tailscale serve` sets. A service consumer arrives with
+  `Authorization: Bearer <token>`, where the token is the value of `GLIMMER_TOKEN_<CONSUMER>` in the
+  environment; the consumer's lowercased name is what appears in the logs and never the token. A request that
+  carries an `Authorization` header is judged by that header alone: a bad token is `401` and does not fall
+  back to the browser door. A missing or refused credential is `401` with `Cache-Control: no-store` and
+  nothing else happens. `/healthz` is exempt from both doors.
 - **JSON in, JSON out**, `Cache-Control: no-store`, errors as `{"error": "..."}`. An error says what happened
   and what to do about it, never the internals: a `500` says only that the log has the detail.
 - **Strict bodies.** An unknown field is a `400`, so a typo fails loudly instead of being ignored. Bodies are

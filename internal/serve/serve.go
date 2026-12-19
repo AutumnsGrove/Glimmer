@@ -49,6 +49,10 @@ type Options struct {
 	// API is the library behind /api/v1 and /audio. Nil serves only the player and /healthz, which is what the
 	// routing tests want and what a build with no database would be.
 	API *API
+
+	// Tokens are the service-consumer bearer tokens, keyed by consumer name (GLIMMER_TOKEN_<CONSUMER>,
+	// lowercased). They are hashed before the handler keeps them and are never logged or printed.
+	Tokens map[string]string
 }
 
 // New returns the handler. It is a plain http.Handler, so tests drive it without a listener and the
@@ -65,9 +69,13 @@ func New(opts Options) http.Handler {
 		opts.API.register(mux)
 	}
 	mux.Handle("/", spa(build))
+	if consumers := ConsumerNames(opts.Tokens); len(consumers) > 0 && opts.Logger != nil {
+		// Names only, never a value: the log is a file on a box, not a secrets store.
+		opts.Logger.Info("service consumers can reach the library with bearer tokens", "consumers", consumers)
+	}
 	// Wrapped last and as a whole: everything registered above is behind the lock unless healthPath says
 	// otherwise, including the player itself.
-	return requireIdentity(gzipJSON(mux))
+	return requireIdentity(gzipJSON(mux), newTokenSet(opts.Tokens), opts.Logger)
 }
 
 // Run listens on addr until ctx is cancelled, then shuts down with a bounded grace period. It returns

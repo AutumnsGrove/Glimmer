@@ -210,6 +210,7 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 	err = serve.Run(ctx, addr, serve.Options{
 		Version: version.Version,
 		Logger:  logger,
+		Tokens:  serve.TokensFromEnv(environ()),
 		API: &serve.API{
 			Store: db, Narrate: svc, Voices: chain, Logger: logger, Fetch: fetch.New(),
 			Signal: update.New(signalDir),
