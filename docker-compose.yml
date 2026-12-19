@@ -29,6 +29,10 @@ services:
       # The paid fallback, used only when no voice box can answer. Empty means it is not in the chain, so
       # nothing is ever sent to it (AGENTS.md).
       GLIMMER_OPENROUTER_KEY: ${GLIMMER_OPENROUTER_KEY:-}
+      # The service-consumer bearer token (PLAN.md, "Two doors, both explicit"). Harbor is the first
+      # consumer; a new consumer needs its own GLIMMER_TOKEN_<CONSUMER> line here as well as in .env.
+      # Empty means no consumer can use the bearer door, and the player's Tailscale door is unchanged.
+      GLIMMER_TOKEN_HARBOR: ${GLIMMER_TOKEN_HARBOR:-}
       # The folder shared with the host update watcher (D20, D42). Empty means updates are managed on the
       # box and the Settings screen says so; the mount below is the one writable place in a read-only
       # container.

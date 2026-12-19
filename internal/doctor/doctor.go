@@ -304,7 +304,7 @@ func checkConfig(env map[string]string) Check {
 		case !ok && name == "GLIMMER_OPENROUTER_KEY":
 			parts = append(parts, name+" missing (optional: no paid fallback when both voice boxes are asleep)")
 		case !ok:
-			parts = append(parts, name+" missing (not used yet)")
+			parts = append(parts, name+" missing")
 		case strings.TrimSpace(value) == "":
 			parts = append(parts, name+" empty")
 			if status == OK {

@@ -131,7 +131,7 @@ GLIMMER_TOKEN_<CONSUMER>=
 
 Each slice adds a variable to `docker-compose.yml` in the same commit that first reads it, so the
 container holds exactly what the binary uses. Today that is `GLIMMER_TTS_URL`, `GLIMMER_TTS_KEY`,
-`GLIMMER_OPENROUTER_KEY` and `GLIMMER_SIGNAL_DIR`:
+`GLIMMER_OPENROUTER_KEY`, `GLIMMER_TOKEN_HARBOR` and `GLIMMER_SIGNAL_DIR`:
 
 - `GLIMMER_TTS_URL` is the voice boxes in the order they are tried, one address or several separated by
   commas, for example `https://autumns-macbook-air-2.taild95077.ts.net:8880,https://mini.taild95077.ts.net:8880`.
@@ -142,14 +142,20 @@ container holds exactly what the binary uses. Today that is `GLIMMER_TTS_URL`, `
   about $0.05 an audio-hour. Unset or empty, it is not in the chain and nothing is ever sent to it. A chapter
   past that size is requested in parts, which the player plays in order, so the limit is per request rather
   than per chapter; a single sentence longer than the budget is refused with a message saying so.
+- `GLIMMER_TOKEN_<CONSUMER>` is a service consumer's bearer token (`D59`). The suffix is the consumer's name:
+  `GLIMMER_TOKEN_HARBOR` lets Harbor call `/api/v1` and `/audio` with `Authorization: Bearer <token>` while
+  the player's `Tailscale-User-Login` door stays as it was. Glimmer hashes the value at startup and keeps no
+  plaintext after that; the logs name the consumer, never the token. A blank value is not a token. Revoking
+  is one command: blank the line in `~/Glimmer/.env` and recreate the container
+  (`docker compose up -d --force-recreate` in `~/Glimmer`), after which the old value opens nothing.
 - `GLIMMER_SIGNAL_DIR` is the folder shared with the update watcher (`D20`, `D42`). `docker-compose.yml` sets it
   to `/update-signal` and mounts the host's `~/Glimmer/update-signal` there, writable while the rest of the
   container stays read-only. It is not a `.env` secret; leave it alone unless the install moved.
 
 `doctor` reports each entry as `present`, `empty` or `missing`, and never a value. A missing
-`GLIMMER_TTS_URL` is a warning (the library opens and reads, but nothing can be narrated); a variable that
-nothing reads yet says `missing (not used yet)`, which is not a failure; and a blank line says `empty` and
-is a warning, because someone wrote the name and left it empty.
+`GLIMMER_TTS_URL` is a warning (the library opens and reads, but nothing can be narrated); an optional
+variable that is not set says `missing` and is not a failure; and a blank line, a consumer token included,
+says `empty` and is a warning, because someone wrote the name and left it empty.
 
 ## 5. Updating
 
