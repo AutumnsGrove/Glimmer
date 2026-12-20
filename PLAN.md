@@ -1448,3 +1448,13 @@ browser (Harbor's `listenReady` is the worked example), and the browser never se
 or token. Harbor is the first consumer and its reader switches to the package; Polaris and the
 notebook app follow. A contract change is a package commit plus a host-side pin bump, never two
 implementations drifting apart.
+
+**D61 — The container door is a second loopback listener, bearer-only.** Settled 2026-12-20 from pi-review's
+finding on the bridge (#126). A container on Harbor's network cannot reach the host's loopback, and the app
+must not bind a non-loopback address to meet it. The app therefore opens a second loopback listener,
+`127.0.0.1:8901`, which accepts service bearer tokens only and refuses `Tailscale-User-Login` outright: the
+tailnet listener's trust in that header comes from only `tailscale serve` being able to reach it, and a host
+bridge forwarding from a container network would let a container forge it. The host bridge
+(`deploy/bridge/glimmer-bridge.socket`) binds Harbor's Docker gateway address and forwards to 8901, so the app
+stays loopback-only while the bridge owns the one network-facing socket. The bridge carries no dependency
+that dies on a Docker restart (`FreeBind` waits for the bridge to exist).

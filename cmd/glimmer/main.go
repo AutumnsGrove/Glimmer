@@ -33,6 +33,11 @@ import (
 // the only way in is the tailnet, and the process itself listens nowhere else.
 const defaultAddr = "127.0.0.1:8900"
 
+// consumerAddr is the second loopback listener for the host bridge a container network reaches (D61). It
+// accepts bearer tokens only; the tailnet listener above keeps both doors behind tailscale serve. Both
+// stay loopback: the bridge owns the network-facing socket, not the app.
+const consumerAddr = "127.0.0.1:8901"
+
 // The commands. serve is the default, because a bare `glimmer` is what a systemd unit will run.
 const (
 	commandServe       = "serve"
@@ -166,6 +171,9 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 	if err := checkLoopback(addr); err != nil {
 		return err
 	}
+	if err := checkLoopback(consumerAddr); err != nil {
+		return err
+	}
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -207,7 +215,7 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 		defer close(workers)
 		_ = svc.Run(workCtx)
 	}()
-	err = serve.Run(ctx, addr, serve.Options{
+	options := serve.Options{
 		Version: version.Version,
 		Logger:  logger,
 		Tokens:  serve.TokensFromEnv(environ()),
@@ -215,10 +223,27 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 			Store: db, Narrate: svc, Voices: chain, Logger: logger, Fetch: fetch.New(),
 			Signal: update.New(signalDir),
 		},
-	})
+	}
+	consumerOptions := options
+	consumerOptions.ConsumerOnly = true
+
+	// Both listeners stop together on a signal. A listener that cannot bind is a failed start: cancel the
+	// other one, wait for it, and report the real error rather than leaving half the app answering.
+	listenCtx, stopListeners := context.WithCancel(ctx)
+	defer stopListeners()
+	listenerErrs := make(chan error, 2)
+	go func() { listenerErrs <- serve.Run(listenCtx, addr, options) }()
+	go func() { listenerErrs <- serve.Run(listenCtx, consumerAddr, consumerOptions) }()
+	var firstErr error
+	for i := 0; i < 2; i++ {
+		if err := <-listenerErrs; err != nil && firstErr == nil {
+			firstErr = err
+			stopListeners()
+		}
+	}
 	stopWork()
 	<-workers
-	return err
+	return firstErr
 }
 
 // voiceChain builds the chain from GLIMMER_TTS_URL, one voice box address or several separated by commas, in

@@ -2,7 +2,8 @@
 Description=Glimmer bridge socket for a container on this box (Harbor's reader Listen)
 Documentation=file://@INSTALL_DIR@/docs/INSTALL.md
 After=docker.service
-BindsTo=docker.service
+# No BindsTo: FreeBind already waits for Docker to create the bridge, and stopping Docker should not leave
+# the socket dead after the daemon restarts (sockets.target only enables it at boot).
 
 [Socket]
 # Harbor's compose pins its network to 172.31.240.0/24 with this gateway. The socket binds that gateway

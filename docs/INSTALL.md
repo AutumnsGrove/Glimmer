@@ -17,8 +17,9 @@ pushes it to GHCR; the potato pulls a finished digest (AGENTS.md, `docs/CI.md`).
 | `~/Glimmer/data/glimmer.db` | the library: SQLite, WAL, mode `0600`, mounted at `/data` in the container |
 | `~/Glimmer/data/sources/` | the files that books were made from, one per document, mode `0600`: kept so a parse can be corrected without uploading again (`docs/BACKUP.md` says it is not in the nightly backup) |
 | `glimmer-update.path`, `glimmer-tick.timer` | the host's update watcher, outside every container (`docs/UPDATE.md`) |
-| `glimmer-bridge.socket` | when Harbor's `harbor_egress` network exists on the box: one socket on its gateway forwarding to loopback, for containers that cannot reach the host's loopback |
-| `127.0.0.1:8900` | the only listener, on the host's loopback |
+| `glimmer-bridge.socket` | when Harbor's `harbor_egress` network exists on the box: one socket on its gateway forwarding to the bearer-only consumer listener, for containers that cannot reach the host's loopback |
+| `127.0.0.1:8900` | the player and consumer listener, on the host's loopback, behind `tailscale serve` |
+| `127.0.0.1:8901` | the bearer-only consumer listener, on the host's loopback: the bridge's destination, which refuses the Tailscale header (`D61`) |
 | `tailscale serve` | the only way in from the tailnet |
 
 The process binds loopback and refuses any other address at startup (`cmd/glimmer`, `checkLoopback`). The
@@ -31,8 +32,9 @@ A service that runs in a container on the same box (Harbor, the first consumer) 
 address through its own network, and the tailnet door is bound to the tailnet interface. On a box that has
 Harbor's `harbor_egress` network, `deploy/install.sh` therefore installs `glimmer-bridge.socket` and
 `glimmer-bridge.service`: a socket on the network's gateway address that systemd-socket-proxyd forwards to
-`127.0.0.1:8900`. The listener itself is unchanged; the bridge is the only way in from a container, and it
-takes the same bearer token the app's consumer door already requires.
+`127.0.0.1:8901`. That second loopback listener accepts bearer tokens only and refuses `Tailscale-User-Login`
+outright, so a container behind the bridge can never forge the browser door the way it could on the tailnet
+listener. The app still binds loopback only; the bridge owns the network-facing socket.
 
 ## 2. First install on the box
 

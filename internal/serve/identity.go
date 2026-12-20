@@ -120,7 +120,12 @@ func (t tokenSet) authenticate(header string) (string, bool) {
 // back to the browser door. The lock wraps the whole mux rather than each route, so a route added next month
 // is locked by default and the exemption is the thing that has to be argued for. This is a private reading
 // library (AGENTS.md).
-func requireIdentity(next http.Handler, tokens tokenSet, logger *slog.Logger) http.Handler {
+//
+// consumerOnly is the second loopback listener a host bridge forwards from a container network (D61). It
+// refuses the Tailscale header outright: the browser door trusts that header because only tailscale serve
+// can reach 127.0.0.1:8900, and a container must not be able to forge it through the bridge. Only the
+// bearer door opens there.
+func requireIdentity(next http.Handler, tokens tokenSet, logger *slog.Logger, consumerOnly bool) http.Handler {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
@@ -139,6 +144,14 @@ func requireIdentity(next http.Handler, tokens tokenSet, logger *slog.Logger) ht
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, name)))
+			return
+		}
+		if consumerOnly {
+			// The Tailscale header is a fact only on the tailnet listener; here it is just a string a
+			// container sent. Refuse it and name the door that does open here.
+			logger.Warn("tailscale identity refused on the consumer listener", "path", r.URL.Path)
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, bearerMessage(""), http.StatusUnauthorized)
 			return
 		}
 		login := strings.TrimSpace(r.Header.Get(identityHeader))
