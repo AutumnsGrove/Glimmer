@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/AutumnsGrove/glimmer/internal/narrate"
+	"github.com/AutumnsGrove/glimmer/internal/serve"
 	"github.com/AutumnsGrove/glimmer/internal/store"
 	"github.com/AutumnsGrove/glimmer/internal/version"
 )
@@ -339,5 +341,61 @@ func TestThePaidFallbackIsLastAndOnlyWithAKey(t *testing.T) {
 	alone, err := voiceChain(map[string]string{"GLIMMER_OPENROUTER_KEY": "not-a-real-key"}, nil)
 	if err != nil || !alone.CanSpeakChapter(narrate.DefaultModel) || len(alone.Statuses()) != 1 {
 		t.Errorf("a key alone = %d entries, %v", alone.Len(), err)
+	}
+}
+
+func TestListenBothCancelsTheOtherListenerWhenOneFails(t *testing.T) {
+	boom := errors.New("bind: address already in use")
+	seen := make(chan string, 2)
+	run := func(ctx context.Context, addr string, opts serve.Options) error {
+		seen <- fmt.Sprintf("%s consumer=%t", addr, opts.ConsumerOnly)
+		if addr == "127.0.0.1:8900" {
+			return boom
+		}
+		<-ctx.Done()
+		return nil
+	}
+
+	err := listenBoth(context.Background(), run, "127.0.0.1:8900", "127.0.0.1:8901",
+		serve.Options{}, serve.Options{ConsumerOnly: true})
+	if !errors.Is(err, boom) {
+		t.Fatalf("listenBoth error = %v, want the listener's own error", err)
+	}
+	close(seen)
+	got := map[string]bool{}
+	for entry := range seen {
+		got[entry] = true
+	}
+	if !got["127.0.0.1:8900 consumer=false"] {
+		t.Errorf("the tailnet listener was not started with the browser door: %v", got)
+	}
+	if !got["127.0.0.1:8901 consumer=true"] {
+		t.Errorf("the consumer listener was not started bearer-only: %v", got)
+	}
+}
+
+func TestListenBothStopsBothWhenTheContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan string, 2)
+	run := func(ctx context.Context, addr string, _ serve.Options) error {
+		<-ctx.Done()
+		stopped <- addr
+		return nil
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- listenBoth(ctx, run, "127.0.0.1:8900", "127.0.0.1:8901", serve.Options{}, serve.Options{ConsumerOnly: true})
+	}()
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("listenBoth error = %v, want nil on a clean stop", err)
+	}
+	close(stopped)
+	got := map[string]bool{}
+	for addr := range stopped {
+		got[addr] = true
+	}
+	if !got["127.0.0.1:8900"] || !got["127.0.0.1:8901"] {
+		t.Errorf("listeners that stopped = %v, want both", got)
 	}
 }

@@ -1,0 +1,13 @@
+[Unit]
+Description=Glimmer bridge to loopback for the Harbor container
+Documentation=file://@INSTALL_DIR@/docs/INSTALL.md
+Requires=glimmer-bridge.socket
+After=glimmer-bridge.socket
+
+[Service]
+# The listener in the container cannot reach the host's loopback, so the gateway socket forwards to the
+# bearer-only consumer listener (127.0.0.1:8901). That listener refuses the Tailscale header, so the bridge
+# cannot be used to forge the browser door. systemd-socket-proxyd inherits the socket; nothing else is opened.
+ExecStart=@SOCKET_PROXYD@ --exit-idle-time=5min 127.0.0.1:8901
+NoNewPrivileges=true
+PrivateTmp=true

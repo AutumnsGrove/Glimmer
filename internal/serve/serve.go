@@ -53,6 +53,10 @@ type Options struct {
 	// Tokens are the service-consumer bearer tokens, keyed by consumer name (GLIMMER_TOKEN_<CONSUMER>,
 	// lowercased). They are hashed before the handler keeps them and are never logged or printed.
 	Tokens map[string]string
+
+	// ConsumerOnly is the bearer-only listener a host bridge forwards from a container network (D61).
+	// It refuses the Tailscale header outright rather than trusting it the way the tailnet listener does.
+	ConsumerOnly bool
 }
 
 // New returns the handler. It is a plain http.Handler, so tests drive it without a listener and the
@@ -69,13 +73,13 @@ func New(opts Options) http.Handler {
 		opts.API.register(mux)
 	}
 	mux.Handle("/", spa(build))
-	if consumers := ConsumerNames(opts.Tokens); len(consumers) > 0 && opts.Logger != nil {
+	if consumers := ConsumerNames(opts.Tokens); len(consumers) > 0 && opts.Logger != nil && !opts.ConsumerOnly {
 		// Names only, never a value: the log is a file on a box, not a secrets store.
 		opts.Logger.Info("service consumers can reach the library with bearer tokens", "consumers", consumers)
 	}
 	// Wrapped last and as a whole: everything registered above is behind the lock unless healthPath says
 	// otherwise, including the player itself.
-	return requireIdentity(gzipJSON(mux), newTokenSet(opts.Tokens), opts.Logger)
+	return requireIdentity(gzipJSON(mux), newTokenSet(opts.Tokens), opts.Logger, opts.ConsumerOnly)
 }
 
 // Run listens on addr until ctx is cancelled, then shuts down with a bounded grace period. It returns

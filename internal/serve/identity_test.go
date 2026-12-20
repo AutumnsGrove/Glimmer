@@ -74,7 +74,7 @@ func TestALoginReachesThePlayerAndTheHandler(t *testing.T) {
 	var seen string
 	handler := requireIdentity(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = Identity(r.Context())
-	}), nil, nil)
+	}), nil, nil, false)
 
 	rec := getAs(t, handler, "/anything", testLogin)
 
@@ -96,7 +96,7 @@ func TestABearerTokenReachesTheHandlerAsTheConsumerName(t *testing.T) {
 		var seen string
 		handler := requireIdentity(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			seen = Identity(r.Context())
-		}), newTokenSet(map[string]string{"HARBOR": testToken}), nil)
+		}), newTokenSet(map[string]string{"HARBOR": testToken}), nil, false)
 
 		rec := getWithBearer(t, handler, "/api/v1/documents", scheme+" "+testToken)
 
@@ -106,6 +106,38 @@ func TestABearerTokenReachesTheHandlerAsTheConsumerName(t *testing.T) {
 		if seen != testConsumer {
 			t.Errorf("%s: Identity(ctx) = %q, want %q", scheme, seen, testConsumer)
 		}
+	}
+}
+
+func TestTheConsumerListenerRefusesTheBrowserHeader(t *testing.T) {
+	handler := New(Options{
+		Version: testStamp, Static: testBuild(), ConsumerOnly: true,
+		Tokens: map[string]string{testConsumer: testToken},
+	})
+
+	// On the listener a host bridge forwards from a container network, a Tailscale login is just a
+	// string a container sent. Only the bearer door opens it.
+	rec := getAs(t, handler, "/api/v1/documents", testLogin)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET with a Tailscale header on the consumer listener = %d, want 401", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), testToken) {
+		t.Error("the refusal repeated the token")
+	}
+	if !strings.Contains(rec.Body.String(), "Bearer") {
+		t.Errorf("refusal = %q, want it to name the bearer door", rec.Body.String())
+	}
+
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"bearer alone":        getWithBearer(t, handler, "/api/v1/documents", "Bearer "+testToken),
+		"bearer with a login": getWithBearer(t, handler, "/api/v1/documents", "Bearer "+testToken, identityHeader, testLogin),
+	} {
+		if rec.Code == http.StatusUnauthorized {
+			t.Errorf("%s: status = 401, want the bearer to open the consumer listener", name)
+		}
+	}
+	if rec := getAs(t, handler, "/healthz", ""); rec.Code != http.StatusOK {
+		t.Errorf("GET /healthz on the consumer listener = %d, want 200", rec.Code)
 	}
 }
 
@@ -225,7 +257,7 @@ func TestNoTokenReachesTheLogs(t *testing.T) {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		logger.Info("action", "login", Identity(r.Context()))
 	})
-	handler := requireIdentity(inner, newTokenSet(map[string]string{testConsumer: testToken}), logger)
+	handler := requireIdentity(inner, newTokenSet(map[string]string{testConsumer: testToken}), logger, false)
 
 	rec := getWithBearer(t, handler, "/api/v1/documents", "Bearer "+wrong)
 	if rec.Code != http.StatusUnauthorized {

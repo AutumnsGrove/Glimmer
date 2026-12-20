@@ -33,6 +33,11 @@ import (
 // the only way in is the tailnet, and the process itself listens nowhere else.
 const defaultAddr = "127.0.0.1:8900"
 
+// consumerAddr is the second loopback listener for the host bridge a container network reaches (D61). It
+// accepts bearer tokens only; the tailnet listener above keeps both doors behind tailscale serve. Both
+// stay loopback: the bridge owns the network-facing socket, not the app.
+const consumerAddr = "127.0.0.1:8901"
+
 // The commands. serve is the default, because a bare `glimmer` is what a systemd unit will run.
 const (
 	commandServe       = "serve"
@@ -166,6 +171,9 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 	if err := checkLoopback(addr); err != nil {
 		return err
 	}
+	if err := checkLoopback(consumerAddr); err != nil {
+		return err
+	}
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -207,18 +215,49 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 		defer close(workers)
 		_ = svc.Run(workCtx)
 	}()
-	err = serve.Run(ctx, addr, serve.Options{
+	api := &serve.API{
+		Store: db, Narrate: svc, Voices: chain, Logger: logger, Fetch: fetch.New(),
+		Signal: update.New(signalDir),
+	}
+	options := serve.Options{
 		Version: version.Version,
 		Logger:  logger,
 		Tokens:  serve.TokensFromEnv(environ()),
-		API: &serve.API{
-			Store: db, Narrate: svc, Voices: chain, Logger: logger, Fetch: fetch.New(),
-			Signal: update.New(signalDir),
-		},
-	})
+		API:     api,
+	}
+	// serve.New fills the build stamp onto the API it is given, so each listener gets its own copy and the
+	// two servers never write the same field while starting together.
+	consumerAPI := *api
+	consumerOptions := options
+	consumerOptions.ConsumerOnly = true
+	consumerOptions.API = &consumerAPI
+
+	err = listenBoth(ctx, serve.Run, addr, consumerAddr, options, consumerOptions)
 	stopWork()
 	<-workers
 	return err
+}
+
+// serveRun is one listener, so tests can drive listenBoth without opening a socket.
+type serveRun func(ctx context.Context, addr string, opts serve.Options) error
+
+// listenBoth runs the tailnet listener and the bearer-only consumer listener together. Both stop on ctx;
+// if either returns an error the other is cancelled, waited for, and the first error is returned, so a
+// listener that cannot bind is a failed start rather than half an app answering.
+func listenBoth(ctx context.Context, run serveRun, addr, consumerAddr string, options, consumerOptions serve.Options) error {
+	listenCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errs := make(chan error, 2)
+	go func() { errs <- run(listenCtx, addr, options) }()
+	go func() { errs <- run(listenCtx, consumerAddr, consumerOptions) }()
+	var firstErr error
+	for i := 0; i < 2; i++ {
+		if err := <-errs; err != nil && firstErr == nil {
+			firstErr = err
+			cancel()
+		}
+	}
+	return firstErr
 }
 
 // voiceChain builds the chain from GLIMMER_TTS_URL, one voice box address or several separated by commas, in
