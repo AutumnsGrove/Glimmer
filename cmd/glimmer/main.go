@@ -215,34 +215,48 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 		defer close(workers)
 		_ = svc.Run(workCtx)
 	}()
+	api := &serve.API{
+		Store: db, Narrate: svc, Voices: chain, Logger: logger, Fetch: fetch.New(),
+		Signal: update.New(signalDir),
+	}
 	options := serve.Options{
 		Version: version.Version,
 		Logger:  logger,
 		Tokens:  serve.TokensFromEnv(environ()),
-		API: &serve.API{
-			Store: db, Narrate: svc, Voices: chain, Logger: logger, Fetch: fetch.New(),
-			Signal: update.New(signalDir),
-		},
+		API:     api,
 	}
+	// serve.New fills the build stamp onto the API it is given, so each listener gets its own copy and the
+	// two servers never write the same field while starting together.
+	consumerAPI := *api
 	consumerOptions := options
 	consumerOptions.ConsumerOnly = true
+	consumerOptions.API = &consumerAPI
 
-	// Both listeners stop together on a signal. A listener that cannot bind is a failed start: cancel the
-	// other one, wait for it, and report the real error rather than leaving half the app answering.
-	listenCtx, stopListeners := context.WithCancel(ctx)
-	defer stopListeners()
-	listenerErrs := make(chan error, 2)
-	go func() { listenerErrs <- serve.Run(listenCtx, addr, options) }()
-	go func() { listenerErrs <- serve.Run(listenCtx, consumerAddr, consumerOptions) }()
-	var firstErr error
-	for i := 0; i < 2; i++ {
-		if err := <-listenerErrs; err != nil && firstErr == nil {
-			firstErr = err
-			stopListeners()
-		}
-	}
+	err = listenBoth(ctx, serve.Run, addr, consumerAddr, options, consumerOptions)
 	stopWork()
 	<-workers
+	return err
+}
+
+// serveRun is one listener, so tests can drive listenBoth without opening a socket.
+type serveRun func(ctx context.Context, addr string, opts serve.Options) error
+
+// listenBoth runs the tailnet listener and the bearer-only consumer listener together. Both stop on ctx;
+// if either returns an error the other is cancelled, waited for, and the first error is returned, so a
+// listener that cannot bind is a failed start rather than half an app answering.
+func listenBoth(ctx context.Context, run serveRun, addr, consumerAddr string, options, consumerOptions serve.Options) error {
+	listenCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errs := make(chan error, 2)
+	go func() { errs <- run(listenCtx, addr, options) }()
+	go func() { errs <- run(listenCtx, consumerAddr, consumerOptions) }()
+	var firstErr error
+	for i := 0; i < 2; i++ {
+		if err := <-errs; err != nil && firstErr == nil {
+			firstErr = err
+			cancel()
+		}
+	}
 	return firstErr
 }
 
