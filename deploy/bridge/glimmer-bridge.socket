@@ -1,0 +1,15 @@
+[Unit]
+Description=Glimmer bridge socket for a container on this box (Harbor's reader Listen)
+Documentation=file://@INSTALL_DIR@/docs/INSTALL.md
+After=docker.service
+BindsTo=docker.service
+
+[Socket]
+# Harbor's compose pins its network to 172.31.240.0/24 with this gateway. The socket binds that gateway
+# address only, and FreeBind lets it wait for Docker to create the bridge.
+ListenStream=@HARBOR_GATEWAY@:8900
+FreeBind=true
+Backlog=64
+
+[Install]
+WantedBy=sockets.target

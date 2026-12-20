@@ -227,6 +227,49 @@ else
 	sudo systemctl enable --now glimmer-backup.timer
 fi
 
+# ---- the Harbor bridge --------------------------------------------------
+# Harbor runs in a container on its own network and its egress firewall keeps it off the tailnet and the host's
+# loopback, so it cannot reach 127.0.0.1:8900 directly. When Harbor's network exists on this box, one socket
+# on that network's gateway forwards to Glimmer's loopback port; a container then calls
+# http://<gateway>:8900. Without the network there is nothing to bridge, and the app stays loopback-only.
+say "Harbor bridge (systemd socket)"
+BRIDGE_UNITS="glimmer-bridge.socket glimmer-bridge.service"
+if [ "$DRY" -eq 1 ]; then
+	echo "  would install $BRIDGE_UNITS when the harbor_egress network exists"
+elif ! command -v systemctl >/dev/null 2>&1; then
+	echo "  no systemd here (a Mac, or a container): skipping; the bridge is a box thing"
+elif ! docker network inspect harbor_egress >/dev/null 2>&1; then
+	echo "  no harbor_egress network on this box: skipping the Harbor bridge"
+else
+	gateway="$(docker network inspect harbor_egress --format '{{range .IPAM.Config}}{{.Gateway}}{{end}}' 2>/dev/null || true)"
+	[ -n "$gateway" ] || gateway="172.31.240.1"
+	proxy="$(command -v systemd-socket-proxyd || true)"
+	if [ -z "$proxy" ]; then
+		for candidate in /lib/systemd/systemd-socket-proxyd /usr/lib/systemd/systemd-socket-proxyd; do
+			if [ -x "$candidate" ]; then
+				proxy="$candidate"
+				break
+			fi
+		done
+	fi
+	if [ -z "$proxy" ]; then
+		echo "  warning: systemd-socket-proxyd is not installed; skipping the Harbor bridge"
+	else
+		for unit in $BRIDGE_UNITS; do
+			sed -e "s|@INSTALL_DIR@|$INSTALL_DIR|g" -e "s|@HARBOR_GATEWAY@|$gateway|g" \
+				-e "s|@SOCKET_PROXYD@|$proxy|g" \
+				"$INSTALL_DIR/deploy/bridge/$unit" >"$units_dir/$unit"
+			if command -v systemd-analyze >/dev/null 2>&1; then
+				systemd-analyze verify "$units_dir/$unit" 2>&1 | grep -F "$unit" || true
+			fi
+			sudo install -m 644 "$units_dir/$unit" "/etc/systemd/system/$unit"
+		done
+		sudo systemctl daemon-reload
+		sudo systemctl enable --now glimmer-bridge.socket
+		echo "  bridge socket on $gateway:8900 -> 127.0.0.1:8900"
+	fi
+fi
+
 # ---- start -------------------------------------------------------------
 
 if [ "$START" -eq 1 ]; then
