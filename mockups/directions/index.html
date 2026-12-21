@@ -51,7 +51,7 @@ h2.s{font:700 26px/1.2 'Atkinson Hyperlegible';color:#f1f0f7;margin:64px 0 10px}
 .dir p{margin:0;color:#b9b7c9;font-size:15px}
 .dir .go{color:#e9c46a;font:500 14px 'Lexend';text-decoration:none}
 .strip{display:flex;gap:14px;margin-top:8px}
-.strip img{width:calc(50% - 7px);border-radius:12px;box-shadow:0 0 0 1px rgb(255 255 255/.09)}
+.strip img{flex:1 1 0;min-width:0;width:auto !important;border-radius:12px;box-shadow:0 0 0 1px rgb(255 255 255/.09)}
 table{border-collapse:collapse;width:100%;margin-top:18px;font-size:14.5px}
 th,td{padding:12px 14px;text-align:left;vertical-align:top;border-top:1px solid rgb(255 255 255/.1);color:#c4c2d4}
 th{color:#8f8da3;font:500 13px 'Lexend';border-top:0}
@@ -71,10 +71,20 @@ td:first-child{color:#f1f0f7;font-weight:500;width:17%}
 <div class="wrap">
   <header class="board-head" style="padding-left:0;padding-right:0">
     <p class="kicker">Glimmer, the chrome redesign</p>
-    <h1>Three directions for everything around the reader</h1>
+    <h1>The chrome redesign, everything around the reader</h1>
     <p class="lede">The player is settled and is not touched: the reading pane, transport, word highlight, bookmarks and annotations stay exactly as they are. These boards redesign what surrounds it: the shelf, settings, navigation and every sheet. Each direction draws the same six or seven screens with the same content, so the difference you see is the design, not the data.</p>
-    <p class="lede">Every frame has an id (A1, B3, C6). Say which ones you like or dislike by id and I will carry them into one direction.</p>
+    <p class="lede">Every frame has an id (A1, B3, C6). Direction C is chosen. A and B stay here as the record of what was not.</p>
   </header>
+
+  <h2 class="s">Chosen: C, Tinted by Book</h2>
+  <p class="lede">Picked on 2026-12-21. The second pass draws the screens the first board left out, frames C8 to C18: the shelf with every app mixed in, the empty, loading, error and no-match states, the Appearance and delete sheets, settings and Add on a laptop, the iPad, and all eight of your highlight colours on tinted surfaces. It is the spec for the build.</p>
+  <div class="strip" style="max-width:none;margin-top:22px">
+    <img src="../previews/directions/C8.png" alt="C8 shelf, All" style="width:calc(25% - 11px)">
+    <img src="../previews/directions/C13.png" alt="C13 appearance sheet" style="width:calc(25% - 11px)">
+    <img src="../previews/directions/C6.png" alt="C6 book sheet" style="width:calc(25% - 11px)">
+    <img src="../previews/directions/C14.png" alt="C14 delete confirmation" style="width:calc(25% - 11px)">
+  </div>
+  <p style="margin-top:14px"><a class="go" style="color:#e9c46a;font:500 15px 'Lexend';text-decoration:none" href="C-complete.html">Open the second pass, frames C8 to C18</a> &nbsp;&nbsp; <a class="go" style="color:#e9c46a;font:500 15px 'Lexend';text-decoration:none" href="C-tinted-by-book.html">Open the first board, frames C1 to C7</a></p>
 
   <h2 class="s">The three directions</h2>
   <div class="cols">
@@ -106,7 +116,7 @@ td:first-child{color:#f1f0f7;font-weight:500;width:17%}
     <img src="../previews/directions/C4.png" alt="C4 settings">
   </div>
 
-  <h2 class="s">What I would pick, and why</h2>
+  <h2 class="s">What I recommended</h2>
   <p class="lede">A as the base, with two things borrowed from the others. From C, the tinted book sheet (C6) and the tinted laptop panel (C3), used only where a single book is in focus. From B, the dense text row for Harbor, Ink and Polaris articles, so a long article title gets room. That keeps A's rationed colour and depth, gives the shelf some personality where it matters, and avoids C's clash between book hues and your eight pill colours everywhere else.</p>
 
   <h2 class="s">How they differ</h2>
@@ -149,12 +159,12 @@ td:first-child{color:#f1f0f7;font-weight:500;width:17%}
     </div>
   </div>
 
-  <h2 class="s">What I need from you</h2>
+  <h2 class="s">Settled after you picked C</h2>
   <ul class="q">
-    <li><b>Which direction, or which mix.</b> Name frames by id. "A as the base, C6 for the book sheet" is a complete answer.</li>
-    <li><b>Is the default Mine?</b> It hides everything Harbor, Ink and Polaris send until you switch. The other option is All first, with the source on each row.</li>
-    <li><b>Do you want Ink in the list now?</b> Ink is early, so I drew its feather glyph and count as if it were live. I can leave it out until it sends something.</li>
-    <li><b>The new <code>source</code> field.</b> The filter needs each document to record which app sent it, taken from the bearer consumer name. That is a small backend change in its own pull request before any of this ships.</li>
+    <li><b>The default shelf is Mine.</b> Harbor, Ink and Polaris are views of their own, and All shows everything with each row's app on it.</li>
+    <li><b>Ink is in.</b> It is drawn as live, with a plum tint and a feather. It will simply have nothing in it until it sends something.</li>
+    <li><b>The field is <code>origin</code>.</b> <code>source</code> already means how a document arrived (paste, link, file, epub), so the sending app is a separate field, taken from the bearer consumer name. It ships first, in its own pull request.</li>
+    <li><b>Tints stay 40 degrees from your highlight colour.</b> The check in C18 shows legibility was never at risk, and the step keeps your colour visibly its own.</li>
   </ul>
   <p style="height:80px"></p>
 </div>
