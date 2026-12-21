@@ -371,19 +371,6 @@
         </div>
       {/if}
     {:else}
-      <div class="sh">
-        <h2>{sectionTitle}</h2>
-        <span class="count">{matched.length}</span>
-        <label class="status">
-          <select bind:value={status} aria-label="Status">
-            {#each FILTERS as f (f.id)}
-              <option value={f.id}>{f.label}</option>
-            {/each}
-          </select>
-          <ChevronDown />
-        </label>
-      </div>
-
       {#if showResume && resume}
         <section class="hero" class:wide={!phone} style="--h: {heroHue}" aria-labelledby="continue">
           <Cover
@@ -430,6 +417,19 @@
           {/if}
         </section>
       {/if}
+
+      <div class="sh">
+        <h2>{sectionTitle}</h2>
+        <span class="count">{matched.length}</span>
+        <label class="status">
+          <select bind:value={status} aria-label="Status">
+            {#each FILTERS as f (f.id)}
+              <option value={f.id}>{f.label}</option>
+            {/each}
+          </select>
+          <ChevronDown />
+        </label>
+      </div>
 
       {#if articleView}
         <div class="acards">
