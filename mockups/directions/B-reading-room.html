@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direction B: Reading Room · Glimmer chrome</title>
+<style>
+@font-face{font-family:'Atkinson Hyperlegible';font-weight:400;font-display:block;src:url(../fonts/atkinson-hyperlegible-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Atkinson Hyperlegible';font-weight:700;font-display:block;src:url(../fonts/atkinson-hyperlegible-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Lexend';font-weight:400;font-display:block;src:url(../fonts/lexend-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Lexend';font-weight:500;font-display:block;src:url(../fonts/lexend-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Lexend';font-weight:600;font-display:block;src:url(../fonts/lexend-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Asimovian';font-weight:400;font-display:block;src:url(../fonts/asimovian-latin-400-normal.woff2) format('woff2')}
+
+/* The board canvas. Not part of the design under review: it only lays frames out and labels them. */
+*,*::before,*::after{box-sizing:border-box}
+html{background:#0a0a0e}
+body.board{margin:0;color:#dcdae6;font:400 15px/1.55 'Lexend',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.board-head{max-width:1180px;margin:0 auto;padding:56px 40px 8px}
+.board-head .kicker{font:500 13px/1 'Lexend';color:#8f8da3;margin:0 0 14px}
+.board-head h1{font:700 40px/1.05 'Atkinson Hyperlegible';margin:0 0 14px;color:#f1f0f7}
+.board-head p{max-width:68ch;margin:0 0 12px;color:#b9b7c9}
+.board-head ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px;max-width:78ch}
+.board-head li{color:#b9b7c9}
+.board-head li b{color:#f1f0f7;font-weight:600}
+.board-head a{color:#e9c46a}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;max-width:1180px;margin:0 auto;padding:20px 40px 8px}
+.sw{display:grid;gap:6px;width:112px;font:400 12px/1.3 'Lexend';color:#9d9bb0}
+.sw i{display:block;height:44px;border-radius:10px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.1)}
+.sw b{color:#dcdae6;font-weight:500}
+.canvas{display:flex;flex-wrap:wrap;gap:52px 44px;padding:32px 40px 96px;align-items:flex-start}
+.slot{display:grid;gap:12px;align-content:start}
+.tag{font:500 13px/1.3 'Lexend';color:#a3a1b6}
+.tag b{display:inline-block;min-width:2.2em;margin-right:8px;padding:3px 8px;border-radius:7px;background:#23222d;color:#f1f0f7;font-weight:600;text-align:center}
+.frame{position:relative;overflow:hidden;box-shadow:0 0 0 1px rgb(255 255 255/.09),0 30px 60px -30px rgb(0 0 0/.7)}
+.phone{width:390px;height:844px;border-radius:30px}
+.laptop{width:1280px;height:800px;border-radius:14px}
+.crop{width:390px;border-radius:22px}
+.note{max-width:390px;color:#8f8da3;font:400 13px/1.5 'Lexend'}
+.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;color:inherit}
+
+
+/* ---- Direction B tokens. Two surfaces only; hierarchy comes from type and hairlines. ---- */
+:root{
+  --ground:oklch(.17 .022 292);
+  --sheet:oklch(.215 .026 292);
+  --raised:oklch(.27 .03 292);
+  --line:oklch(.45 .022 292 / .42);
+  --text:oklch(.945 .014 85);
+  --text2:oklch(.77 .018 292);
+  --text3:oklch(.6 .02 292);
+  --amber:oklch(.82 .15 80);
+  --ink:oklch(.2 .03 80);
+  --band:oklch(.31 .05 75);
+  --chalk:oklch(.94 .012 85);
+  --chalk-ink:oklch(.2 .02 292);
+  --danger:oklch(.76 .13 25);
+}
+.B{background:var(--ground);color:var(--text);font:400 16px/1.5 'Lexend',system-ui,sans-serif}
+.B button{border:0;background:none;cursor:default}
+.B h1,.B h2,.B h3,.B p{margin:0}
+.B .serif{font-family:'Atkinson Hyperlegible',Georgia,serif}
+
+.B .page{position:absolute;inset:0;padding:54px 22px 0;overflow:hidden}
+.B .bar1{display:flex;align-items:center;height:48px}
+.B .wm{flex:1;font:400 22px/1 'Asimovian','Lexend',sans-serif}
+.B .ic{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;color:var(--text2)}
+.B .title{display:flex;align-items:center;gap:6px;margin-top:10px}
+.B .title h1{font:700 46px/1 'Atkinson Hyperlegible',Georgia,serif;letter-spacing:-.015em}
+.B .title .i{width:28px;height:28px;margin-top:6px;color:var(--text2)}
+.B .sub{margin-top:6px;color:var(--text3);font-size:14px}
+
+/* buttons: one soft-square corner everywhere */
+.B .btn{height:48px;padding:0 20px;border-radius:12px;font:600 15px 'Lexend';display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.B .btn .i{width:18px;height:18px}
+.B .btn.amber{background:var(--amber);color:var(--ink)}
+.B .btn.amber .i{fill:currentColor}
+.B .btn.chalk{background:var(--chalk);color:var(--chalk-ink)}
+.B .btn.ghost{color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.B .tbtn{height:44px;padding:0 4px;color:var(--text);font:500 15px 'Lexend';display:inline-flex;align-items:center;gap:8px}
+.B .tbtn .i{width:18px;height:18px}
+.B .tbtn.danger{color:var(--danger)}
+
+/* covers: flat, set in Atkinson, only shown where they earn it */
+.B .cover{position:relative;flex:none;display:flex;flex-direction:column;justify-content:space-between;padding:10px 9px 9px;border-radius:5px;background:oklch(.36 .085 var(--h));color:oklch(.96 .02 var(--h));overflow:hidden;box-shadow:0 10px 18px -10px oklch(0 0 0/.8)}
+.B .cover b{font:700 var(--ct,14px)/1.08 'Atkinson Hyperlegible',Georgia,serif;text-wrap:balance}
+.B .cover i{font:500 8px/1.2 'Lexend';font-style:normal;letter-spacing:.05em;text-transform:uppercase;opacity:.75}
+.B .cover.cont{width:78px;height:112px;--ct:13px}
+.B .cover.big{width:132px;height:188px;--ct:20px;padding:14px 12px 12px;border-radius:6px}
+.B .cover.big i{font-size:10px}
+
+/* continue: a block of type, not a card */
+.B .cont{margin-top:20px;padding:22px 0 20px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.B .cont .top{display:flex;gap:16px;justify-content:space-between}
+.B .lab{font:500 13px/1 'Lexend';color:var(--text2);margin-bottom:12px}
+.B .cont h2{font:700 36px/1.04 'Atkinson Hyperlegible',Georgia,serif;letter-spacing:-.01em}
+.B .by{margin-top:6px;color:var(--text2);font-size:15px}
+.B .where{margin-top:2px;color:var(--text3);font-size:14px}
+.B .rule{position:relative;height:1px;margin-top:20px;background:var(--line)}
+.B .rule i{position:absolute;left:0;top:-1px;height:3px;background:var(--amber);border-radius:2px}
+.B .cta{display:flex;align-items:center;gap:16px;margin-top:16px}
+.B .cta .meta{color:var(--text3);font-size:13px;line-height:1.35}
+
+/* index rows */
+.B .grp{display:flex;align-items:center;height:48px;margin-top:10px;color:var(--text3);font:500 13px 'Lexend'}
+.B .rows{list-style:none;margin:0;padding:0}
+.B .row{display:flex;align-items:flex-start;gap:14px;padding:16px 0 17px;border-top:1px solid var(--line)}
+.B .row:first-child{border-top:0;padding-top:4px}
+.B .row .t{flex:1;min-width:0}
+.B .row h3{font:700 22px/1.14 'Atkinson Hyperlegible',Georgia,serif;letter-spacing:-.005em}
+.B .row .by{margin-top:3px;font-size:14px}
+.B .row .st{margin-top:8px;font-size:13px;color:var(--text3)}
+.B .row .num{padding-top:4px;color:var(--text3);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.B .live{color:var(--amber);font-weight:500}
+.B .row .rule{margin-top:10px}
+.B .row .act{display:flex;align-items:center;justify-content:space-between;margin-top:2px}
+.B .row .act .st{margin:0}
+
+/* source menu */
+.B .menu{position:absolute;left:22px;top:178px;width:262px;padding:6px;border-radius:16px;background:var(--raised);box-shadow:0 0 0 1px oklch(1 0 0/.06),0 28px 50px -16px oklch(0 0 0/.85)}
+.B .mi{display:flex;align-items:center;gap:12px;height:48px;padding:0 12px;border-radius:10px;font:500 16px 'Lexend';color:var(--text2)}
+.B .mi .n{margin-left:auto;color:var(--text3);font-size:13px}
+.B .mi.on{color:var(--text);background:oklch(1 0 0/.06)}
+.B .mi .i{width:18px;height:18px}
+.B .dim{position:absolute;inset:0;background:oklch(0 0 0/.5)}
+
+/* bottom bar: words only */
+.B .nav{position:absolute;left:0;right:0;bottom:0;height:78px;padding:0 10px 22px;display:flex;background:var(--sheet);border-top:1px solid var(--line)}
+.B .nv{flex:1;display:grid;place-items:center;align-content:center;gap:7px;color:var(--text3);font:500 15px 'Lexend'}
+.B .nv::after{content:"";width:22px;height:2px;border-radius:2px;background:transparent}
+.B .nv.on{color:var(--text)}
+.B .nv.on::after{background:var(--chalk)}
+.B .mini{position:absolute;left:0;right:0;bottom:78px;height:62px;padding:0 6px 0 22px;display:flex;align-items:center;gap:12px;background:var(--sheet);border-top:1px solid var(--line)}
+.B .mini .t{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px;white-space:nowrap;overflow:hidden}
+.B .mini h3{font:700 17px 'Atkinson Hyperlegible',Georgia,serif}
+.B .mini .by{margin:0;font-size:14px;color:var(--text3)}
+.B .mini .pg{position:absolute;left:0;top:-1px;height:3px;width:38%;background:var(--amber)}
+
+/* settings: statements and hairlines, no cards */
+.B .big{font:700 34px/1.08 'Atkinson Hyperlegible',Georgia,serif;letter-spacing:-.01em}
+.B .stmt{margin-top:20px}
+.B .stmt p.s{margin-top:8px;color:var(--text2);font-size:15px}
+.B .stmt .acts{display:flex;align-items:center;gap:14px;margin-top:18px}
+.B .sec{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.B .sec h2{font:700 22px 'Atkinson Hyperlegible',Georgia,serif}
+.B .sec .cap{margin-top:3px;color:var(--text3);font-size:14px}
+.B dl{margin:10px 0 0;padding:0}
+.B .d{display:flex;align-items:baseline;gap:14px;min-height:44px;padding:8px 0;border-top:1px solid var(--line)}
+.B .d:first-child{border-top:0}
+.B .d .k{width:14px;color:var(--text3);font-size:14px;font-variant-numeric:tabular-nums}
+.B .d dt{flex:1;font:500 16px 'Lexend'}
+.B .d dt small{display:block;margin-top:2px;color:var(--text3);font:400 13px/1.4 'Lexend'}
+.B .d dd{margin:0;color:var(--text2);font-size:14px}
+.B .sample{margin-top:12px;font:400 19px/1.55 'Atkinson Hyperlegible',Georgia,serif;color:var(--text2)}
+.B .sample .band{background:var(--band);color:var(--text)}
+.B .sample .pill{background:var(--amber);color:var(--ink);box-shadow:0 0 0 3px var(--amber);border-radius:2px;margin-right:3px}
+.B .look{display:flex;align-items:center;justify-content:space-between;margin-top:10px;color:var(--text2);font-size:14px}
+
+/* page sheet: a full-height page that slides up, quiet underlined fields */
+.B .scrim{position:absolute;inset:0;background:oklch(0 0 0/.6)}
+.B .psheet{position:absolute;left:0;right:0;bottom:0;top:46px;padding:0 22px;border-radius:22px 22px 0 0;background:var(--ground);box-shadow:0 -1px 0 oklch(1 0 0/.08),0 -30px 60px -20px oklch(0 0 0/.7)}
+.B .ptop{display:flex;align-items:center;height:60px}
+.B .ptop h2{flex:1;text-align:center;font:700 18px 'Atkinson Hyperlegible',Georgia,serif}
+.B .ptop .tbtn{width:72px;color:var(--text2)}
+.B .utabs{display:flex;gap:26px;border-bottom:1px solid var(--line)}
+.B .utab{height:46px;display:flex;align-items:center;color:var(--text3);font:500 16px 'Lexend';position:relative}
+.B .utab.on{color:var(--text)}
+.B .utab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--chalk)}
+.B .uf{margin-top:22px;padding-bottom:12px;border-bottom:1px solid var(--line);color:var(--text3);font:700 28px/1.15 'Atkinson Hyperlegible',Georgia,serif}
+.B .ta{margin-top:18px;height:250px;color:var(--text3);font:400 19px/1.65 'Atkinson Hyperlegible',Georgia,serif}
+.B .hint{color:var(--text3);font-size:13px;line-height:1.5}
+.B .pfoot{position:absolute;left:22px;right:22px;bottom:30px;display:flex;gap:10px}
+.B .pfoot .btn{flex:1}
+.B .pfoot .btn.chalk{flex:1.5}
+
+/* laptop */
+.B.laptop{display:flex;flex-direction:column}
+.B .topbar{display:flex;align-items:center;gap:36px;height:76px;padding:0 40px;border-bottom:1px solid var(--line)}
+.B .topbar .wm{flex:none;font-size:26px}
+.B .tabs{display:flex;gap:30px;flex:1}
+.B .tab{height:76px;display:flex;align-items:center;color:var(--text3);font:500 16px 'Lexend';position:relative}
+.B .tab.on{color:var(--text)}
+.B .tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--chalk)}
+.B .search{width:260px;height:44px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--text3);font-size:14px}
+.B .search .i{width:18px;height:18px}
+.B .body{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 460px;min-height:0}
+.B .left{padding:32px 48px 0 40px;overflow:hidden}
+.B .srcs{display:flex;align-items:baseline;gap:30px}
+.B .srcs h1{font:700 44px/1 'Atkinson Hyperlegible',Georgia,serif;letter-spacing:-.015em;margin-right:6px}
+.B .src{color:var(--text3);font:500 16px 'Lexend';padding:0 0 6px}
+.B .src span{margin-left:6px;font-size:13px}
+.B .src.on{color:var(--text);box-shadow:0 2px 0 var(--chalk)}
+.B .filters{display:flex;gap:22px;margin:22px 0 4px;color:var(--text3);font:500 14px 'Lexend'}
+.B .filters .on{color:var(--text)}
+.B .trow{display:grid;grid-template-columns:minmax(0,1fr) 130px 90px;gap:20px;align-items:baseline;padding:17px 0 18px;border-top:1px solid var(--line)}
+.B .trow.sel{background:linear-gradient(90deg,oklch(1 0 0/.045),transparent)}
+.B .trow h3{font:700 22px/1.15 'Atkinson Hyperlegible',Georgia,serif}
+.B .trow .by{margin-top:3px;font-size:14px}
+.B .trow .c{color:var(--text3);font-size:14px;font-variant-numeric:tabular-nums}
+.B .right{padding:34px 40px 0 40px;border-left:1px solid var(--line);overflow:hidden}
+.B .right .top{display:flex;gap:22px}
+.B .right h2{font:700 36px/1.05 'Atkinson Hyperlegible',Georgia,serif;letter-spacing:-.01em}
+.B .toc{margin-top:26px}
+.B .toc h3{font:500 13px 'Lexend';color:var(--text3);margin-bottom:6px}
+.B .ch{display:flex;align-items:baseline;gap:10px;min-height:44px;align-items:center;font:400 17px 'Atkinson Hyperlegible',Georgia,serif}
+.B .ch .k{width:22px;color:var(--text3);font:400 14px 'Lexend';font-variant-numeric:tabular-nums}
+.B .ch .lead{flex:1;align-self:end;margin-bottom:15px;border-bottom:1px dotted var(--line)}
+.B .ch .s{font:400 13px 'Lexend';color:var(--text3)}
+.B .ch.now .s{color:var(--amber);font-weight:500}
+.B .rbtns{display:flex;align-items:center;gap:22px;margin-top:16px}
+.B .fine{margin-top:8px;color:var(--text3);font-size:12.5px}
+</style>
+</head>
+<body class="board">
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+<symbol id="i-book-open-text" viewBox="0 0 24 24"><path d="M12 5v16"/><path d="M16 13h2"/><path d="M16 9h2"/><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/><path d="M6 13h2"/><path d="M6 9h2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13"/><path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11"/><path d="m9 15 6-6"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"/></symbol>
+<symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+<symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+<symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></symbol>
+<symbol id="i-notebook-pen" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+<symbol id="i-ship" viewBox="0 0 24 24"><path d="M12 2v2"/><path d="M12 9.189V13"/><path d="M19 12V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M19.38 19A11.6 11.6 0 0 0 21 13l-8.188-3.639a2 2 0 0 0-1.624 0L3 13.001a11.6 11.6 0 0 0 2.81 7.76"/><path d="M2 20c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></symbol>
+<symbol id="i-feather" viewBox="0 0 24 24"><path d="M14.086 18.412A2 2 0 0 1 12.67 19H5v-7.672a2 2 0 0 1 .586-1.414L11.75 3.75a6 6 0 1 1 8.49 8.49z"/><path d="M16 8 2 22"/><path d="M17.488 15H9"/></symbol>
+<symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9"/></symbol>
+</svg>
+
+<header class="board-head">
+  <p class="kicker">Glimmer chrome, direction B of 3</p>
+  <h1>Reading Room</h1>
+  <p>The shelf stops being a wall of tiles and becomes an index. Almost nothing sits in a box: weight, scale and a hairline do the ranking, the way a well-set contents page does. Covers appear only where they earn it, in Continue and in a document's own page.</p>
+  <ul>
+    <li><b>The title is the switcher.</b> Tap "Mine" to choose Harbor, Ink, Polaris or All. No second row of filters competes with the content.</li>
+    <li><b>One list grammar for everything.</b> A book, a Harbor article and an Ink note are all rows of title, byline and state, so nothing pretends to be something it is not.</li>
+    <li><b>Words for navigation.</b> The bottom bar is text with an underline, which suits a reading app and drops the icon set from the chrome.</li>
+    <li><b>Amber is still the voice.</b> Chalk is every other action, as in A, and every corner is one soft square.</li>
+  </ul>
+  <p style="margin-top:14px"><b style="color:#f1f0f7;font-weight:600">Trade-off.</b> The most distinct from Polaris and Ivy and the fastest to scan, but the least colourful. A shelf of covers is gone from the phone, so if you like seeing your books as objects this will feel colder than A.</p>
+</header>
+
+<div class="swatches" aria-label="Direction B palette">
+  <div class="sw"><i style="background:var(--ground)"></i><b>Ground</b>the page</div>
+  <div class="sw"><i style="background:var(--sheet)"></i><b>Sheet</b>bars, menus</div>
+  <div class="sw"><i style="background:var(--raised)"></i><b>Raised</b>popovers</div>
+  <div class="sw"><i style="background:var(--text)"></i><b>Warm white</b>text</div>
+  <div class="sw"><i style="background:var(--chalk)"></i><b>Chalk</b>actions</div>
+  <div class="sw"><i style="background:var(--amber)"></i><b>Amber</b>the voice</div>
+</div>
+
+<main class="canvas">
+
+<!-- B1 -->
+<div class="slot">
+  <div class="tag"><b>B1</b>Shelf, phone, Mine</div>
+  <div class="frame phone B">
+    <div class="page">
+      <div class="bar1"><span class="wm">Glimmer</span><button class="ic" aria-label="Search"><svg class="i"><use href="#i-search"/></svg></button><button class="ic" aria-label="Add something"><svg class="i"><use href="#i-plus"/></svg></button></div>
+      <div class="title"><h1>Mine</h1><svg class="i"><use href="#i-chevron-down"/></svg></div>
+      <p class="sub">8 books and texts</p>
+      <section class="cont" aria-label="Continue">
+        <div class="top">
+          <div>
+            <p class="lab">Continue</p>
+            <h2>Moby-Dick</h2>
+            <p class="by">Herman Melville</p>
+            <p class="where">Chapter 1, Loomings</p>
+          </div>
+          <span class="cover cont" style="--h:215"><b>Moby-Dick</b><i>Melville</i></span>
+        </div>
+        <div class="rule"><i style="width:11%"></i></div>
+        <div class="cta"><button class="btn amber"><svg class="i"><use href="#i-play"/></svg>Resume</button><span class="meta">2 h 12 m heard<br>11% read</span></div>
+      </section>
+      <p class="grp">This week</p>
+      <ul class="rows">
+        <li class="row"><div class="t"><h3>The Time Machine</h3><p class="by">H. G. Wells</p><p class="st"><span class="live">Narrating 62%</span></p></div><span class="num">3 h 05 m</span></li>
+        <li class="row"><div class="t"><h3>Meditations</h3><p class="by">Marcus Aurelius</p><p class="st">Finished</p></div><span class="num">6 h 10 m</span></li>
+        <li class="row"><div class="t"><h3>Walden</h3><p class="by">Henry David Thoreau</p><p class="st">Not narrated</p></div><span class="num"></span></li>
+      </ul>
+    </div>
+    <nav class="nav" aria-label="Main"><a class="nv on">Library</a><a class="nv">Reading</a><a class="nv">Settings</a></nav>
+  </div>
+  <p class="note">Continue is a block of type with its cover tucked right. The list below it has no covers and no boxes: a hairline between rows, the title in Atkinson, and the state in words.</p>
+</div>
+
+<!-- B2 -->
+<div class="slot">
+  <div class="tag"><b>B2</b>Source menu open, phone (top of the shelf)</div>
+  <div class="frame crop B" style="height:476px">
+    <div class="page" style="height:476px">
+      <div class="bar1"><span class="wm">Glimmer</span><button class="ic"><svg class="i"><use href="#i-search"/></svg></button><button class="ic"><svg class="i"><use href="#i-plus"/></svg></button></div>
+      <div class="title"><h1>Mine</h1><svg class="i" style="transform:rotate(180deg)"><use href="#i-chevron-down"/></svg></div>
+      <p class="sub">8 books and texts</p>
+      <section class="cont" style="margin-top:20px"><div class="top"><div><p class="lab">Continue</p><h2>Moby-Dick</h2></div></div></section>
+    </div>
+    <div class="dim" style="top:178px"></div>
+    <div class="menu" style="top:186px">
+      <div class="mi on"><svg class="i"><use href="#i-check"/></svg>Mine<span class="n">8</span></div>
+      <div class="mi"><span style="width:18px"></span>Harbor<span class="n">14</span></div>
+      <div class="mi"><span style="width:18px"></span>Ink<span class="n">3</span></div>
+      <div class="mi"><span style="width:18px"></span>Polaris<span class="n">2</span></div>
+      <div class="mi"><span style="width:18px"></span>All<span class="n">27</span></div>
+    </div>
+  </div>
+  <p class="note">Choosing a source is one tap on the heading, and the menu names the apps that send things here. The checked row says where you are, so it needs no colour.</p>
+</div>
+
+<!-- B3 -->
+<div class="slot">
+  <div class="tag"><b>B3</b>Shelf, phone, Harbor</div>
+  <div class="frame phone B">
+    <div class="page">
+      <div class="bar1"><span class="wm">Glimmer</span><button class="ic"><svg class="i"><use href="#i-search"/></svg></button><button class="ic"><svg class="i"><use href="#i-plus"/></svg></button></div>
+      <div class="title"><h1>Harbor</h1><svg class="i"><use href="#i-chevron-down"/></svg></div>
+      <p class="sub">14 saved articles</p>
+      <p class="grp" style="margin-top:14px">This week</p>
+      <ul class="rows">
+        <li class="row"><div class="t"><h3>Why people go to sea</h3><p class="by">tidewatch.example, 12 min read</p><div class="rule"><i style="width:80%"></i></div><div class="act"><span class="st"><span class="live">Listened 80%</span></span><button class="tbtn"><svg class="i" style="fill:currentColor"><use href="#i-play"/></svg>Listen</button></div></div></li>
+        <li class="row"><div class="t"><h3>How a lighthouse lens works</h3><p class="by">opticsnotes.example, 8 min read</p><div class="act"><span class="st">Narrated</span><button class="tbtn"><svg class="i" style="fill:currentColor"><use href="#i-play"/></svg>Listen</button></div></div></li>
+        <li class="row"><div class="t"><h3>The case for slower software</h3><p class="by">fieldwork.example, 15 min read</p><div class="act"><span class="st">Not narrated</span><button class="tbtn"><svg class="i" style="fill:currentColor"><use href="#i-play"/></svg>Listen</button></div></div></li>
+        <li class="row"><div class="t"><h3>What the tide tables leave out</h3><p class="by">tidewatch.example, 6 min read</p><div class="act"><span class="st">Not narrated</span><button class="tbtn"><svg class="i" style="fill:currentColor"><use href="#i-play"/></svg>Listen</button></div></div></li>
+      </ul>
+    </div>
+    <nav class="nav" aria-label="Main"><a class="nv on">Library</a><a class="nv">Reading</a><a class="nv">Settings</a></nav>
+  </div>
+  <p class="note">Harbor articles are rows like any other, at a larger size for a longer title, with Listen at the end of the row. The site and length replace the byline.</p>
+</div>
+
+<!-- B4 -->
+<div class="slot">
+  <div class="tag"><b>B4</b>Shelf, laptop (1280), Mine, Moby-Dick selected</div>
+  <div class="frame laptop B">
+    <header class="topbar">
+      <span class="wm">Glimmer</span>
+      <nav class="tabs"><a class="tab on">Library</a><a class="tab">Reading</a><a class="tab">Settings</a></nav>
+      <div class="search"><svg class="i"><use href="#i-search"/></svg>Search your library</div>
+      <button class="btn chalk"><svg class="i"><use href="#i-plus"/></svg>Add something</button>
+    </header>
+    <div class="body">
+      <section class="left">
+        <div class="srcs"><h1>Library</h1><a class="src on">Mine<span>8</span></a><a class="src">Harbor<span>14</span></a><a class="src">Ink<span>3</span></a><a class="src">Polaris<span>2</span></a><a class="src">All<span>27</span></a></div>
+        <div class="filters"><span class="on">Everything</span><span>Reading</span><span>Finished</span><span>Not narrated</span></div>
+        <div class="trow sel"><div><h3>Moby-Dick</h3><p class="by">Herman Melville</p></div><span class="c">Chapter 1 of 135</span><span class="c" style="text-align:right">11%</span></div>
+        <div class="trow"><div><h3>The Time Machine</h3><p class="by">H. G. Wells</p></div><span class="c live">Narrating 62%</span><span class="c" style="text-align:right">3 h 05 m</span></div>
+        <div class="trow"><div><h3>Meditations</h3><p class="by">Marcus Aurelius</p></div><span class="c">Finished</span><span class="c" style="text-align:right">6 h 10 m</span></div>
+        <div class="trow"><div><h3>Walden</h3><p class="by">Henry David Thoreau</p></div><span class="c">Not narrated</span><span class="c" style="text-align:right"></span></div>
+        <div class="trow"><div><h3>The Odyssey</h3><p class="by">Homer</p></div><span class="c">To chapter 8</span><span class="c" style="text-align:right">11 h 40 m</span></div>
+        <div class="trow"><div><h3>Letters from a Stoic</h3><p class="by">Seneca</p></div><span class="c">Not narrated</span><span class="c" style="text-align:right"></span></div>
+        <div class="trow"><div><h3>Interview notes</h3><p class="by">Pasted text</p></div><span class="c">Not narrated</span><span class="c" style="text-align:right"></span></div>
+      </section>
+      <aside class="right" aria-label="Selected document">
+        <div class="top"><span class="cover big" style="--h:215"><b>Moby-Dick</b><i>Melville</i></span>
+          <div style="padding-top:4px"><h2>Moby-Dick</h2><p class="by">Herman Melville</p><p class="where">135 chapters, 2 h 12 m of audio so far</p><button class="btn amber" style="margin-top:22px"><svg class="i"><use href="#i-play"/></svg>Resume</button></div></div>
+        <div class="toc"><h3>Chapters</h3>
+          <div class="ch now"><span class="k">1</span>Loomings<span class="lead"></span><span class="s">Reading now</span></div>
+          <div class="ch"><span class="k">2</span>The Carpet-Bag<span class="lead"></span><span class="s">Narrated</span></div>
+          <div class="ch"><span class="k">3</span>The Spouter-Inn<span class="lead"></span><span class="s">Narrated</span></div>
+          <div class="ch"><span class="k">4</span>The Counterpane<span class="lead"></span><span class="s">Not narrated</span></div>
+          <div class="ch"><span class="k">5</span>Breakfast<span class="lead"></span><span class="s">Not narrated</span></div>
+        </div>
+        <div class="rbtns"><button class="btn chalk">Narrate the rest in Heart</button></div>
+        <div class="rbtns" style="margin-top:6px"><button class="tbtn">Re-narrate</button><button class="tbtn danger">Delete</button></div>
+        <p class="fine">Recordings stay in the vault when you delete a document.</p>
+      </aside>
+    </div>
+  </div>
+  <p class="note" style="max-width:none">On the laptop the shelf reads like a table of contents beside the selected book's own page, whose chapter list uses dotted leaders. Selection is a faint wash across the row.</p>
+</div>
+
+<!-- B5 -->
+<div class="slot">
+  <div class="tag"><b>B5</b>Settings, phone</div>
+  <div class="frame phone B">
+    <div class="page">
+      <div class="title" style="margin-top:6px"><h1>Settings</h1></div>
+      <section class="stmt">
+        <p class="big">You are on r74.</p>
+        <p class="s">A newer version is ready. Checked 12 minutes ago.</p>
+        <div class="acts"><button class="btn chalk">Update now</button><button class="tbtn">Check again</button></div>
+      </section>
+      <section class="sec">
+        <h2>Voice</h2><p class="cap">Tried in this order.</p>
+        <dl>
+          <div class="d"><span class="k">1</span><dt>Voice box<small>Same voices, tried first</small></dt></div>
+          <div class="d"><span class="k">2</span><dt>Second voice box<small>Same voices, tried next</small></dt><dd>Asleep</dd></div>
+          <div class="d"><span class="k">3</span><dt>Fallback<small>About $0.05 an audio hour</small></dt></div>
+        </dl>
+      </section>
+      <section class="sec">
+        <h2>Appearance</h2>
+        <p class="sample">Call me <span class="pill">Ishmael</span>. Some years ago, <span class="band">never mind how long precisely</span>.</p>
+        <div class="look"><span>Amber, Atkinson Hyperlegible, 20 px</span><button class="tbtn">Change</button></div>
+      </section>
+    </div>
+    <nav class="nav" aria-label="Main"><a class="nv">Library</a><a class="nv">Reading</a><a class="nv on">Settings</a></nav>
+  </div>
+  <p class="note">Settings is a page of statements. The update is the biggest sentence because it is the one thing to act on. No boxes: each section is a heading, a hairline and plain rows.</p>
+</div>
+
+<!-- B6 -->
+<div class="slot">
+  <div class="tag"><b>B6</b>Add, phone (page sheet)</div>
+  <div class="frame phone B">
+    <div class="page"><div class="bar1"><span class="wm">Glimmer</span></div><div class="title"><h1>Mine</h1></div></div>
+    <div class="scrim"></div>
+    <section class="psheet" aria-label="Add something">
+      <header class="ptop"><button class="tbtn">Cancel</button><h2>Add something</h2><span style="width:72px"></span></header>
+      <div class="utabs"><span class="utab on">Text</span><span class="utab">Link</span><span class="utab">File</span></div>
+      <p class="uf">Title, if you want one</p>
+      <p class="ta">Paste what you want to hear.</p>
+      <p class="hint">Up to 4 MiB of text. Pasting the same text twice adds it once.</p>
+      <div class="pfoot"><button class="btn ghost">Add only</button><button class="btn chalk">Add and listen</button></div>
+    </section>
+  </div>
+  <p class="note">Adding is a page, not a box. The fields are underlined and set in the reading face, so pasting a passage already looks like reading it.</p>
+</div>
+
+<!-- B7 -->
+<div class="slot">
+  <div class="tag"><b>B7</b>Shell, phone: nav and mini player</div>
+  <div class="frame crop B" style="height:292px">
+    <div style="position:relative;height:100px"><nav class="nav" style="height:78px"><a class="nv on">Library</a><a class="nv">Reading</a><a class="nv">Settings</a></nav></div>
+    <div style="position:relative;height:192px;border-top:1px solid var(--line)">
+      <div class="mini" style="bottom:78px"><i class="pg"></i><div class="t"><h3>Moby-Dick</h3><p class="by">Loomings</p></div><button class="ic" aria-label="Pause"><svg class="i" style="fill:currentColor"><use href="#i-pause"/></svg></button></div>
+      <nav class="nav" style="height:78px"><a class="nv">Library</a><a class="nv on">Reading</a><a class="nv">Settings</a></nav>
+    </div>
+  </div>
+  <p class="note">The mini player is a flat bar of type above the nav with a hairline of amber as its progress. Reading is always there and opens the last document.</p>
+</div>
+
+</main>
+</body>
+</html>

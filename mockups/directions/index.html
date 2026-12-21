@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glimmer chrome: three directions</title>
+<style>
+@font-face{font-family:'Atkinson Hyperlegible';font-weight:400;font-display:block;src:url(../fonts/atkinson-hyperlegible-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Atkinson Hyperlegible';font-weight:700;font-display:block;src:url(../fonts/atkinson-hyperlegible-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Lexend';font-weight:400;font-display:block;src:url(../fonts/lexend-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Lexend';font-weight:500;font-display:block;src:url(../fonts/lexend-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Lexend';font-weight:600;font-display:block;src:url(../fonts/lexend-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Asimovian';font-weight:400;font-display:block;src:url(../fonts/asimovian-latin-400-normal.woff2) format('woff2')}
+
+/* The board canvas. Not part of the design under review: it only lays frames out and labels them. */
+*,*::before,*::after{box-sizing:border-box}
+html{background:#0a0a0e}
+body.board{margin:0;color:#dcdae6;font:400 15px/1.55 'Lexend',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.board-head{max-width:1180px;margin:0 auto;padding:56px 40px 8px}
+.board-head .kicker{font:500 13px/1 'Lexend';color:#8f8da3;margin:0 0 14px}
+.board-head h1{font:700 40px/1.05 'Atkinson Hyperlegible';margin:0 0 14px;color:#f1f0f7}
+.board-head p{max-width:68ch;margin:0 0 12px;color:#b9b7c9}
+.board-head ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px;max-width:78ch}
+.board-head li{color:#b9b7c9}
+.board-head li b{color:#f1f0f7;font-weight:600}
+.board-head a{color:#e9c46a}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;max-width:1180px;margin:0 auto;padding:20px 40px 8px}
+.sw{display:grid;gap:6px;width:112px;font:400 12px/1.3 'Lexend';color:#9d9bb0}
+.sw i{display:block;height:44px;border-radius:10px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.1)}
+.sw b{color:#dcdae6;font-weight:500}
+.canvas{display:flex;flex-wrap:wrap;gap:52px 44px;padding:32px 40px 96px;align-items:flex-start}
+.slot{display:grid;gap:12px;align-content:start}
+.tag{font:500 13px/1.3 'Lexend';color:#a3a1b6}
+.tag b{display:inline-block;min-width:2.2em;margin-right:8px;padding:3px 8px;border-radius:7px;background:#23222d;color:#f1f0f7;font-weight:600;text-align:center}
+.frame{position:relative;overflow:hidden;box-shadow:0 0 0 1px rgb(255 255 255/.09),0 30px 60px -30px rgb(0 0 0/.7)}
+.phone{width:390px;height:844px;border-radius:30px}
+.laptop{width:1280px;height:800px;border-radius:14px}
+.crop{width:390px;border-radius:22px}
+.note{max-width:390px;color:#8f8da3;font:400 13px/1.5 'Lexend'}
+.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;color:inherit}
+
+.wrap{max-width:1180px;margin:0 auto;padding:0 40px}
+.lede{max-width:70ch;color:#c4c2d4;font-size:17px;line-height:1.6}
+h2.s{font:700 26px/1.2 'Atkinson Hyperlegible';color:#f1f0f7;margin:64px 0 10px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:26px}
+.dir{display:grid;gap:14px;align-content:start;padding:0}
+.dir a.cardlink{display:block;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px rgb(255 255 255/.09);background:#0e0d13}
+.dir img{display:block;width:100%;height:auto}
+.dir h3{font:700 24px/1.1 'Atkinson Hyperlegible';margin:6px 0 0;color:#f1f0f7}
+.dir p{margin:0;color:#b9b7c9;font-size:15px}
+.dir .go{color:#e9c46a;font:500 14px 'Lexend';text-decoration:none}
+.strip{display:flex;gap:14px;margin-top:8px}
+.strip img{width:calc(50% - 7px);border-radius:12px;box-shadow:0 0 0 1px rgb(255 255 255/.09)}
+table{border-collapse:collapse;width:100%;margin-top:18px;font-size:14.5px}
+th,td{padding:12px 14px;text-align:left;vertical-align:top;border-top:1px solid rgb(255 255 255/.1);color:#c4c2d4}
+th{color:#8f8da3;font:500 13px 'Lexend';border-top:0}
+td:first-child{color:#f1f0f7;font-weight:500;width:17%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:40px}
+.two h3{font:700 19px 'Atkinson Hyperlegible';color:#f1f0f7;margin:0 0 8px}
+.two ul{margin:0;padding-left:18px;color:#b9b7c9}
+.two li{margin:6px 0}
+.q{max-width:78ch;padding:0;margin:14px 0 0;list-style:none;display:grid;gap:12px;counter-reset:q}
+.q li{counter-increment:q;padding-left:36px;position:relative;color:#c4c2d4}
+.q li::before{content:counter(q);position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:8px;background:#23222d;color:#f1f0f7;display:grid;place-items:center;font:600 13px 'Lexend'}
+.q b{color:#f1f0f7;font-weight:600}
+@media(max-width:980px){.cols,.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body class="board">
+<div class="wrap">
+  <header class="board-head" style="padding-left:0;padding-right:0">
+    <p class="kicker">Glimmer, the chrome redesign</p>
+    <h1>Three directions for everything around the reader</h1>
+    <p class="lede">The player is settled and is not touched: the reading pane, transport, word highlight, bookmarks and annotations stay exactly as they are. These boards redesign what surrounds it: the shelf, settings, navigation and every sheet. Each direction draws the same six or seven screens with the same content, so the difference you see is the design, not the data.</p>
+    <p class="lede">Every frame has an id (A1, B3, C6). Say which ones you like or dislike by id and I will carry them into one direction.</p>
+  </header>
+
+  <h2 class="s">The three directions</h2>
+  <div class="cols">
+    <article class="dir">
+      <a class="cardlink" href="A-night-shelf.html"><img src="../previews/directions/A1.png" alt="Direction A shelf on a phone"></a>
+      <h3>A. Night Shelf</h3>
+      <p>Real depth: three surface steps, recessed fields, one sheet shape. Amber is the voice, chalk is every other action. Closest to Polaris and Ivy.</p>
+      <a class="go" href="A-night-shelf.html">Open board A, frames A1 to A6</a>
+    </article>
+    <article class="dir">
+      <a class="cardlink" href="B-reading-room.html"><img src="../previews/directions/B1.png" alt="Direction B shelf on a phone"></a>
+      <h3>B. Reading Room</h3>
+      <p>The shelf becomes an index set in type. Almost no boxes, the title is the source switcher, words for navigation. The most distinct and the fastest to scan.</p>
+      <a class="go" href="B-reading-room.html">Open board B, frames B1 to B7</a>
+    </article>
+    <article class="dir">
+      <a class="cardlink" href="C-tinted-by-book.html"><img src="../previews/directions/C1.png" alt="Direction C shelf on a phone"></a>
+      <h3>C. Tinted by Book</h3>
+      <p>A calm neutral room, with colour from whichever book you are in. Big rich covers, and a book's sheet floods with its hue. The most personality and the most risk.</p>
+      <a class="go" href="C-tinted-by-book.html">Open board C, frames C1 to C7</a>
+    </article>
+  </div>
+
+  <h2 class="s">The same screen, side by side</h2>
+  <p class="lede" style="font-size:15px">Settings on a phone. The version, the update and the voice boxes carry the same content in all three.</p>
+  <div class="strip" style="max-width:none">
+    <img src="../previews/directions/A4.png" alt="A4 settings">
+    <img src="../previews/directions/B5.png" alt="B5 settings">
+    <img src="../previews/directions/C4.png" alt="C4 settings">
+  </div>
+
+  <h2 class="s">What I would pick, and why</h2>
+  <p class="lede">A as the base, with two things borrowed from the others. From C, the tinted book sheet (C6) and the tinted laptop panel (C3), used only where a single book is in focus. From B, the dense text row for Harbor, Ink and Polaris articles, so a long article title gets room. That keeps A's rationed colour and depth, gives the shelf some personality where it matters, and avoids C's clash between book hues and your eight pill colours everywhere else.</p>
+
+  <h2 class="s">How they differ</h2>
+  <table>
+    <thead><tr><th></th><th>A. Night Shelf</th><th>B. Reading Room</th><th>C. Tinted by Book</th></tr></thead>
+    <tbody>
+      <tr><td>Feels like</td><td>A well-made music player at night</td><td>A contents page in a good book</td><td>An album wall, lit by whatever is playing</td></tr>
+      <tr><td>Depth</td><td>Three surface steps and wells</td><td>Hairlines and type, two surfaces</td><td>Surfaces plus a colour wash per book</td></tr>
+      <tr><td>Covers</td><td>Typeset, in the list and the grid</td><td>Only in Continue and the book page</td><td>Large and rich, the main event</td></tr>
+      <tr><td>Source filter</td><td>Tab row on the phone, rail on the laptop</td><td>The page title is the menu</td><td>Chips with icons, tinted article cards</td></tr>
+      <tr><td>Navigation</td><td>Full-width bar with icons</td><td>Words with an underline</td><td>A floating island</td></tr>
+      <tr><td>Books on screen</td><td>About 4 rows</td><td>About 3 rows, plus Continue</td><td>2 covers across, about 4 books</td></tr>
+      <tr><td>Main risk</td><td>Could stay too subtle on a dim phone</td><td>Colder, no shelf of objects on a phone</td><td>Hues clash with pill colours; fewer books per screen</td></tr>
+    </tbody>
+  </table>
+
+  <h2 class="s">What is the same in all three</h2>
+  <div class="two">
+    <div>
+      <h3>Decisions I made for you</h3>
+      <ul>
+        <li>Amber means the voice and chalk means every other action, so the lit colour keeps one meaning.</li>
+        <li>The default shelf is Mine, which is books and text added in Glimmer. Harbor, Ink and Polaris are views, not clutter.</li>
+        <li>Status (reading, finished, not narrated) is separate from source, so the old "Pasted" filter goes.</li>
+        <li>The bottom bar always shows Library, Reading and Settings. Reading opens the last document, so the bar no longer jumps.</li>
+        <li>No "Go to the library" button and no back arrow in Settings. The bar already does that.</li>
+        <li>Asimovian is for the wordmark only. Screen titles move to Atkinson.</li>
+        <li>A voice box is labelled only when it is asleep. Online is the normal state, so it needs no badge.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Not drawn yet</h3>
+      <ul>
+        <li>Empty, loading and error states of the shelf. I will draw these once a direction is picked.</li>
+        <li>The Appearance, Voice, Note and confirmation sheets. They use the same anatomy as the Add sheet.</li>
+        <li>Settings and the Add sheet on a laptop and an iPad.</li>
+        <li>Ink and Polaris rows in the All view. They follow the Harbor row with the source name.</li>
+        <li>Motion. It will be state only: a sheet rising, a bar filling, nothing that loops.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 class="s">What I need from you</h2>
+  <ul class="q">
+    <li><b>Which direction, or which mix.</b> Name frames by id. "A as the base, C6 for the book sheet" is a complete answer.</li>
+    <li><b>Is the default Mine?</b> It hides everything Harbor, Ink and Polaris send until you switch. The other option is All first, with the source on each row.</li>
+    <li><b>Do you want Ink in the list now?</b> Ink is early, so I drew its feather glyph and count as if it were live. I can leave it out until it sends something.</li>
+    <li><b>The new <code>source</code> field.</b> The filter needs each document to record which app sent it, taken from the bearer consumer name. That is a small backend change in its own pull request before any of this ships.</li>
+  </ul>
+  <p style="height:80px"></p>
+</div>
+</body>
+</html>

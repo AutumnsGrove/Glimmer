@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direction C: Tinted by Book · Glimmer chrome</title>
+<style>
+@font-face{font-family:'Atkinson Hyperlegible';font-weight:400;font-display:block;src:url(../fonts/atkinson-hyperlegible-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Atkinson Hyperlegible';font-weight:700;font-display:block;src:url(../fonts/atkinson-hyperlegible-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Lexend';font-weight:400;font-display:block;src:url(../fonts/lexend-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Lexend';font-weight:500;font-display:block;src:url(../fonts/lexend-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Lexend';font-weight:600;font-display:block;src:url(../fonts/lexend-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Asimovian';font-weight:400;font-display:block;src:url(../fonts/asimovian-latin-400-normal.woff2) format('woff2')}
+
+/* The board canvas. Not part of the design under review: it only lays frames out and labels them. */
+*,*::before,*::after{box-sizing:border-box}
+html{background:#0a0a0e}
+body.board{margin:0;color:#dcdae6;font:400 15px/1.55 'Lexend',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.board-head{max-width:1180px;margin:0 auto;padding:56px 40px 8px}
+.board-head .kicker{font:500 13px/1 'Lexend';color:#8f8da3;margin:0 0 14px}
+.board-head h1{font:700 40px/1.05 'Atkinson Hyperlegible';margin:0 0 14px;color:#f1f0f7}
+.board-head p{max-width:68ch;margin:0 0 12px;color:#b9b7c9}
+.board-head ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px;max-width:78ch}
+.board-head li{color:#b9b7c9}
+.board-head li b{color:#f1f0f7;font-weight:600}
+.board-head a{color:#e9c46a}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;max-width:1180px;margin:0 auto;padding:20px 40px 8px}
+.sw{display:grid;gap:6px;width:112px;font:400 12px/1.3 'Lexend';color:#9d9bb0}
+.sw i{display:block;height:44px;border-radius:10px;box-shadow:inset 0 0 0 1px rgb(255 255 255/.1)}
+.sw b{color:#dcdae6;font-weight:500}
+.canvas{display:flex;flex-wrap:wrap;gap:52px 44px;padding:32px 40px 96px;align-items:flex-start}
+.slot{display:grid;gap:12px;align-content:start}
+.tag{font:500 13px/1.3 'Lexend';color:#a3a1b6}
+.tag b{display:inline-block;min-width:2.2em;margin-right:8px;padding:3px 8px;border-radius:7px;background:#23222d;color:#f1f0f7;font-weight:600;text-align:center}
+.frame{position:relative;overflow:hidden;box-shadow:0 0 0 1px rgb(255 255 255/.09),0 30px 60px -30px rgb(0 0 0/.7)}
+.phone{width:390px;height:844px;border-radius:30px}
+.laptop{width:1280px;height:800px;border-radius:14px}
+.crop{width:390px;border-radius:22px}
+.note{max-width:390px;color:#8f8da3;font:400 13px/1.5 'Lexend'}
+.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;color:inherit}
+
+
+/* ---- Direction C tokens. A calm neutral room; the colour comes from whichever book you are looking at. ---- */
+:root{
+  --ground:oklch(.165 .028 292);
+  --s1:oklch(.215 .032 292);
+  --s2:oklch(.265 .036 292);
+  --s3:oklch(.32 .04 292);
+  --line:oklch(.45 .03 292 / .3);
+  --edge:oklch(1 0 0 / .07);
+  --text:oklch(.955 .01 292);
+  --text2:oklch(.77 .022 292);
+  --text3:oklch(.6 .026 292);
+  --amber:oklch(.82 .15 80);
+  --ink:oklch(.2 .03 80);
+  --band:oklch(.31 .05 75);
+  --chalk:oklch(.94 .01 292);
+  --chalk-ink:oklch(.2 .02 292);
+  --danger:oklch(.77 .13 25);
+}
+.C{background:var(--ground);color:var(--text);font:400 16px/1.5 'Lexend',system-ui,sans-serif}
+.C button{border:0;background:none;cursor:default}
+.C h1,.C h2,.C h3,.C p{margin:0}
+
+.C .page{position:absolute;inset:0;padding:54px 20px 0;overflow:hidden}
+.C .top{display:flex;align-items:center;height:56px}
+.C h1{flex:1;font:700 32px/1 'Atkinson Hyperlegible',Georgia,serif;letter-spacing:-.01em}
+.C .ic{width:44px;height:44px;display:grid;place-items:center;border-radius:999px;color:var(--text2)}
+.C .ic.fill{background:var(--s2);color:var(--chalk);box-shadow:inset 0 1px 0 var(--edge)}
+
+/* source chips */
+.C .chips{display:flex;gap:8px;margin:8px -20px 0;padding:0 20px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.C .chip{flex:none;height:44px;padding:0 16px 0 13px;border-radius:999px;display:flex;align-items:center;gap:8px;background:var(--s1);color:var(--text2);font:500 15px 'Lexend';box-shadow:inset 0 0 0 1px var(--line)}
+.C .chip .i{width:17px;height:17px}
+.C .chip.on{background:var(--chalk);color:var(--chalk-ink);box-shadow:none}
+
+/* covers: rich, lit from the corner, the book's own colour */
+.C .cover{position:relative;flex:none;display:flex;flex-direction:column;justify-content:space-between;padding:12px 11px 11px;border-radius:12px;background:linear-gradient(158deg,oklch(.52 .135 var(--h)),oklch(.3 .09 var(--h)));color:oklch(.97 .018 var(--h));overflow:hidden;box-shadow:inset 0 1px 0 oklch(1 0 0/.2),0 14px 22px -10px oklch(0 0 0/.75)}
+.C .cover b{font:700 var(--ct,17px)/1.08 'Atkinson Hyperlegible',Georgia,serif;text-wrap:balance}
+.C .cover i{font:500 9px/1.2 'Lexend';font-style:normal;letter-spacing:.05em;text-transform:uppercase;opacity:.78}
+.C .cover.plain{background:linear-gradient(158deg,var(--s3),var(--s2))}
+.C .cover.lead{width:100px;height:142px;--ct:15px}
+.C .cover.fill{width:100%;height:auto;aspect-ratio:3/4;--ct:21px;padding:16px 14px 14px;border-radius:14px}
+.C .cover.fill i{font-size:10.5px}
+.C .cover.xl{width:116px;height:164px;--ct:18px}
+
+/* buttons */
+.C .btn{height:48px;padding:0 20px;border-radius:999px;font:600 15px 'Lexend';display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.C .btn .i{width:18px;height:18px}
+.C .btn.amber{background:var(--amber);color:var(--ink)}
+.C .btn.amber .i{fill:currentColor}
+.C .btn.chalk{background:var(--chalk);color:var(--chalk-ink)}
+.C .btn.ghost{color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.C .btn.danger{color:var(--danger);box-shadow:inset 0 0 0 1px oklch(.77 .13 25/.4)}
+
+/* continue: drenched in the current book's colour */
+.C .hero{position:relative;display:flex;gap:16px;margin-top:16px;padding:18px;border-radius:28px;background:linear-gradient(158deg,oklch(.43 .115 var(--h)),oklch(.26 .075 var(--h)));color:oklch(.97 .015 var(--h));box-shadow:inset 0 1px 0 oklch(1 0 0/.14),0 22px 34px -22px oklch(0 0 0/.9)}
+.C .hero .info{flex:1;min-width:0;display:flex;flex-direction:column}
+.C .lab{font:500 13px/1 'Lexend';opacity:.78;margin:4px 0 9px}
+.C .hero h2{font:700 25px/1.1 'Atkinson Hyperlegible',Georgia,serif;margin-bottom:6px}
+.C .hero .by{font-size:14px;opacity:.82}
+.C .hero .where{font-size:13px;opacity:.65}
+.C .hero .foot{margin-top:auto;display:flex;align-items:center;gap:12px;padding-top:14px}
+.C .hero .more{position:absolute;top:8px;right:8px;color:inherit;opacity:.8}
+.C .bar{flex:1;height:4px;border-radius:4px;background:oklch(1 0 0/.2);overflow:hidden}
+.C .bar i{display:block;height:100%;border-radius:4px;background:var(--amber)}
+
+/* sections */
+.C .sh{display:flex;align-items:center;gap:8px;height:44px;margin:22px 0 6px}
+.C .sh h2{font:700 19px 'Atkinson Hyperlegible',Georgia,serif}
+.C .sh .n{color:var(--text3);font-size:14px}
+.C .sh .sel{margin-left:auto;display:flex;align-items:center;height:44px;padding-left:12px;color:var(--text2);font:500 14px 'Lexend'}
+.C .sh .sel .i{width:18px;height:18px}
+.C .grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px}
+.C .card h3{margin-top:11px;font:700 16px/1.2 'Atkinson Hyperlegible',Georgia,serif}
+.C .card .by{margin-top:2px;font-size:13.5px;color:var(--text2)}
+.C .card .meta{margin-top:2px;font-size:13px;color:var(--text3)}
+.C .live{color:var(--amber);font-weight:500}
+
+/* article cards: tinted by the app that sent them */
+.C .acard{position:relative;display:grid;gap:6px;margin-top:12px;padding:16px 16px 12px 18px;border-radius:22px;background:oklch(.235 .05 var(--h));box-shadow:inset 0 1px 0 var(--edge)}
+.C .acard .src{display:flex;align-items:center;gap:7px;color:oklch(.8 .06 var(--h));font:500 13px 'Lexend'}
+.C .acard .src .i{width:15px;height:15px}
+.C .acard h3{font:700 21px/1.15 'Atkinson Hyperlegible',Georgia,serif;padding-right:54px}
+.C .acard .meta{color:var(--text3);font-size:13px}
+.C .acard .play{position:absolute;right:10px;bottom:10px;width:44px;height:44px;display:grid;place-items:center;border-radius:999px;background:oklch(1 0 0/.1);color:var(--chalk)}
+.C .acard .bar{margin-top:8px;margin-right:56px;flex:none;background:oklch(1 0 0/.14)}
+
+/* floating nav and mini player */
+.C .fade{position:absolute;left:0;right:0;bottom:0;height:130px;background:linear-gradient(transparent,var(--ground) 68%);pointer-events:none}
+.C .nav{position:absolute;left:14px;right:14px;bottom:22px;height:64px;padding:6px;display:flex;gap:4px;border-radius:32px;background:var(--s2);box-shadow:inset 0 1px 0 var(--edge),0 22px 34px -14px oklch(0 0 0/.9)}
+.C .nv{flex:1;display:grid;justify-items:center;align-content:center;gap:2px;border-radius:26px;color:var(--text3);font:500 11.5px 'Lexend'}
+.C .nv .i{width:21px;height:21px}
+.C .nv.on{background:var(--s3);color:var(--text);box-shadow:inset 0 1px 0 var(--edge)}
+.C .mini{position:absolute;left:14px;right:14px;bottom:98px;height:62px;padding:0 9px 0 9px;border-radius:24px;display:flex;align-items:center;gap:12px;background:linear-gradient(158deg,oklch(.4 .1 var(--h)),oklch(.27 .07 var(--h)));color:oklch(.97 .015 var(--h));box-shadow:inset 0 1px 0 oklch(1 0 0/.16),0 22px 30px -14px oklch(0 0 0/.9);overflow:hidden}
+.C .mini .cover{width:38px;height:46px;padding:5px;border-radius:8px;--ct:7px}
+.C .mini .cover i{display:none}
+.C .mini .t{flex:1;min-width:0;display:grid}
+.C .mini h3{font:700 15px/1.2 'Atkinson Hyperlegible',Georgia,serif}
+.C .mini .by{font-size:13px;opacity:.75}
+.C .mini .pg{position:absolute;left:0;bottom:0;height:3px;width:38%;background:var(--amber)}
+
+/* settings: the card grammar */
+.C .card2{margin-top:12px;border-radius:24px;background:var(--s1);box-shadow:inset 0 1px 0 var(--edge);overflow:hidden}
+.C .wellicon{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--s3);color:var(--text)}
+.C .wellicon .i{width:21px;height:21px}
+.C .st{display:flex;gap:14px;padding:18px}
+.C .st b{display:block;font:700 22px/1.15 'Atkinson Hyperlegible',Georgia,serif}
+.C .st p{margin-top:3px;color:var(--text2);font-size:14px}
+.C .st .acts{display:flex;gap:10px;margin-top:14px}
+.C .gh{margin:24px 4px 0;font:700 19px 'Atkinson Hyperlegible',Georgia,serif}
+.C .gr{display:flex;align-items:center;gap:14px;min-height:62px;padding:9px 16px}
+.C .gr+.gr{border-top:1px solid var(--line)}
+.C .gr .t{flex:1;min-width:0}
+.C .gr b{display:block;font:600 15.5px/1.3 'Lexend'}
+.C .gr small{display:block;color:var(--text3);font-size:13px;line-height:1.4}
+.C .asleep{padding:4px 10px;border-radius:999px;background:var(--s3);color:var(--text2);font:500 13px 'Lexend'}
+.C .num{flex:none;width:30px;height:30px;border-radius:999px;display:grid;place-items:center;background:var(--s3);color:var(--text2);font:500 14px 'Lexend'}
+.C .sample{padding:14px 18px 8px;font:400 18px/1.55 'Atkinson Hyperlegible',Georgia,serif;color:var(--text2)}
+.C .sample .band{background:var(--band);color:var(--text)}
+.C .sample .pill{background:var(--amber);color:var(--ink);box-shadow:0 0 0 3px var(--amber);border-radius:2px;margin-right:3px}
+.C .dot{flex:none;width:26px;height:26px;border-radius:999px;background:var(--amber);box-shadow:inset 0 0 0 3px oklch(0 0 0/.14)}
+
+/* sheets */
+.C .scrim{position:absolute;inset:0;background:oklch(0 0 0/.55)}
+.C .sheet{position:absolute;left:0;right:0;bottom:0;top:112px;padding:10px 20px 0;border-radius:32px 32px 0 0;background:var(--s2);box-shadow:inset 0 1px 0 var(--edge),0 -30px 60px -20px oklch(0 0 0/.7)}
+.C .grab{width:40px;height:4px;border-radius:4px;margin:0 auto 6px;background:var(--text3);opacity:.5}
+.C .sh2{display:flex;align-items:center;height:56px}
+.C .sh2 h2{flex:1;font:700 24px 'Atkinson Hyperlegible',Georgia,serif}
+.C .seg{display:flex;gap:8px}
+.C .seg div{flex:1;height:44px;border-radius:999px;display:grid;place-items:center;background:var(--s1);color:var(--text2);font:500 15px 'Lexend'}
+.C .seg .on{background:var(--chalk);color:var(--chalk-ink)}
+.C .field{display:grid;gap:8px;margin-top:18px}
+.C .field label{font:500 14px 'Lexend';color:var(--text2)}
+.C .well{border-radius:18px;background:var(--s1);padding:14px 16px;color:var(--text3);font:400 16px/1.45 'Lexend'}
+.C .well.tall{height:188px}
+.C .hint{margin-top:10px;color:var(--text3);font-size:13px;line-height:1.5}
+.C .sfoot{position:absolute;left:20px;right:20px;bottom:30px;display:flex;gap:10px}
+.C .sfoot .btn{flex:1}
+.C .sfoot .btn.chalk{flex:1.5}
+
+/* the signature: a book's sheet takes the book's colour */
+.C .bsheet{position:absolute;left:0;right:0;bottom:0;top:84px;padding:10px 20px 0;border-radius:32px 32px 0 0;background:linear-gradient(180deg,oklch(.4 .1 var(--h)) 0,oklch(.28 .075 var(--h)) 260px,oklch(.22 .04 var(--h)) 100%);box-shadow:inset 0 1px 0 oklch(1 0 0/.16),0 -30px 60px -20px oklch(0 0 0/.7);overflow:hidden}
+.C .bsheet .head{display:flex;gap:18px;margin-top:10px}
+.C .bsheet h2{font:700 27px/1.1 'Atkinson Hyperlegible',Georgia,serif;margin-bottom:6px}
+.C .bsheet .by{font-size:15px;opacity:.85}
+.C .bsheet .m{font-size:13px;opacity:.7}
+.C .bsheet .btn.amber{width:100%;margin-top:20px}
+.C .bsheet .toc{margin-top:18px}
+.C .bsheet .toc h3{font:500 13px 'Lexend';opacity:.7;margin-bottom:2px}
+.C .ch{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:8px;min-height:46px;border-top:1px solid oklch(1 0 0/.12);font-size:15px}
+.C .ch .k{opacity:.6;font-size:14px;font-variant-numeric:tabular-nums}
+.C .ch .s{font-size:13px;opacity:.65}
+.C .ch.now .s{color:var(--amber);opacity:1;font-weight:500}
+.C .bsheet .row2{display:flex;gap:10px;margin-top:14px}
+.C .bsheet .row2 .btn{flex:1}
+
+/* laptop */
+.C.laptop{display:grid;grid-template-columns:84px minmax(0,1fr) 400px}
+.C .rail{display:flex;flex-direction:column;align-items:center;gap:8px;padding:26px 0 22px;box-shadow:inset -1px 0 0 var(--line)}
+.C .rail .g{font:400 32px/1 'Asimovian','Lexend',sans-serif;margin-bottom:18px}
+.C .rail .ri{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;color:var(--text3);position:relative}
+.C .rail .ri .i{width:22px;height:22px}
+.C .rail .ri.on{background:var(--s2);color:var(--text);box-shadow:inset 0 1px 0 var(--edge)}
+.C .rail .ri .badge{position:absolute;top:11px;right:11px;width:9px;height:9px;border-radius:50%;background:var(--chalk);box-shadow:0 0 0 2px var(--ground)}
+.C .rail .sp{flex:1}
+.C .main{padding:30px 36px 0;overflow:hidden}
+.C .mh{display:flex;align-items:center;gap:14px}
+.C .mh h1{flex:1;font-size:36px}
+.C .search{width:250px;height:44px;border-radius:999px;background:var(--s1);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;gap:10px;padding:0 16px;color:var(--text3);font-size:14px}
+.C .search .i{width:18px;height:18px}
+.C .hero.wide{margin-top:20px;align-items:center;padding:16px 22px 16px 16px;gap:20px}
+.C .hero.wide .cover{width:76px;height:108px;--ct:12px;padding:9px}
+.C .hero.wide h2{margin-bottom:4px}
+.C .hero.wide .bar{max-width:240px;flex:none;margin-top:12px}
+.C .grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:26px 18px}
+.C .card.on .cover{outline:2px solid var(--chalk);outline-offset:3px}
+.C .detail{padding:32px 28px 0;overflow:hidden;background:linear-gradient(180deg,oklch(.36 .1 var(--h)) 0,oklch(.25 .06 var(--h)) 300px,oklch(.2 .035 var(--h)) 100%);box-shadow:inset 1px 0 0 oklch(1 0 0/.08)}
+.C .detail .head{display:flex;gap:18px}
+.C .detail h2{font:700 27px/1.1 'Atkinson Hyperlegible',Georgia,serif;margin-bottom:6px}
+.C .detail .by{font-size:15px;opacity:.85}
+.C .detail .m{font-size:13px;opacity:.7}
+.C .detail .btn.amber{width:100%;margin-top:22px}
+.C .detail .toc{margin-top:18px}
+.C .detail .toc h3{font:500 13px 'Lexend';opacity:.7;margin-bottom:2px}
+.C .detail .row2{display:flex;gap:10px;margin-top:14px}
+.C .detail .row2 .btn{flex:1}
+.C .fine{margin-top:12px;font-size:12.5px;opacity:.65;line-height:1.5}
+</style>
+</head>
+<body class="board">
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+<symbol id="i-book-open-text" viewBox="0 0 24 24"><path d="M12 5v16"/><path d="M16 13h2"/><path d="M16 9h2"/><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/><path d="M6 13h2"/><path d="M6 9h2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13"/><path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11"/><path d="m9 15 6-6"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"/></symbol>
+<symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+<symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+<symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></symbol>
+<symbol id="i-notebook-pen" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+<symbol id="i-ship" viewBox="0 0 24 24"><path d="M12 2v2"/><path d="M12 9.189V13"/><path d="M19 12V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M19.38 19A11.6 11.6 0 0 0 21 13l-8.188-3.639a2 2 0 0 0-1.624 0L3 13.001a11.6 11.6 0 0 0 2.81 7.76"/><path d="M2 20c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></symbol>
+<symbol id="i-feather" viewBox="0 0 24 24"><path d="M14.086 18.412A2 2 0 0 1 12.67 19H5v-7.672a2 2 0 0 1 .586-1.414L11.75 3.75a6 6 0 1 1 8.49 8.49z"/><path d="M16 8 2 22"/><path d="M17.488 15H9"/></symbol>
+<symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></symbol>
+<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9"/></symbol>
+</svg>
+
+<header class="board-head">
+  <p class="kicker">Glimmer chrome, direction C of 3</p>
+  <h1>Tinted by Book</h1>
+  <p>The room stays calm and neutral, and the colour comes from whatever you are looking at. A book has a hue; its cover, its Continue card, its sheet and its mini player all take it. Opening a book floods the surface with its colour the way an album does, so every book feels like somewhere different to be.</p>
+  <ul>
+    <li><b>The shelf is a wall of covers.</b> Large, rich and the main event, two across on a phone. Books are objects you pick up, not rows.</li>
+    <li><b>Each app has its own tint for its articles.</b> Harbor, Ink and Polaris each carry a muted hue, so a Harbor article cannot be mistaken for a book at a glance.</li>
+    <li><b>The nav floats.</b> A rounded island of three tabs, and the mini player above it wears the playing book's colour.</li>
+    <li><b>Amber is still the voice,</b> and chalk is every other action. On a coloured card amber pops hardest, which is the point.</li>
+  </ul>
+  <p style="margin-top:14px"><b style="color:#f1f0f7;font-weight:600">Trade-off.</b> The most personality and the most risk. Your eight pill colours, each source's tint and every cover hue share one wheel, so some pairings will clash (a Coral pill on a rust-coloured book). It also shows fewer documents per screen than A or B.</p>
+</header>
+
+<div class="swatches" aria-label="Direction C palette">
+  <div class="sw"><i style="background:var(--ground)"></i><b>Ground</b>the room</div>
+  <div class="sw"><i style="background:var(--s1)"></i><b>Surface 1</b>cards</div>
+  <div class="sw"><i style="background:var(--s2)"></i><b>Surface 2</b>nav, sheets</div>
+  <div class="sw"><i style="background:linear-gradient(158deg,oklch(.52 .135 215),oklch(.3 .09 215))"></i><b>Book hue</b>per document</div>
+  <div class="sw"><i style="background:oklch(.235 .05 225)"></i><b>Harbor tint</b>per source</div>
+  <div class="sw"><i style="background:var(--chalk)"></i><b>Chalk</b>actions</div>
+  <div class="sw"><i style="background:var(--amber)"></i><b>Amber</b>the voice</div>
+</div>
+
+<main class="canvas">
+
+<!-- C1 -->
+<div class="slot">
+  <div class="tag"><b>C1</b>Shelf, phone, Mine</div>
+  <div class="frame phone C">
+    <div class="page">
+      <header class="top"><h1>Library</h1><button class="ic" aria-label="Search"><svg class="i"><use href="#i-search"/></svg></button><button class="ic fill" style="margin-left:6px" aria-label="Add something"><svg class="i"><use href="#i-plus"/></svg></button></header>
+      <nav class="chips" aria-label="Source">
+        <button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button>
+        <button class="chip"><svg class="i"><use href="#i-ship"/></svg>Harbor</button>
+        <button class="chip"><svg class="i"><use href="#i-feather"/></svg>Ink</button>
+        <button class="chip"><svg class="i"><use href="#i-sparkles"/></svg>Polaris</button>
+        <button class="chip">All</button>
+      </nav>
+      <section class="hero" style="--h:215" aria-label="Continue">
+        <span class="cover lead" style="--h:215"><b>Moby-Dick</b><i>Melville</i></span>
+        <div class="info">
+          <p class="lab">Continue</p>
+          <h2>Moby-Dick</h2>
+          <p class="by">Chapter 1, Loomings</p>
+          <p class="where">11% read</p>
+          <div class="foot"><div class="bar"><i style="width:11%"></i></div><button class="btn amber"><svg class="i"><use href="#i-play"/></svg>Resume</button></div>
+        </div>
+        <button class="ic more" aria-label="Actions"><svg class="i"><use href="#i-ellipsis"/></svg></button>
+      </section>
+      <div class="sh"><h2>Books</h2><span class="n">8</span><button class="sel">All<svg class="i"><use href="#i-chevron-down"/></svg></button></div>
+      <div class="grid2">
+        <div class="card"><span class="cover fill" style="--h:35"><b>The Time Machine</b><i>Wells</i></span><h3>The Time Machine</h3><p class="by">H. G. Wells</p><p class="meta live">Narrating 62%</p></div>
+        <div class="card"><span class="cover fill" style="--h:85"><b>Meditations</b><i>Aurelius</i></span><h3>Meditations</h3><p class="by">Marcus Aurelius</p><p class="meta">Finished</p></div>
+        <div class="card"><span class="cover fill" style="--h:155"><b>Walden</b><i>Thoreau</i></span><h3>Walden</h3><p class="by">Henry David Thoreau</p><p class="meta">Not narrated</p></div>
+        <div class="card"><span class="cover fill" style="--h:255"><b>The Odyssey</b><i>Homer</i></span><h3>The Odyssey</h3><p class="by">Homer</p><p class="meta">Narrated to chapter 8</p></div>
+      </div>
+    </div>
+    <div class="fade"></div>
+    <nav class="nav" aria-label="Main"><a class="nv on"><svg class="i"><use href="#i-library"/></svg>Library</a><a class="nv"><svg class="i"><use href="#i-book-open-text"/></svg>Reading</a><a class="nv"><svg class="i"><use href="#i-settings"/></svg>Settings</a></nav>
+  </div>
+  <p class="note">The Continue card is drenched in the book's own colour, and the amber Resume is the loudest thing on it. The grid shows fewer books per screen than a list, which is the cost of covers being the main event.</p>
+</div>
+
+<!-- C2 -->
+<div class="slot">
+  <div class="tag"><b>C2</b>Shelf, phone, Harbor</div>
+  <div class="frame phone C">
+    <div class="page">
+      <header class="top"><h1>Library</h1><button class="ic"><svg class="i"><use href="#i-search"/></svg></button><button class="ic fill" style="margin-left:6px"><svg class="i"><use href="#i-plus"/></svg></button></header>
+      <nav class="chips"><button class="chip"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip on"><svg class="i"><use href="#i-ship"/></svg>Harbor</button><button class="chip"><svg class="i"><use href="#i-feather"/></svg>Ink</button><button class="chip"><svg class="i"><use href="#i-sparkles"/></svg>Polaris</button></nav>
+      <div class="sh" style="margin-top:14px"><h2>Articles</h2><span class="n">14</span><button class="sel">All<svg class="i"><use href="#i-chevron-down"/></svg></button></div>
+      <article class="acard" style="--h:225"><p class="src"><svg class="i"><use href="#i-ship"/></svg>tidewatch.example</p><h3>Why people go to sea</h3><p class="meta">12 min read, <span class="live">listened 80%</span></p><div class="bar"><i style="width:80%"></i></div><button class="play" aria-label="Listen"><svg class="i" style="fill:currentColor"><use href="#i-play"/></svg></button></article>
+      <article class="acard" style="--h:225"><p class="src"><svg class="i"><use href="#i-ship"/></svg>opticsnotes.example</p><h3>How a lighthouse lens works</h3><p class="meta">8 min read, narrated</p><button class="play" aria-label="Listen"><svg class="i" style="fill:currentColor"><use href="#i-play"/></svg></button></article>
+      <article class="acard" style="--h:225"><p class="src"><svg class="i"><use href="#i-ship"/></svg>fieldwork.example</p><h3>The case for slower software</h3><p class="meta">15 min read, not narrated</p><button class="play" aria-label="Listen"><svg class="i" style="fill:currentColor"><use href="#i-play"/></svg></button></article>
+      <article class="acard" style="--h:225"><p class="src"><svg class="i"><use href="#i-ship"/></svg>tidewatch.example</p><h3>What the tide tables leave out</h3><p class="meta">6 min read, not narrated</p><button class="play" aria-label="Listen"><svg class="i" style="fill:currentColor"><use href="#i-play"/></svg></button></article>
+    </div>
+    <div class="fade"></div>
+    <nav class="nav" aria-label="Main"><a class="nv on"><svg class="i"><use href="#i-library"/></svg>Library</a><a class="nv"><svg class="i"><use href="#i-book-open-text"/></svg>Reading</a><a class="nv"><svg class="i"><use href="#i-settings"/></svg>Settings</a></nav>
+  </div>
+  <p class="note">Harbor articles are tinted blue so they never read as books. In All, an Ink note would be plum and a Polaris answer a muted green, so the source is visible before you read the line.</p>
+</div>
+
+<!-- C3 -->
+<div class="slot">
+  <div class="tag"><b>C3</b>Shelf, laptop (1280), Mine, Moby-Dick selected</div>
+  <div class="frame laptop C" style="--h:215">
+    <aside class="rail" aria-label="Main">
+      <span class="g">G</span>
+      <a class="ri on" aria-label="Library"><svg class="i"><use href="#i-library"/></svg></a>
+      <a class="ri" aria-label="Reading"><svg class="i"><use href="#i-book-open-text"/></svg></a>
+      <span class="sp"></span>
+      <a class="ri" aria-label="Settings, an update is ready"><svg class="i"><use href="#i-settings"/></svg><i class="badge"></i></a>
+    </aside>
+    <section class="main">
+      <header class="mh"><h1>Library</h1><div class="search"><svg class="i"><use href="#i-search"/></svg>Search your library</div><button class="btn chalk"><svg class="i"><use href="#i-plus"/></svg>Add something</button></header>
+      <nav class="chips" style="margin:18px 0 0;padding:0;-webkit-mask-image:none;mask-image:none"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip"><svg class="i"><use href="#i-ship"/></svg>Harbor</button><button class="chip"><svg class="i"><use href="#i-feather"/></svg>Ink</button><button class="chip"><svg class="i"><use href="#i-sparkles"/></svg>Polaris</button><button class="chip">All</button></nav>
+      <section class="hero wide" style="--h:215"><span class="cover" style="--h:215"><b>Moby-Dick</b><i>Melville</i></span><div class="info" style="flex:1"><p class="lab" style="margin-top:0">Continue</p><h2>Moby-Dick</h2><p class="by">Chapter 1, Loomings. 11% read.</p><div class="bar"><i style="width:11%"></i></div></div><button class="btn amber"><svg class="i"><use href="#i-play"/></svg>Resume</button></section>
+      <div class="sh" style="margin-top:20px"><h2>Books</h2><span class="n">8</span><button class="sel">All<svg class="i"><use href="#i-chevron-down"/></svg></button></div>
+      <div class="grid5">
+        <div class="card on"><span class="cover fill" style="--h:215;--ct:16px"><b>Moby-Dick</b><i>Melville</i></span><h3>Moby-Dick</h3><p class="by">Herman Melville</p></div>
+        <div class="card"><span class="cover fill" style="--h:35;--ct:16px"><b>The Time Machine</b><i>Wells</i></span><h3>The Time Machine</h3><p class="meta live">Narrating 62%</p></div>
+        <div class="card"><span class="cover fill" style="--h:85;--ct:16px"><b>Meditations</b><i>Aurelius</i></span><h3>Meditations</h3><p class="meta">Finished</p></div>
+        <div class="card"><span class="cover fill" style="--h:155;--ct:16px"><b>Walden</b><i>Thoreau</i></span><h3>Walden</h3><p class="meta">Not narrated</p></div>
+        <div class="card"><span class="cover fill" style="--h:255;--ct:16px"><b>The Odyssey</b><i>Homer</i></span><h3>The Odyssey</h3><p class="meta">To chapter 8</p></div>
+        <div class="card"><span class="cover fill" style="--h:10;--ct:16px"><b>Letters from a Stoic</b><i>Seneca</i></span><h3>Letters from a Stoic</h3><p class="meta">Not narrated</p></div>
+        <div class="card"><span class="cover fill plain" style="--ct:16px"><b>Interview notes</b><svg class="i" style="width:14px;height:14px;opacity:.7"><use href="#i-file-text"/></svg></span><h3>Interview notes</h3><p class="meta">Pasted text</p></div>
+        <div class="card"><span class="cover fill" style="--h:320;--ct:16px"><b>Dubliners</b><i>Joyce</i></span><h3>Dubliners</h3><p class="meta">Not narrated</p></div>
+      </div>
+    </section>
+    <aside class="detail" aria-label="Selected document">
+      <div class="head"><span class="cover xl" style="--h:215"><b>Moby-Dick</b><i>Melville</i></span><div><h2>Moby-Dick</h2><p class="by">Herman Melville</p><p class="m">135 chapters</p><p class="m">2 h 12 m of audio so far</p></div></div>
+      <button class="btn amber"><svg class="i"><use href="#i-play"/></svg>Resume at chapter 1</button>
+      <div class="toc"><h3>Chapters</h3>
+        <div class="ch now"><span class="k">1</span><span>Loomings</span><span class="s">Reading now</span></div>
+        <div class="ch"><span class="k">2</span><span>The Carpet-Bag</span><span class="s">Narrated</span></div>
+        <div class="ch"><span class="k">3</span><span>The Spouter-Inn</span><span class="s">Narrated</span></div>
+        <div class="ch"><span class="k">4</span><span>The Counterpane</span><span class="s">Not narrated</span></div>
+        <div class="ch"><span class="k">5</span><span>Breakfast</span><span class="s">Not narrated</span></div>
+      </div>
+      <button class="btn chalk" style="width:100%;margin-top:14px">Narrate the rest in Heart</button>
+      <div class="row2"><button class="btn ghost">Re-narrate</button><button class="btn danger">Delete</button></div>
+      <p class="fine">Recordings stay in the vault when you delete a document.</p>
+    </aside>
+  </div>
+  <p class="note" style="max-width:none">On the laptop the detail panel washes with the selected book's colour, so moving down the grid changes the room. The rail shrinks to icons, and the only badge is the dot on Settings, which means an update is waiting.</p>
+</div>
+
+<!-- C4 -->
+<div class="slot">
+  <div class="tag"><b>C4</b>Settings, phone</div>
+  <div class="frame phone C">
+    <div class="page">
+      <header class="top"><h1>Settings</h1></header>
+      <section class="card2 st"><span class="wellicon"><svg class="i"><use href="#i-refresh-cw"/></svg></span><div style="flex:1"><b>Version r74</b><p>A newer version is ready.</p><div class="acts"><button class="btn chalk" style="flex:1">Update now</button><button class="btn ghost">Check again</button></div></div></section>
+      <h2 class="gh">Voice</h2>
+      <section class="card2">
+        <div class="gr"><span class="num">1</span><div class="t"><b>Voice box</b><small>Same voices, tried first</small></div></div>
+        <div class="gr"><span class="num">2</span><div class="t"><b>Second voice box</b><small>Same voices, tried next</small></div><span class="asleep">Asleep</span></div>
+        <div class="gr"><span class="num">3</span><div class="t"><b>Fallback</b><small>About $0.05 an audio hour</small></div></div>
+      </section>
+      <h2 class="gh">Appearance</h2>
+      <section class="card2">
+        <p class="sample">Call me <span class="pill">Ishmael</span>. Some years ago, <span class="band">never mind how long precisely</span>.</p>
+        <div class="gr"><span class="dot"></span><div class="t"><b style="font-weight:500">Amber, Atkinson Hyperlegible, 20 px</b></div><svg class="i" style="color:var(--text3)"><use href="#i-chevron-right"/></svg></div>
+      </section>
+    </div>
+    <div class="fade"></div>
+    <nav class="nav" aria-label="Main"><a class="nv"><svg class="i"><use href="#i-library"/></svg>Library</a><a class="nv"><svg class="i"><use href="#i-book-open-text"/></svg>Reading</a><a class="nv on"><svg class="i"><use href="#i-settings"/></svg>Settings</a></nav>
+  </div>
+  <p class="note">Settings keeps the neutral room: this is the one screen with no book to take colour from. Each group is a card, the update leads with an icon well, and the current pill colour shows as a swatch.</p>
+</div>
+
+<!-- C5 -->
+<div class="slot">
+  <div class="tag"><b>C5</b>Add sheet, phone</div>
+  <div class="frame phone C">
+    <div class="page">
+      <header class="top"><h1>Library</h1><button class="ic"><svg class="i"><use href="#i-search"/></svg></button><button class="ic fill" style="margin-left:6px"><svg class="i"><use href="#i-plus"/></svg></button></header>
+      <nav class="chips"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip"><svg class="i"><use href="#i-ship"/></svg>Harbor</button></nav>
+      <section class="hero" style="--h:215"><span class="cover lead" style="--h:215"><b>Moby-Dick</b><i>Melville</i></span><div class="info"><p class="lab">Continue</p><h2>Moby-Dick</h2></div></section>
+    </div>
+    <div class="scrim"></div>
+    <section class="sheet" aria-label="Add something">
+      <div class="grab"></div>
+      <header class="sh2"><h2>Add something</h2><button class="ic" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+      <div class="seg"><div class="on">Text</div><div>Link</div><div>File</div></div>
+      <div class="field"><label>Title</label><div class="well">Optional</div></div>
+      <div class="field"><label>Text</label><div class="well tall">Paste what you want to hear.</div></div>
+      <p class="hint">Up to 4 MiB of text. Pasting the same text twice adds it once.</p>
+      <div class="sfoot"><button class="btn ghost">Add only</button><button class="btn chalk">Add and listen</button></div>
+    </section>
+  </div>
+  <p class="note">Sheets with no book in them stay neutral. The type switch is chalk pills, and the fields are flat filled shapes rather than recessed wells.</p>
+</div>
+
+<!-- C6 -->
+<div class="slot">
+  <div class="tag"><b>C6</b>Book sheet, phone (the signature)</div>
+  <div class="frame phone C">
+    <div class="page">
+      <header class="top"><h1>Library</h1></header>
+      <div class="grid2" style="margin-top:20px"><span class="cover fill" style="--h:35"><b>The Time Machine</b><i>Wells</i></span><span class="cover fill" style="--h:85"><b>Meditations</b><i>Aurelius</i></span></div>
+    </div>
+    <div class="scrim"></div>
+    <section class="bsheet" style="--h:35" aria-label="The Time Machine">
+      <div class="grab"></div>
+      <div class="head">
+        <span class="cover xl" style="--h:35"><b>The Time Machine</b><i>Wells</i></span>
+        <div style="padding-top:2px"><h2>The Time Machine</h2><p class="by">H. G. Wells</p><p class="m">12 chapters</p><p class="m">3 h 05 m, <span class="live">narrating 62%</span></p></div>
+      </div>
+      <button class="btn amber"><svg class="i"><use href="#i-play"/></svg>Start reading</button>
+      <div class="toc"><h3>Chapters</h3>
+        <div class="ch"><span class="k">1</span><span>The Time Traveller</span><span class="s">Narrated</span></div>
+        <div class="ch"><span class="k">2</span><span>The Machine</span><span class="s">Narrated</span></div>
+        <div class="ch"><span class="k">3</span><span>The Time Traveller Returns</span><span class="s">Narrated</span></div>
+        <div class="ch"><span class="k">4</span><span>Time Travelling</span><span class="s">Narrating</span></div>
+        <div class="ch"><span class="k">5</span><span>In the Golden Age</span><span class="s">Not narrated</span></div>
+      </div>
+      <button class="btn chalk" style="width:100%;margin-top:14px">Narrate the rest in Heart</button>
+      <div class="row2"><button class="btn ghost">Re-narrate</button><button class="btn danger">Delete</button></div>
+    </section>
+  </div>
+  <p class="note">Tapping a book opens its own sheet, washed in its colour (rust here, teal for Moby-Dick). This is what replaces the laptop's detail panel on a phone, and it is the one place the direction really shows.</p>
+</div>
+
+<!-- C7 -->
+<div class="slot">
+  <div class="tag"><b>C7</b>Shell, phone: nav and mini player</div>
+  <div class="frame crop C" style="height:308px">
+    <div style="position:relative;height:108px"><nav class="nav" style="bottom:20px"><a class="nv on"><svg class="i"><use href="#i-library"/></svg>Library</a><a class="nv"><svg class="i"><use href="#i-book-open-text"/></svg>Reading</a><a class="nv"><svg class="i"><use href="#i-settings"/></svg>Settings</a></nav></div>
+    <div style="position:relative;height:200px;border-top:1px solid var(--line)">
+      <div class="mini" style="--h:215;bottom:96px"><span class="cover" style="--h:215"><b>Moby</b></span><div class="t"><h3>Moby-Dick</h3><p class="by">Loomings</p></div><button class="ic fill" aria-label="Pause"><svg class="i" style="fill:currentColor"><use href="#i-pause"/></svg></button><i class="pg"></i></div>
+      <nav class="nav" style="bottom:20px"><a class="nv"><svg class="i"><use href="#i-library"/></svg>Library</a><a class="nv on"><svg class="i"><use href="#i-book-open-text"/></svg>Reading</a><a class="nv"><svg class="i"><use href="#i-settings"/></svg>Settings</a></nav>
+    </div>
+  </div>
+  <p class="note">A floating island for the three tabs. The mini player wears the playing book's colour and its amber progress line, so you can tell what is playing from across the room.</p>
+</div>
+
+</main>
+</body>
+</html>

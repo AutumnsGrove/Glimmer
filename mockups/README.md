@@ -45,6 +45,28 @@ the first one re-rendered without it.
 | `Settings.dc.html` | phone, the build, updates, voice boxes and appearance | `previews/settings-phone.png` |
 | `AnnotateLaptop.dc.html` | laptop, the rail's Marks tab, the edit menu on an existing note, the bookmark button, two new keys | `previews/annotate-laptop.png` |
 
+## The chrome directions
+
+`directions/` holds three candidate redesigns of everything around the reader (the shelf, settings, navigation
+and the sheets), drawn with the same content so only the design differs. They are plain HTML that opens
+straight in a browser with no canvas runtime, like `Icon.html`: open `directions/index.html`. The reading pane,
+transport, word highlight, bookmarks and annotations are not redrawn, because they are settled.
+
+| Board | Direction | Stills |
+|---|---|---|
+| `directions/A-night-shelf.html` | A. Real surface depth, amber for the voice and chalk for every other action | `previews/directions/A1.png` to `A6.png` |
+| `directions/B-reading-room.html` | B. An index set in type, almost no boxes, the title is the source switcher | `previews/directions/B1.png` to `B7.png` |
+| `directions/C-tinted-by-book.html` | C. A neutral room with colour from the book in focus | `previews/directions/C1.png` to `C7.png` |
+
+Each frame has an id (A1, B3, C6) shown on the board, so a comment can name it. The boards are candidates, not
+the spec: until one is chosen, the boards above stay the spec for the screens they cover. When a direction is
+picked, replace the stale boards (`Library`, `LibraryLaptop`, `Add`, `Settings`, `Resume`) in the PR that builds it.
+
+`fonts/` holds the six bundled font files the boards use (Atkinson Hyperlegible 400 and 700, Lexend 400, 500
+and 600, Asimovian 400), so the boards open offline and need no install. They are the same files the app bundles
+from `@fontsource`. The stills were rendered in headless Chromium at each frame's own size, one `.frame` per
+image.
+
 ## The icon board
 
 `Icon.html` is not a canvas board. It is a plain page that opens straight in a browser with no runtime
