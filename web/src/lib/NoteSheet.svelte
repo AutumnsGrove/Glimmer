@@ -85,15 +85,18 @@
 
 <style>
   dialog {
-    width: min(100%, 32rem);
+    width: 100%;
     max-width: none;
     max-height: 92dvh;
     margin: auto auto 0;
-    padding: 0.5rem var(--gutter) 1.5rem;
+    padding: 0 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
     border: 0;
-    border-radius: 1.75rem 1.75rem 0 0;
-    background: var(--panel);
+    border-radius: 2rem 2rem 0 0;
+    background: var(--raised);
     color: var(--text);
+    box-shadow:
+      inset 0 1px 0 var(--edge),
+      0 -30px 60px -20px oklch(0 0 0 / 0.7);
     overflow-y: auto;
   }
 
@@ -104,14 +107,15 @@
   }
 
   dialog::backdrop {
-    background: oklch(0.1 0.03 295 / 0.6);
+    background: oklch(0 0 0 / 0.55);
   }
 
   @media (min-width: 40rem) {
     dialog {
+      width: min(35rem, calc(100% - 2rem));
       margin: auto;
-      border-radius: 1.75rem;
-      padding-top: 1.5rem;
+      padding: 1.625rem 1.75rem 1.5rem;
+      border-radius: 2rem;
     }
     .grip {
       display: none;
@@ -119,11 +123,12 @@
   }
 
   .grip {
-    width: 2.25rem;
+    width: 2.5rem;
     height: 0.25rem;
-    margin: 0 auto;
+    margin: 0.625rem auto;
     border-radius: 999px;
-    background: var(--line);
+    background: var(--text-3);
+    opacity: 0.5;
   }
 
   header {
@@ -134,9 +139,9 @@
 
   h2 {
     margin: 0;
-    font-family: var(--ui);
-    font-size: 1.25rem;
-    font-weight: 600;
+    font-family: var(--reading);
+    font-size: 1.5rem;
+    font-weight: 700;
   }
 
   .close {
@@ -147,13 +152,14 @@
     margin-right: -0.5rem;
     border: 0;
     background: transparent;
+    color: var(--text-2);
   }
 
   .close :global(svg) {
-    width: 1.375rem;
-    height: 1.375rem;
+    width: 1.5rem;
+    height: 1.5rem;
     fill: none;
-    stroke: var(--text);
+    stroke: currentColor;
     stroke-width: 2;
     stroke-linecap: round;
   }
@@ -178,9 +184,9 @@
   textarea {
     min-height: 8rem;
     padding: 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 0.75rem;
-    background: var(--raised);
+    border: 0;
+    border-radius: 1.125rem;
+    background: var(--panel);
     color: var(--text);
     font-family: var(--reading);
     font-size: 1rem;
@@ -207,9 +213,9 @@
     gap: 0.5rem;
     min-height: var(--target);
     padding: 0 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 0.75rem;
-    background: var(--raised);
+    border: 0;
+    border-radius: 999px;
+    background: var(--panel);
     color: var(--text);
     font-family: var(--ui);
     font-size: 0.8125rem;
@@ -217,7 +223,8 @@
   }
 
   .colors button[aria-pressed='true'] {
-    border-color: var(--text);
+    background: var(--chalk);
+    color: var(--chalk-ink);
   }
 
   .dot {
@@ -268,7 +275,7 @@
 
   .save {
     border: 0;
-    background: var(--pill);
-    color: var(--pill-ink);
+    background: var(--chalk);
+    color: var(--chalk-ink);
   }
 </style>
