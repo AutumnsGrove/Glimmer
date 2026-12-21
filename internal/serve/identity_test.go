@@ -71,9 +71,9 @@ func TestABlankLoginIsNoLogin(t *testing.T) {
 }
 
 func TestALoginReachesThePlayerAndTheHandler(t *testing.T) {
-	var seen string
+	var seen, seenConsumer string
 	handler := requireIdentity(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen = Identity(r.Context())
+		seen, seenConsumer = Identity(r.Context()), Consumer(r.Context())
 	}), nil, nil, false)
 
 	rec := getAs(t, handler, "/anything", testLogin)
@@ -84,8 +84,14 @@ func TestALoginReachesThePlayerAndTheHandler(t *testing.T) {
 	if seen != testLogin {
 		t.Errorf("Identity(ctx) = %q, want %q", seen, testLogin)
 	}
+	if seenConsumer != "" {
+		t.Errorf("Consumer(ctx) = %q on the browser door, want empty", seenConsumer)
+	}
 	if got := Identity(t.Context()); got != "" {
 		t.Errorf("Identity on a bare context = %q, want empty", got)
+	}
+	if got := Consumer(t.Context()); got != "" {
+		t.Errorf("Consumer on a bare context = %q, want empty", got)
 	}
 }
 
@@ -93,9 +99,9 @@ func TestABearerTokenReachesTheHandlerAsTheConsumerName(t *testing.T) {
 	// The name from GLIMMER_TOKEN_HARBOR is lowercased, whatever the environment wrote; the handler is told
 	// the consumer's name, never the token.
 	for _, scheme := range []string{"Bearer", "bearer", "BEARER"} {
-		var seen string
+		var seen, seenConsumer string
 		handler := requireIdentity(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			seen = Identity(r.Context())
+			seen, seenConsumer = Identity(r.Context()), Consumer(r.Context())
 		}), newTokenSet(map[string]string{"HARBOR": testToken}), nil, false)
 
 		rec := getWithBearer(t, handler, "/api/v1/documents", scheme+" "+testToken)
@@ -105,6 +111,9 @@ func TestABearerTokenReachesTheHandlerAsTheConsumerName(t *testing.T) {
 		}
 		if seen != testConsumer {
 			t.Errorf("%s: Identity(ctx) = %q, want %q", scheme, seen, testConsumer)
+		}
+		if seenConsumer != testConsumer {
+			t.Errorf("%s: Consumer(ctx) = %q, want %q", scheme, seenConsumer, testConsumer)
 		}
 	}
 }

@@ -27,12 +27,22 @@ const healthPath = "/healthz"
 
 type identityKey struct{}
 
+type consumerKey struct{}
+
 // Identity is who the handler is answering: the login the proxy vouched for, or the name of the service
 // consumer whose bearer token matched. It is empty only on /healthz, which is exempt, so a handler behind
 // the lock can rely on it. It is always a name, never a secret.
 func Identity(ctx context.Context) string {
 	login, _ := ctx.Value(identityKey{}).(string)
 	return login
+}
+
+// Consumer is the service consumer whose bearer token opened the door, and empty on the browser door. Identity
+// answers who is asking; Consumer answers which app sent the document, which is what a document's origin is
+// (D62). A Tailscale login is a person, not an app, so it is never an origin.
+func Consumer(ctx context.Context) string {
+	name, _ := ctx.Value(consumerKey{}).(string)
+	return name
 }
 
 // bearer is one configured service consumer. Only the hash of the token is kept after the handler is built,
@@ -143,7 +153,9 @@ func requireIdentity(next http.Handler, tokens tokenSet, logger *slog.Logger, co
 				http.Error(w, bearerMessage(auth), http.StatusUnauthorized)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, name)))
+			ctx := context.WithValue(r.Context(), identityKey{}, name)
+			ctx = context.WithValue(ctx, consumerKey{}, name)
+			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
 		if consumerOnly {

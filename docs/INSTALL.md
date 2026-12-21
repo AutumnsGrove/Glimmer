@@ -209,6 +209,16 @@ database read-only, checks it with SQLite's own `quick_check`, reports the schem
 which secrets are present by name, and exits non-zero when a check failed. It never repairs anything and never
 prints a secret value, so its output is safe to paste into an issue.
 
+Documents sent by another app through the service API carry that app's name as their `origin` (`harbor`,
+`ink`, `polaris`); documents added in Glimmer have none and stay in Mine. Ones that arrived before the field
+existed can be listed and given an origin by hand:
+
+```bash
+docker compose exec glimmer /app/glimmer origin                          # id, title, added, newest first
+docker compose exec glimmer /app/glimmer origin -id <id> -origin harbor  # set one
+docker compose exec glimmer /app/glimmer origin -id <id> -origin ink     # or another app
+```
+
 - **It exits immediately with "address ... is not loopback"**: something passed a non-loopback address.
   That is the invariant working, not a bug (`AGENTS.md`).
 - **It restarts forever with "bind: address already in use"**: port 8900 is taken on the host. With

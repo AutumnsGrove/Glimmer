@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AutumnsGrove/glimmer/internal/narrate"
 	"github.com/AutumnsGrove/glimmer/internal/serve"
@@ -280,6 +281,100 @@ func TestSnapshotOutDefaultsToTheWatchersName(t *testing.T) {
 	}
 	if inv.snapshotOut != store.SnapshotName {
 		t.Errorf("snapshotOut = %q, want %q", inv.snapshotOut, store.SnapshotName)
+	}
+}
+
+// TestOriginListsAndSetsByHand covers the way an operator gives an old document its app back (D62): the list
+// prints id, title and added time for rows with no origin, and the setter takes the id and the name.
+func TestOriginListsAndSetsByHand(t *testing.T) {
+	ctx := context.Background()
+	dir := filepath.Join(t.TempDir(), "data")
+	db, openErr := store.Open(ctx, dir)
+	if openErr != nil {
+		t.Fatal(openErr)
+	}
+	added := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	add := func(id, title, origin string, at time.Time) {
+		t.Helper()
+		text := "One. " + title
+		nd := store.NewDocument{
+			Document: store.Document{
+				ID: id, Title: title, Origin: origin, SourceKind: "paste", Text: text,
+				TextHash: "hash-" + id, WordCount: len(strings.Fields(text)),
+			},
+			Chapters: []store.Chapter{{ID: id + ":c0", Idx: 0, Title: title, Level: 1, Start: 0, End: len(text)}},
+			Chunks:   []store.Chunk{{ID: id + ":0", Idx: 0, ChapterIdx: 0, Start: 0, End: len(text), Text: text}},
+		}
+		if _, _, addErr := db.AddDocument(ctx, nd, at); addErr != nil {
+			t.Fatal(addErr)
+		}
+	}
+	add("d-old", "Sent by Harbor before", "", added)
+	add("d-harbor", "Already Harbor", "harbor", added.Add(time.Minute))
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"origin", "-data", dir}, &stdout, &stderr); err != nil {
+		t.Fatalf("run(origin): %v\n%s", err, stderr.String())
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "d-old") || !strings.Contains(out, "Sent by Harbor before") || !strings.Contains(out, store.Stamp(added)) {
+		t.Errorf("origin list = %q, want id, title and added time for the document with none", out)
+	}
+	if strings.Contains(out, "d-harbor") {
+		t.Errorf("origin list included a document that already has an origin: %q", out)
+	}
+
+	stdout.Reset()
+	if err := run([]string{"origin", "-data", dir, "-id", "d-old", "-origin", "Harbor"}, &stdout, &stderr); err != nil {
+		t.Fatalf("run(origin -id): %v", err)
+	}
+	if !strings.Contains(stdout.String(), "d-old") || !strings.Contains(stdout.String(), "harbor") {
+		t.Errorf("origin set output = %q, want the id and the normalised origin", stdout.String())
+	}
+
+	db, openErr = store.Open(ctx, dir)
+	if openErr != nil {
+		t.Fatal(openErr)
+	}
+	d, docErr := db.Document(ctx, "d-old")
+	_ = db.Close()
+	if docErr != nil || d.Origin != "harbor" {
+		t.Fatalf("document after setting origin = %q, %v; want harbor", d.Origin, docErr)
+	}
+
+	stdout.Reset()
+	if err := run([]string{"origin", "-data", dir}, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout.String(), "every document has one") {
+		t.Errorf("origin list after setting = %q, want it to say every document has one", stdout.String())
+	}
+}
+
+// TestOriginRefusesHalfAnInstruction keeps an id from being set to an empty origin by a forgotten flag.
+func TestOriginRefusesHalfAnInstruction(t *testing.T) {
+	for _, args := range [][]string{
+		{"origin", "-id", "d-old"},
+		{"origin", "-origin", "harbor"},
+		{"origin", "-id", " ", "-origin", "harbor"},
+	} {
+		if _, err := parseInvocation(args, io.Discard); err == nil {
+			t.Errorf("parseInvocation(%q) = nil error, want a refusal", args)
+		} else if !strings.Contains(err.Error(), "-id") || !strings.Contains(err.Error(), "-origin") {
+			t.Errorf("parseInvocation(%q) error = %q, want it to name both flags", args, err)
+		}
+	}
+}
+
+// TestOriginRefusesAnUnknownDocument keeps a typo in an id from reading as a successful update.
+func TestOriginRefusesAnUnknownDocument(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	err := run([]string{"origin", "-data", dir, "-id", "no-such-doc", "-origin", "harbor"}, &bytes.Buffer{}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "no-such-doc") {
+		t.Errorf("run(origin) with an unknown id = %v, want an error naming the id", err)
 	}
 }
 

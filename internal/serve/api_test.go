@@ -348,6 +348,58 @@ func TestSavingTheSameTextTwiceReturnsTheSameDocument(t *testing.T) {
 	}
 }
 
+// TestTheAppThatSentADocumentIsItsOrigin is the happy route for the field, the browser door's empty answer,
+// and the refusal of a bearer token that matches nothing.
+func TestTheAppThatSentADocumentIsItsOrigin(t *testing.T) {
+	w := newWorld(t)
+	const inkToken = "ink-test-token-not-a-secret"
+	w.handler = New(Options{
+		Version: testStamp, Static: testBuild(), API: w.api,
+		Tokens: map[string]string{testConsumer: testToken, "ink": inkToken},
+	})
+
+	harbor := w.do(t, http.MethodPost, "/api/v1/documents",
+		`{"text": "Harbor sent this sentence."}`, "Authorization", "Bearer "+testToken)
+	wantStatus(t, harbor, http.StatusCreated)
+	if got := decodeBody[documentJSON](t, harbor).Origin; got != "harbor" {
+		t.Errorf("origin on a bearer document = %q, want harbor", got)
+	}
+
+	// The list row carries it too, and the shelf reads the same field on both.
+	list := func() []map[string]any {
+		t.Helper()
+		return decodeBody[struct {
+			Documents []map[string]any `json:"documents"`
+		}](t, w.do(t, http.MethodGet, "/api/v1/documents", "")).Documents
+	}
+	if rows := list(); len(rows) != 1 || rows[0]["origin"] != "harbor" {
+		t.Errorf("listed documents = %v, want one with origin harbor", rows)
+	}
+
+	// A document added through the browser door belongs to no app.
+	mine := w.do(t, http.MethodPost, "/api/v1/documents", `{"text": "Typed in Glimmer itself."}`)
+	wantStatus(t, mine, http.StatusCreated)
+	if got := decodeBody[documentJSON](t, mine).Origin; got != "" {
+		t.Errorf("origin on a browser document = %q, want empty", got)
+	}
+
+	// Saving the same text from another app returns the existing document and its first origin.
+	again := w.do(t, http.MethodPost, "/api/v1/documents",
+		`{"text": "Harbor sent this sentence."}`, "Authorization", "Bearer "+inkToken)
+	wantStatus(t, again, http.StatusOK)
+	if got := decodeBody[documentJSON](t, again).Origin; got != "harbor" {
+		t.Errorf("origin after another app sent the same text = %q, want harbor", got)
+	}
+
+	// A bad token is refused by the bearer header alone, even with a valid Tailscale login beside it.
+	bad := w.do(t, http.MethodPost, "/api/v1/documents",
+		`{"text": "Nobody sent this sentence."}`, "Authorization", "Bearer not-a-real-token")
+	wantStatus(t, bad, http.StatusUnauthorized)
+	if rows := list(); len(rows) != 2 {
+		t.Errorf("documents after a refused bearer = %d, want 2", len(rows))
+	}
+}
+
 func TestBadDocumentRequestsAreRefusedWithAReasonToActOn(t *testing.T) {
 	w := newWorld(t)
 	tests := []struct {

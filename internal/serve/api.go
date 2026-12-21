@@ -268,9 +268,11 @@ type progressJSON struct {
 }
 
 type documentJSON struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Author    string `json:"author"`
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Author string `json:"author"`
+	// Origin is the app that sent it through the API, empty for one added in Glimmer (D62).
+	Origin    string `json:"origin"`
 	Source    string `json:"source"`
 	WordCount int    `json:"word_count"`
 	Chunks    int    `json:"chunks"`
@@ -313,7 +315,7 @@ func (a *API) document(ctx context.Context, id string) (documentJSON, error) {
 		return documentJSON{}, err
 	}
 	out := documentJSON{
-		ID: d.ID, Title: d.Title, Author: d.Author, Source: d.SourceKind, WordCount: d.WordCount, Chunks: foot.Chunks,
+		ID: d.ID, Title: d.Title, Author: d.Author, Origin: d.Origin, Source: d.SourceKind, WordCount: d.WordCount, Chunks: foot.Chunks,
 		Model: spec.Model, Voice: spec.Voice,
 		CreatedAt: stamp(d.CreatedAt), Text: d.Text, Chapters: make([]chapterJSON, 0, len(chapters)),
 		SpentMicroUSD: spent[id],
@@ -384,6 +386,9 @@ func (a *API) createDocument(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	// The bearer consumer's name is the app that sent it; the browser door is a person, so an empty origin
+	// leaves the document in Mine (D62).
+	nd.Origin = Consumer(r.Context())
 	id, created, err := a.Store.AddDocument(r.Context(), nd, a.now())
 	if err != nil {
 		a.fail(w, r, err)
@@ -444,9 +449,11 @@ func (a *API) listDocuments(w http.ResponseWriter, r *http.Request) {
 	// Narrated and duration describe the voice the document was last narrated in (D30), the same one
 	// GET /documents/{id} and an unnamed /timeline report.
 	type item struct {
-		ID         string `json:"id"`
-		Title      string `json:"title"`
-		Author     string `json:"author"`
+		ID     string `json:"id"`
+		Title  string `json:"title"`
+		Author string `json:"author"`
+		// Origin is the app that sent it, empty for one added in Glimmer (D62).
+		Origin     string `json:"origin"`
 		Source     string `json:"source"`
 		WordCount  int    `json:"word_count"`
 		Chapters   int    `json:"chapters"`
@@ -499,7 +506,7 @@ func (a *API) listDocuments(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		n := narrations[row.ID]
 		it := item{
-			ID: row.ID, Title: row.Title, Author: row.Author, Source: row.Source, WordCount: row.WordCount, Chapters: row.Chapters,
+			ID: row.ID, Title: row.Title, Author: row.Author, Origin: row.Origin, Source: row.Source, WordCount: row.WordCount, Chapters: row.Chapters,
 			Chunks: row.Chunks, Narrated: n.Done, CreatedAt: stamp(row.CreatedAt), SpentMicroUSD: spent[row.ID],
 		}
 		if n.DurationMS > 0 {
