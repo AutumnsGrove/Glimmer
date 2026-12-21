@@ -358,6 +358,7 @@ button{font:inherit;color:inherit}
     <li><b>"Amber" here means your highlight colour.</b> The Resume button, progress and the current chapter all follow the pill setting, so everything on these boards changes with it. C18 checks all eight.</li>
     <li><b>The field is called <code>origin</code>, not <code>source</code>.</b> In the code <code>source</code> already means how a document arrived (paste, link, file, epub). Which app sent it is a separate thing.</li>
     <li><b>Frames C8 to C19</b> continue the numbering from the first board, so a comment can still name a frame by id.</li>
+    <li><b>An app's chip appears only when the library holds one of its documents.</b> Mine and All are always there, so an empty shelf (C9 to C11) and a Mine-only shelf (C19) show just those two.</li>
   </ul>
 </header>
 
@@ -391,7 +392,7 @@ button{font:inherit;color:inherit}
   <div class="frame phone C" style="height:620px">
     <div class="page">
       <header class="top"><h1>Library</h1><button class="ic"><svg class="i"><use href="#i-search"/></svg></button><button class="ic fill" style="margin-left:6px"><svg class="i"><use href="#i-plus"/></svg></button></header>
-      <nav class="chips"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip"><svg class="i"><use href="#i-ship"/></svg>Harbor</button><button class="chip"><svg class="i"><use href="#i-feather"/></svg>Ink</button><button class="chip"><svg class="i"><use href="#i-sparkles"/></svg>Polaris</button></nav>
+      <nav class="chips"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip">All</button></nav>
       <div class="state"><span class="blank"><svg class="i"><use href="#i-plus"/></svg></span><h2>Nothing on your shelf yet</h2><p>Paste text, give it a link or drop in an epub. It waits here until you want to hear it.</p><button class="btn chalk"><svg class="i"><use href="#i-plus"/></svg>Add something</button></div>
     </div>
     <nav class="nav"><a class="nv on"><svg class="i"><use href="#i-library"/></svg>Library</a><a class="nv"><svg class="i"><use href="#i-book-open-text"/></svg>Reading</a><a class="nv"><svg class="i"><use href="#i-settings"/></svg>Settings</a></nav>
@@ -405,7 +406,7 @@ button{font:inherit;color:inherit}
   <div class="frame phone C" style="height:620px">
     <div class="page">
       <header class="top"><h1>Library</h1><button class="ic"><svg class="i"><use href="#i-search"/></svg></button><button class="ic fill" style="margin-left:6px"><svg class="i"><use href="#i-plus"/></svg></button></header>
-      <nav class="chips"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip"><svg class="i"><use href="#i-ship"/></svg>Harbor</button><button class="chip"><svg class="i"><use href="#i-feather"/></svg>Ink</button><button class="chip"><svg class="i"><use href="#i-sparkles"/></svg>Polaris</button></nav>
+      <nav class="chips"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip">All</button></nav>
       <div class="sk hero" role="status" aria-label="Looking for your documents"></div>
       <div class="grid2" style="margin-top:34px"><div><div class="sk cv"></div><div class="sk l1"></div><div class="sk l2"></div></div><div><div class="sk cv"></div><div class="sk l1"></div><div class="sk l2"></div></div></div>
     </div>
@@ -421,7 +422,7 @@ button{font:inherit;color:inherit}
   <div class="frame phone C" style="height:620px">
     <div class="page">
       <header class="top"><h1>Library</h1><button class="ic"><svg class="i"><use href="#i-search"/></svg></button><button class="ic fill" style="margin-left:6px"><svg class="i"><use href="#i-plus"/></svg></button></header>
-      <nav class="chips"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip"><svg class="i"><use href="#i-ship"/></svg>Harbor</button><button class="chip"><svg class="i"><use href="#i-feather"/></svg>Ink</button></nav>
+      <nav class="chips"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip">All</button></nav>
       <div class="state"><span class="blank"><svg class="i"><use href="#i-refresh-cw"/></svg></span><h2>The library did not load</h2><p>Your documents are safe. Try again in a moment.</p><p class="detail">The request timed out.</p><button class="btn chalk"><svg class="i"><use href="#i-refresh-cw"/></svg>Try again</button></div>
     </div>
     <nav class="nav"><a class="nv on"><svg class="i"><use href="#i-library"/></svg>Library</a><a class="nv"><svg class="i"><use href="#i-book-open-text"/></svg>Reading</a><a class="nv"><svg class="i"><use href="#i-settings"/></svg>Settings</a></nav>
@@ -552,7 +553,8 @@ button{font:inherit;color:inherit}
     <header class="ipad-hdr" style="padding-top:30px;height:96px"><h1 style="font-size:36px">Library</h1><button class="ic"><svg class="i"><use href="#i-search"/></svg></button><button class="ic" aria-label="Settings"><svg class="i"><use href="#i-settings"/></svg></button><button class="btn chalk" style="margin-left:8px"><svg class="i"><use href="#i-plus"/></svg>Add something</button></header>
     <nav class="chips" style="margin:0;padding:0;-webkit-mask-image:none;mask-image:none"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip"><svg class="i"><use href="#i-ship"/></svg>Harbor</button><button class="chip"><svg class="i"><use href="#i-feather"/></svg>Ink</button><button class="chip"><svg class="i"><use href="#i-sparkles"/></svg>Polaris</button><button class="chip">All</button></nav>
     <section class="hero wide" style="--h:215;margin-top:20px"><span class="cover" style="--h:215"><b>Moby-Dick</b><i>Melville</i></span><div class="info" style="flex:1"><p class="lab" style="margin-top:0">Continue</p><h2>Moby-Dick</h2><p class="by">Chapter 1, Loomings. 11% read.</p><div class="bar"><i style="width:11%"></i></div></div><button class="btn amber"><svg class="i"><use href="#i-play"/></svg>Resume</button></section>
-    <div class="grid5" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:30px"><div class="card"><span class="cover fill" style="--h:35;--ct:17px"><b>The Time Machine</b><i>Wells</i></span><h3>The Time Machine</h3><p class="meta live">Narrating 62%</p></div><div class="card"><span class="cover fill" style="--h:85;--ct:17px"><b>Meditations</b><i>Aurelius</i></span><h3>Meditations</h3><p class="meta">Finished</p></div><div class="card"><span class="cover fill" style="--h:155;--ct:17px"><b>Walden</b><i>Thoreau</i></span><h3>Walden</h3><p class="meta">Not narrated</p></div><div class="card"><span class="cover fill" style="--h:255;--ct:17px"><b>The Odyssey</b><i>Homer</i></span><h3>The Odyssey</h3><p class="meta">To chapter 8</p></div></div>
+    <div class="sh" style="margin-top:20px"><h2>Books</h2><span class="n">8</span><button class="sel">All<svg class="i"><use href="#i-chevron-down"/></svg></button></div>
+    <div class="grid5" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px"><div class="card"><span class="cover fill" style="--h:35;--ct:17px"><b>The Time Machine</b><i>Wells</i></span><h3>The Time Machine</h3><p class="meta live">Narrating 62%</p></div><div class="card"><span class="cover fill" style="--h:85;--ct:17px"><b>Meditations</b><i>Aurelius</i></span><h3>Meditations</h3><p class="meta">Finished</p></div><div class="card"><span class="cover fill" style="--h:155;--ct:17px"><b>Walden</b><i>Thoreau</i></span><h3>Walden</h3><p class="meta">Not narrated</p></div><div class="card"><span class="cover fill" style="--h:255;--ct:17px"><b>The Odyssey</b><i>Homer</i></span><h3>The Odyssey</h3><p class="meta">To chapter 8</p></div></div>
     <div class="fade" style="height:150px"></div>
     <div class="mini" style="--h:215;left:50%;right:auto;width:560px;transform:translateX(-50%);bottom:26px"><span class="cover" style="--h:215"><b>Moby</b></span><div class="t"><h3>Moby-Dick</h3><p class="by">Loomings</p></div><button class="ic fill"><svg class="i" style="fill:currentColor"><use href="#i-pause"/></svg></button><i class="pg"></i></div>
   </div>
@@ -601,7 +603,7 @@ button{font:inherit;color:inherit}
     <div class="page">
       <header class="top"><h1>Library</h1><button class="ic"><svg class="i"><use href="#i-search"/></svg></button><button class="ic fill" style="margin-left:6px"><svg class="i"><use href="#i-plus"/></svg></button></header>
       <p class="notice">Nothing is open yet. Pick something to start reading.</p>
-      <nav class="chips" style="margin-top:10px"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip"><svg class="i"><use href="#i-ship"/></svg>Harbor</button><button class="chip"><svg class="i"><use href="#i-feather"/></svg>Ink</button><button class="chip"><svg class="i"><use href="#i-sparkles"/></svg>Polaris</button></nav>
+      <nav class="chips" style="margin-top:10px"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip">All</button></nav>
       <div class="sh" style="margin-top:14px"><h2>Books</h2><span class="n">4</span></div>
       <div class="grid2">
         <div class="card"><span class="cover fill" style="--h:35"><b>The Time Machine</b><i>Wells</i></span><h3>The Time Machine</h3><p class="by">H. G. Wells</p><p class="meta">Not narrated</p></div>

@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { DEFAULT_LOOK, PILL_IDS, TYPEFACES, lookVars, pillColor, type Look } from './appearance.ts';
+import {
+  DEFAULT_LOOK,
+  PILL_IDS,
+  TYPEFACES,
+  lookVars,
+  pillColor,
+  pillHue,
+  type Look,
+} from './appearance.ts';
 
 describe('lookVars', () => {
   it('sets all six properties the page reads', () => {
@@ -34,5 +42,15 @@ describe('lookVars', () => {
     );
     const odd = { ...DEFAULT_LOOK, typeface: 'comic' } as unknown as Look;
     assert.equal(lookVars(odd)['--read-face'], TYPEFACES[0]!.stack);
+  });
+});
+
+describe('pillHue', () => {
+  it('gives the tint-away rule a hue for every colour except neutral Chalk', () => {
+    for (const id of PILL_IDS) {
+      const hue = pillHue(id);
+      if (id === 'chalk') assert.equal(hue, null);
+      else assert.equal(typeof hue, 'number', id);
+    }
   });
 });

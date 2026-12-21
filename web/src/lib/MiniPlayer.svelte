@@ -2,8 +2,10 @@
   import Pause from '@lucide/svelte/icons/pause';
   import Play from '@lucide/svelte/icons/play';
   import { resolve } from '$app/paths';
+  import { appearance } from '#lib/appearance.svelte.ts';
+  import { pillHue } from '#lib/appearance.ts';
   import { chapterTitle } from '#lib/chapters.ts';
-  import { coverHue } from '#lib/library.ts';
+  import { coverHue, tintHue } from '#lib/library.ts';
   import { player } from '#lib/player.svelte.ts';
   import { viewport } from '#lib/viewport.svelte.ts';
 
@@ -15,12 +17,13 @@
   const percent = $derived(
     player.durationMs > 0 ? Math.min(100, (player.positionMs / player.durationMs) * 100) : 0,
   );
-  const hue = $derived(player.doc ? coverHue(player.doc.id) : 0);
+  const cover = $derived(player.doc ? coverHue(player.doc.id) : 0);
+  const hue = $derived(tintHue(cover, pillHue(appearance.effective.pill)));
   const ipad = $derived(viewport.layout === 'ipad');
 </script>
 
 {#if player.doc}
-  <div class="mini" class:ipad style="--h: {hue}" aria-label="Now playing">
+  <div class="mini" class:ipad style="--h: {hue}; --cover-h: {cover}" aria-label="Now playing">
     <a class="open" href={resolve('/read/[id]', { id: player.doc.id })}>
       <span class="cover" aria-hidden="true">{player.doc.title}</span>
       <span class="titles">
@@ -89,8 +92,12 @@
     height: 2.875rem;
     padding: 0.3125rem;
     border-radius: 0.5rem;
-    background: linear-gradient(158deg, oklch(0.52 0.135 var(--h)), oklch(0.3 0.09 var(--h)));
-    color: oklch(0.97 0.018 var(--h));
+    background: linear-gradient(
+      158deg,
+      oklch(0.52 0.135 var(--cover-h)),
+      oklch(0.3 0.09 var(--cover-h))
+    );
+    color: oklch(0.97 0.018 var(--cover-h));
     box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.2);
     font-family: var(--reading);
     font-size: 0.4375rem;

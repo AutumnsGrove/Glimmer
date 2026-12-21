@@ -50,7 +50,7 @@
 
   {#if player.doc}
     <div class="doc">
-      <Cover id={player.doc.id} title={player.doc.title} small />
+      <Cover id={player.doc.id} title={player.doc.title} size="sm" />
       <div class="who">
         <p class="name">{player.doc.title}</p>
         {#if player.doc.progress}<p class="meta">{percent}% read</p>{/if}

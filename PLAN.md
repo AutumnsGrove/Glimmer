@@ -1474,9 +1474,11 @@ steps and a top-edge highlight, still dark only; the colour comes from the docum
 - **Origin is its own field.** `source` already means how a document arrived (paste, link, file, epub), so the
   app that sent a document is `origin`: the bearer consumer name for documents that come through the API, empty
   for ones added in Glimmer. The shelf opens on Mine (empty origin); Harbor, Ink and Polaris are views of their
-  own, each with a tint and a glyph, and an article is a tile where a book has a cover. Status (reading,
-  finished, not narrated) is a separate filter, so the old Pasted filter goes. `origin` ships first, in its own
-  pull request, before any of the screens that use it.
+  own, each with a tint and a glyph, and an article is a tile where a book has a cover. An app's chip appears
+  only when the library holds one of its documents, with a neutral glyph and tint for any app beyond the known
+  three; Mine and All are always present (settled 2026-12-21). Status (reading, finished, narrated, not
+  narrated) is a separate filter, so the old Pasted filter goes. `origin` ships first, in its own pull request,
+  before any of the screens that use it.
 - **The shell is stable.** Library, Reading and Settings are always present and Reading opens the last
   document; the phone's bar is a floating island with the mini player above it in the playing book's colour.
   Settings has no back arrow and no "Go to the library" button.
