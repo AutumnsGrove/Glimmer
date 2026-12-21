@@ -25,6 +25,17 @@ class LastDocument {
       // As above: remembering is a convenience, not the route itself.
     }
   }
+
+  /** A document that was deleted or could not load must not keep Reading pointing at it. */
+  forget(id: string) {
+    if (!id || id !== this.id) return;
+    this.id = '';
+    try {
+      localStorage.removeItem(KEY);
+    } catch {
+      // As above: forgetting is a convenience, not the route itself.
+    }
+  }
 }
 
 export const lastDocument = new LastDocument();

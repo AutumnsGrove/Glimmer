@@ -11,6 +11,10 @@ export function readingTarget(lastId: string | null | undefined): ReadingTarget 
   return id ? { kind: 'document', id } : { kind: 'library' };
 }
 
-export function showsReadingNotice(search: { get(name: string): string | null }): boolean {
-  return search.get('reading') === 'none';
+/** The notice only belongs on a library with nothing open, even after Back to a stale reading=none URL. */
+export function showsReadingNotice(
+  search: { get(name: string): string | null },
+  hasDocument: boolean,
+): boolean {
+  return !hasDocument && search.get('reading') === 'none';
 }

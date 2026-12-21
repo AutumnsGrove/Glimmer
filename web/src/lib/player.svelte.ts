@@ -557,6 +557,14 @@ export class Player {
     this.reset();
   }
 
+  /** A document was deleted: if it is the one loaded, stop it and clear the state without saving progress
+   *  to something that no longer exists. */
+  forget(id: string) {
+    if (this.doc?.id !== id && this.id !== id) return;
+    this.id = '';
+    this.reset();
+  }
+
   /** Stops whatever is playing and clears the document's state, without making the player unusable. */
   private reset() {
     this.audio.pause();

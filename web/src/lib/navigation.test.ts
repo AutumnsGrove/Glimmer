@@ -19,8 +19,12 @@ describe('the Reading tab target', () => {
 
 describe('the nothing-open notice', () => {
   it('shows only on the Reading tab asking an empty library', () => {
-    assert.equal(showsReadingNotice(new URLSearchParams(READING_EMPTY_QUERY)), true);
-    assert.equal(showsReadingNotice(new URLSearchParams('reading=1')), false);
-    assert.equal(showsReadingNotice(new URLSearchParams('')), false);
+    assert.equal(showsReadingNotice(new URLSearchParams(READING_EMPTY_QUERY), false), true);
+    assert.equal(showsReadingNotice(new URLSearchParams('reading=1'), false), false);
+    assert.equal(showsReadingNotice(new URLSearchParams(''), false), false);
+  });
+
+  it('goes away once a document is open or remembered, even after Back to the URL', () => {
+    assert.equal(showsReadingNotice(new URLSearchParams(READING_EMPTY_QUERY), true), false);
   });
 });
