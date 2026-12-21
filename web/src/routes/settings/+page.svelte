@@ -1,13 +1,15 @@
 <script lang="ts">
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { onMount } from 'svelte';
+  import { resolve } from '$app/paths';
   import { api, messageOf, type Catalogue, type SystemInfo, type UpdateState } from '#lib/api.ts';
   import AppearanceSheet from '#lib/AppearanceSheet.svelte';
   import Confirm from '#lib/Confirm.svelte';
   import { appearance } from '#lib/appearance.svelte.ts';
   import { pillColor, pillLabel, TYPEFACES } from '#lib/appearance.ts';
-  import { checkedAgo, updateHeadline } from '#lib/update.ts';
+  import { checkedAgo, resultLine, updateHeadline, watcherLine } from '#lib/update.ts';
   import { entryLabel, entryNote, entryState } from '#lib/voices.ts';
   import { viewport } from '#lib/viewport.svelte.ts';
 
@@ -23,6 +25,8 @@
   let confirm = $state<Confirm>();
 
   const laptop = $derived(viewport.layout === 'laptop');
+  // The iPad has neither island nor rail, so Settings keeps one way back only on that width.
+  const backDoor = $derived(viewport.settingsDoor === 'header');
   const effective = $derived(appearance.effective);
   const face = $derived(TYPEFACES.find((t) => t.id === effective.typeface) ?? TYPEFACES[0]!);
   const typefaceName = $derived(face.label === 'Atkinson' ? 'Atkinson Hyperlegible' : face.label);
@@ -36,6 +40,14 @@
         ? `${updateHeadline(updates)} ${checked}`
         : updateHeadline(updates),
   );
+  // The headline is the normal state; a silent watcher or a failed or skipped run is a note under it.
+  const updateNotes = $derived.by(() => {
+    if (!updates) return [];
+    const notes: string[] = [];
+    if (updates.configured && updates.watcher !== 'alive') notes.push(watcherLine(updates));
+    if (updates.result && updates.result.status !== 'ok') notes.push(resultLine(updates.result));
+    return notes;
+  });
 
   onMount(() => void load());
 
@@ -103,6 +115,11 @@
 
 <main class:laptop>
   <header>
+    {#if backDoor}
+      <a class="back" href={resolve('/')} aria-label="Back to the library">
+        <ChevronLeft />
+      </a>
+    {/if}
     <h1>Settings</h1>
   </header>
 
@@ -137,6 +154,9 @@
               </button>
             </div>
           {/if}
+          {#each updateNotes as note (note)}
+            <p class="subnote">{note}</p>
+          {/each}
         </div>
       </section>
 
@@ -229,6 +249,25 @@
     letter-spacing: -0.01em;
   }
 
+  .back {
+    width: var(--target);
+    height: var(--target);
+    display: grid;
+    place-items: center;
+    margin-left: -0.75rem;
+    color: var(--text);
+  }
+
+  .back :global(svg) {
+    width: 1.5rem;
+    height: 1.5rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
   .error {
     margin: 0.5rem 0 0;
     color: var(--danger);
@@ -308,6 +347,12 @@
     color: var(--text-2);
     font-size: 0.875rem;
     line-height: 1.45;
+  }
+
+  .st .subnote {
+    margin-top: 0.625rem;
+    color: var(--text-3);
+    font-size: 0.8125rem;
   }
 
   .acts {
@@ -409,7 +454,7 @@
     margin: 0;
     padding: 0.875rem 1.125rem 0.5rem;
     color: var(--text-2);
-    font-size: min(1.125rem, var(--text-size, 1.25rem));
+    font-size: var(--text-size, 1.25rem);
     line-height: var(--line-height, 1.55);
   }
 
@@ -490,6 +535,5 @@
 
   .laptop .sample {
     padding: 1.375rem 1.375rem 0.875rem;
-    font-size: min(1.3125rem, var(--text-size, 1.25rem));
   }
 </style>
