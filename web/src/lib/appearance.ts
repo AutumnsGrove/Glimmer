@@ -54,6 +54,11 @@ export function pillLabel(p: Pill): string {
   return PILLS[p].label;
 }
 
+/** The hue of a pill, or null for Chalk, which is neutral and never steps a book's tint (D62). */
+export function pillHue(p: Pill): number | null {
+  return p === 'chalk' ? null : PILLS[p].hue;
+}
+
 /** The solid color of a pill, for the swatches and for --pill itself. */
 export function pillColor(p: Pill): string {
   const { hue, chroma } = PILLS[p];

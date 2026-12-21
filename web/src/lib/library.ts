@@ -4,14 +4,130 @@
 import type { DocumentSummary, Job, WouldRemove } from './api.ts';
 import { formatMoney } from './money.ts';
 
-export type Filter = 'all' | 'reading' | 'narrated' | 'pasted';
+export type Filter = 'all' | 'reading' | 'finished' | 'narrated' | 'not-narrated';
 
 export const FILTERS: readonly { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'reading', label: 'Reading' },
+  { id: 'finished', label: 'Finished' },
   { id: 'narrated', label: 'Narrated' },
-  { id: 'pasted', label: 'Pasted' },
+  { id: 'not-narrated', label: 'Not narrated' },
 ];
+
+/** The origin filter: everything, the documents added here, or one app's own view (D62). */
+export type OriginFilter = 'all' | 'mine' | `app:${string}`;
+
+export interface OriginChip {
+  id: OriginFilter;
+  origin: string;
+  label: string;
+}
+
+/** The apps the shelves have a glyph and a tint for; any other origin gets a neutral one. A Map, not a plain
+ *  object, so an origin named like a prototype key ("constructor", "toString") is just an unknown app. */
+export const ORIGINS = new Map<string, { label: string; hue: number }>([
+  ['harbor', { label: 'Harbor', hue: 225 }],
+  ['ink', { label: 'Ink', hue: 335 }],
+  ['polaris', { label: 'Polaris', hue: 165 }],
+]);
+
+const NEUTRAL_ORIGIN_HUE = 295;
+
+/** The filter value for one app's view. */
+export function originFilter(origin: string): OriginFilter {
+  return `app:${origin.trim().toLowerCase()}`;
+}
+
+/** The origin a filter names, empty for Mine or All. */
+export function originValue(filter: OriginFilter): string {
+  return filter.startsWith('app:') ? filter.slice('app:'.length) : '';
+}
+
+/** The name on a chip and in a row's source line. */
+export function originLabel(origin: string): string {
+  const key = origin.trim().toLowerCase();
+  if (!key) return 'Mine';
+  const known = ORIGINS.get(key);
+  if (known) return known.label;
+  return key
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+export function originHue(origin: string): number {
+  return ORIGINS.get(origin.trim().toLowerCase())?.hue ?? NEUTRAL_ORIGIN_HUE;
+}
+
+export function inOrigin(d: Pick<DocumentSummary, 'origin'>, filter: OriginFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'mine') return !d.origin.trim();
+  return d.origin.trim().toLowerCase() === originValue(filter);
+}
+
+export function byOrigin(docs: DocumentSummary[], filter: OriginFilter): DocumentSummary[] {
+  return docs.filter((d) => inOrigin(d, filter));
+}
+
+/**
+ * The origin chips for the shelf: Mine and All always, and an app only when the library holds one of its
+ * documents. The known apps keep their order; any other origin follows, sorted, with a neutral glyph.
+ */
+export function originChips(docs: DocumentSummary[]): OriginChip[] {
+  const present = new Set(
+    docs.map((d) => d.origin.trim().toLowerCase()).filter((name) => name !== ''),
+  );
+  const chips: OriginChip[] = [{ id: 'mine', origin: '', label: 'Mine' }];
+  for (const [name, known] of ORIGINS) {
+    if (present.has(name)) chips.push({ id: originFilter(name), origin: name, label: known.label });
+  }
+  for (const name of [...present].filter((name) => !ORIGINS.has(name)).sort()) {
+    chips.push({ id: originFilter(name), origin: name, label: originLabel(name) });
+  }
+  chips.push({ id: 'all', origin: '', label: 'All' });
+  return chips;
+}
+
+/** What the section above the shelf calls itself for the view she is in. */
+export function sectionHeading(filter: OriginFilter): string {
+  if (filter === 'mine') return 'Books';
+  if (filter === 'all') return 'Recent';
+  return 'Articles';
+}
+
+/** A document that came from another app is an article, not a book cover. */
+export function isArticle(d: Pick<DocumentSummary, 'origin'>): boolean {
+  return d.origin.trim() !== '';
+}
+
+/** A text added in Glimmer has a neutral cover rather than a book's hue (DESIGN.md 5). */
+export function isPlainCover(d: Pick<DocumentSummary, 'origin' | 'author' | 'source'>): boolean {
+  return (
+    !isArticle(d) &&
+    d.author.trim() === '' &&
+    (d.source === 'paste' || d.source === 'txt' || d.source === 'md')
+  );
+}
+
+/**
+ * The 40 degree rule (D62): a book's tint keeps 40 degrees from the pill hue. If its hue lands within 40
+ * degrees of the pill's, it steps to 40 degrees past the pill on the side it was already on. A Chalk pill is
+ * neutral (null) and needs no step. Only the tint moves, never the cover.
+ */
+export function tintHue(bookHue: number, pill: number | null): number {
+  const book = normaliseHue(bookHue);
+  if (pill === null) return book;
+  const pillHue = normaliseHue(pill);
+  const delta = ((((book - pillHue + 180) % 360) + 360) % 360) - 180;
+  if (Math.abs(delta) >= 40) return book;
+  const side = delta < 0 ? -1 : 1;
+  return normaliseHue(pillHue + side * 40);
+}
+
+function normaliseHue(hue: number): number {
+  return ((hue % 360) + 360) % 360;
+}
 
 /** Every chunk has its recording. A document with no chunks has nothing to record, so it is not. */
 export function isNarrated(d: DocumentSummary): boolean {
@@ -44,18 +160,29 @@ export function matches(d: DocumentSummary, filter: Filter): boolean {
       return true;
     case 'reading':
       return isReading(d);
+    case 'finished':
+      return isFinished(d);
     case 'narrated':
       return isNarrated(d);
-    case 'pasted':
-      return d.source === 'paste';
+    case 'not-narrated':
+      return !isNarrated(d);
   }
 }
 
-/** Filter, then search by title or author. The service already lists newest first, and that order is kept. */
-export function visible(docs: DocumentSummary[], filter: Filter, query: string): DocumentSummary[] {
+/**
+ * The origin, status and search in one pass. The service already lists newest first, and that order is kept.
+ * Search looks only inside the origin view she is in, so All searches everything (D62).
+ */
+export function visible(
+  docs: DocumentSummary[],
+  filter: Filter,
+  query: string,
+  origin: OriginFilter = 'all',
+): DocumentSummary[] {
   const needle = query.trim().toLowerCase();
   return docs.filter(
     (d) =>
+      inOrigin(d, origin) &&
       matches(d, filter) &&
       (needle === '' ||
         d.title.toLowerCase().includes(needle) ||
@@ -126,15 +253,43 @@ export function narrationStatus(d: DocumentSummary, job: Job | null = null): str
  * when not. The price is a fact about the book, so it is on the shelf where the book is, and only when the
  * paid fallback was used at all (D36).
  */
+/** Length is audio when there is some and it is complete, words when not. */
+export function lengthLabel(d: DocumentSummary): string {
+  return d.duration_ms !== null && isNarrated(d)
+    ? formatDuration(d.duration_ms)
+    : `${d.word_count.toLocaleString('en-US')} words`;
+}
+
 export function metaLine(d: DocumentSummary, job: Job | null = null): string {
   const kind = kindLabel(d.source);
-  const length =
-    d.duration_ms !== null && isNarrated(d)
-      ? formatDuration(d.duration_ms)
-      : `${d.word_count.toLocaleString('en-US')} words`;
   const spent = formatMoney(d.spent_micro_usd);
   const paid = spent ? ` · ${spent} paid` : '';
-  return `${kind} · ${length} · ${narrationStatus(d, job)}${paid}`;
+  return `${kind} · ${lengthLabel(d)} · ${narrationStatus(d, job)}${paid}`;
+}
+
+/** The line an article card carries: its length, then listening progress or narration state. */
+export function articleMeta(d: DocumentSummary, job: Job | null = null): string {
+  const status =
+    job?.state === 'running' || job?.state === 'queued'
+      ? narrationStatus(d, job)
+      : d.progress !== null
+        ? isFinished(d)
+          ? 'Finished'
+          : `Listened ${Math.round(readFraction(d) * 100)}%`
+        : narrationStatus(d, job);
+  return `${lengthLabel(d)} · ${status}`;
+}
+
+/** A row's status: what is happening now, else reading progress, else what has happened to narration. */
+export function shelfStatus(d: DocumentSummary, job: Job | null = null): string {
+  if (job?.state === 'running' || job?.state === 'queued') return narrationStatus(d, job);
+  if (isReading(d)) return `${Math.round(readFraction(d) * 100)}% read`;
+  return narrationStatus(d, job);
+}
+
+/** The shelf colours a live state with the voice: narrating now, or progress being read. */
+export function isLiveStatus(d: DocumentSummary, job: Job | null = null): boolean {
+  return job?.state === 'running' || isReading(d);
 }
 
 /** The line under a title: who wrote it, when the source says. Nothing is invented for one that does not. */

@@ -225,7 +225,9 @@ blocks hold still.
 
 ### Chips
 - **Style:** Panel fill, one Hairline outline, 44 px, with a glyph for an origin.
-- **State:** selected is Chalk with its ink. They are the origin filter: Mine, Harbor, Ink, Polaris, All.
+- **State:** selected is Chalk with its ink. They are the origin filter: Mine and All always show, and an app
+  appears only when the library holds one of its documents (known apps Harbor, Ink, Polaris; any other gets a
+  neutral glyph and tint).
 
 ### Covers and Tiles
 - **Cover:** the title set in Atkinson on a lit gradient of the book's hue, radius 12 px, with an author line. A pasted

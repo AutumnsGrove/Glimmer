@@ -35,8 +35,10 @@
   --danger: oklch(0.77 0.13 25);
   --danger-fill: oklch(0.74 0.15 25);
 
-  /* Things that float (DESIGN.md 4): the phone's bar island and the mini player. */
+  /* Things that float (DESIGN.md 4): the phone's bar island, the mini player, the Continue card and covers. */
   --shadow-floating: 0 22px 34px -14px oklch(0 0 0 / 0.9);
+  --shadow-hero: 0 22px 34px -22px oklch(0 0 0 / 0.9);
+  --shadow-cover: 0 14px 22px -10px oklch(0 0 0 / 0.75);
 
   --reading: 'Atkinson Hyperlegible', 'Iowan Old Style', Georgia, serif;
   --ui: 'Lexend', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
