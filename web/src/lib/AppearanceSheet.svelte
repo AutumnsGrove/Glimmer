@@ -1,6 +1,5 @@
 <script lang="ts">
   import Check from '@lucide/svelte/icons/check';
-  import X from '@lucide/svelte/icons/x';
   import { appearance } from '#lib/appearance.svelte.ts';
   import {
     PILL_IDS,
@@ -11,6 +10,7 @@
     pillLabel,
     type Typeface,
   } from '#lib/appearance.ts';
+  import Sheet from './Sheet.svelte';
 
   let { dialog = $bindable() }: { dialog?: HTMLDialogElement } = $props();
 
@@ -21,21 +21,22 @@
     void appearance.flush();
     dialog?.close();
   }
+
+  function percent(value: number, min: number, max: number): string {
+    return `${((value - min) / (max - min)) * 100}%`;
+  }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="look-title" onclose={() => void appearance.flush()}>
-  <div class="grip" aria-hidden="true"></div>
-  <header>
-    <h2 id="look-title">Appearance</h2>
-    <button class="close" aria-label="Close" onclick={done}>
-      <X />
-    </button>
-  </header>
+<Sheet bind:dialog title="Appearance" titleId="look-title" onclose={() => void appearance.flush()}>
+  {#snippet footer()}
+    <button class="done" onclick={done}>Done</button>
+  {/snippet}
 
+  <!-- The preview is the real highlight on the real reading surface, so a colour is judged where it is used. -->
   <!-- prettier-ignore -->
   <p class="preview">
-    <span class="sentence">Call me Ishmael.</span>
-    <span class="sentence now">It is a way I have of <span class="word">driving</span> off the spleen.</span>
+    <span class="read">Call me Ishmael.</span>
+    <span class="band">It is a way I have of <span class="word">driving</span> off the spleen.</span>
     Whenever I find myself growing grim.
   </p>
 
@@ -48,7 +49,7 @@
         aria-label={pillLabel(id)}
         onclick={() => appearance.edit({ pill: id })}
       >
-        <span class="dot" style="background: {pillColor(id)}">
+        <span class="dot" class:on={look.pill === id} style="background: {pillColor(id)}">
           {#if look.pill === id}
             <Check />
           {/if}
@@ -59,7 +60,7 @@
   </div>
 
   <div class="own">
-    <div>
+    <div class="t">
       <p class="own-title">Only for this document</p>
       <p class="hint">
         {own ? 'On, only this document.' : 'Off, it applies to everything you read.'}
@@ -99,6 +100,7 @@
       max={SIZE.max}
       step={SIZE.step}
       value={look.text_size}
+      style="--pct: {percent(look.text_size, SIZE.min, SIZE.max)}"
       oninput={(e) => appearance.edit({ text_size: e.currentTarget.valueAsNumber })}
     />
   </label>
@@ -111,163 +113,99 @@
       max={SPACING.max}
       step={SPACING.step}
       value={look.line_height}
+      style="--pct: {percent(look.line_height, SPACING.min, SPACING.max)}"
       oninput={(e) =>
         appearance.edit({ line_height: Math.round(e.currentTarget.valueAsNumber * 10) / 10 })}
     />
   </label>
 
   {#if appearance.error}<p class="error" role="alert">{appearance.error}</p>{/if}
-
-  <button class="done" onclick={done}>Done</button>
-</dialog>
+</Sheet>
 
 <style>
-  dialog {
-    width: min(100%, 32rem);
-    max-width: none;
-    max-height: 94dvh;
-    margin: auto auto 0;
-    padding: 0.5rem var(--gutter) 1.5rem;
-    border: 0;
-    border-radius: 1.75rem 1.75rem 0 0;
-    background: var(--bg);
-    color: var(--text);
-    overflow-y: auto;
-  }
-
-  dialog[open] {
-    display: grid;
-    gap: 0.75rem;
-    align-content: start;
-  }
-
-  dialog::backdrop {
-    background: oklch(0.1 0.03 295 / 0.6);
-  }
-
-  @media (min-width: 40rem) {
-    dialog {
-      margin: auto;
-      border-radius: 1.75rem;
-      padding-top: 1.5rem;
-    }
-    .grip {
-      display: none;
-    }
-  }
-
-  .grip {
-    width: 2.25rem;
-    height: 0.25rem;
-    margin: 0 auto;
-    border-radius: 999px;
-    background: var(--line);
-  }
-
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  h2 {
-    font-family: var(--accent-face);
-    font-weight: 400;
-    font-size: 1.5rem;
-  }
-
-  h3 {
-    margin-top: 0.5rem;
-    font-family: var(--ui);
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-2);
-  }
-
-  .close {
-    width: var(--target);
-    height: var(--target);
-    display: grid;
-    place-items: center;
-    margin-right: -0.5rem;
-    border: 0;
-    background: transparent;
-  }
-
-  .close :global(svg) {
-    width: 1.375rem;
-    height: 1.375rem;
-    fill: none;
-    stroke: var(--text);
-    stroke-width: 2;
-    stroke-linecap: round;
-  }
-
-  /* The sample reads the same variables as the reading pane, so what changes here is what will change there */
   .preview {
     margin: 0;
-    padding: 1rem;
-    border: 1px solid var(--line);
+    padding: 1rem 1.125rem;
     border-radius: 1.25rem;
-    background: var(--panel);
+    background: var(--bg);
+    color: var(--text-2);
+    box-shadow: inset 0 0 0 1px var(--line);
     font-family: var(--read-face, var(--reading));
     font-size: var(--text-size);
     line-height: var(--line-height);
   }
 
-  .sentence {
+  .read {
     background: var(--read);
-    border-radius: 0.3em;
+    color: var(--text-2);
   }
 
-  .sentence.now {
+  .band {
     background: var(--band);
+    color: var(--text);
   }
 
   .word {
+    margin-right: 0.1875rem;
+    border-radius: 2px;
     background: var(--pill);
     color: var(--pill-ink);
-    border-radius: 0.3em;
-    padding: 0 0.15em;
+    box-shadow: 0 0 0 3px var(--pill);
+  }
+
+  h3 {
+    margin: 0.25rem 0 -0.375rem;
+    font-family: var(--ui);
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--text-2);
   }
 
   .swatches {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 0.5rem;
+    gap: 0.25rem;
   }
 
   .swatches button {
+    min-height: 3.875rem;
     display: grid;
     justify-items: center;
-    gap: 0.25rem;
-    min-height: var(--target);
+    align-content: center;
+    gap: 0.3125rem;
     padding: 0.25rem 0;
     border: 0;
     background: transparent;
-    font-size: 0.8125rem;
+    color: var(--text-2);
+    font-family: var(--ui);
+    font-size: 0.78125rem;
+    font-weight: 500;
+  }
+
+  .swatches button[aria-checked='true'] {
+    color: var(--text);
   }
 
   .dot {
+    width: 2.125rem;
+    height: 2.125rem;
     display: grid;
     place-items: center;
-    width: 3rem;
-    height: 3rem;
     border-radius: 50%;
+    box-shadow: inset 0 0 0 3px oklch(0 0 0 / 0.12);
   }
 
-  .swatches button[aria-checked='true'] .dot {
-    outline: 2px solid var(--pill);
+  .dot.on {
+    outline: 2px solid var(--chalk);
     outline-offset: 3px;
   }
 
   .dot :global(svg) {
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 1.125rem;
+    height: 1.125rem;
+    color: var(--pill-ink);
     fill: none;
-    stroke: oklch(0.2 0.03 80);
+    stroke: currentColor;
     stroke-width: 2.5;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -276,9 +214,15 @@
   .own {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-top: 0.5rem;
+    gap: 0.875rem;
+    padding: 0.75rem 1rem;
+    border-radius: 1.125rem;
+    background: var(--panel);
+  }
+
+  .own .t {
+    flex: 1;
+    min-width: 0;
   }
 
   .own p {
@@ -286,110 +230,155 @@
   }
 
   .own-title {
+    font-family: var(--ui);
+    font-size: 0.9375rem;
     font-weight: 600;
   }
 
   .hint {
+    margin-top: 0.125rem;
+    color: var(--text-3);
+    font-family: var(--ui);
     font-size: 0.8125rem;
-    color: var(--text-2);
+    line-height: 1.4;
   }
 
   .switch {
+    flex: none;
+    min-height: var(--target);
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    min-height: var(--target);
+    gap: 0.625rem;
+    padding: 0;
     border: 0;
     background: transparent;
+    color: var(--text-2);
+    font-family: var(--ui);
     font-size: 0.875rem;
     font-weight: 500;
-    color: var(--text-2);
   }
 
   .track {
+    position: relative;
     width: 3.25rem;
-    height: 2rem;
-    padding: 0.25rem;
-    border: 2px solid var(--line);
+    height: 1.875rem;
     border-radius: 999px;
+    background: var(--lift);
   }
 
   .thumb {
-    display: block;
-    width: 1.25rem;
-    height: 1.25rem;
+    position: absolute;
+    left: 0.25rem;
+    top: 0.25rem;
+    width: 1.375rem;
+    height: 1.375rem;
     border-radius: 50%;
-    background: var(--text-3);
+    background: var(--text-2);
     transition: transform 0.15s;
   }
 
   .switch[aria-checked='true'] .track {
-    border-color: var(--pill);
-    background: var(--pill);
+    background: var(--chalk);
   }
 
   .switch[aria-checked='true'] .thumb {
-    background: var(--pill-ink);
-    transform: translateX(1.25rem);
+    background: var(--chalk-ink);
+    transform: translateX(1.375rem);
   }
 
   .faces {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    display: flex;
     gap: 0.5rem;
   }
 
   .faces button {
-    min-height: 3rem;
-    border: 1px solid var(--line);
+    flex: 1;
+    min-height: 2.875rem;
+    border: 0;
     border-radius: 999px;
-    background: transparent;
-    font-weight: 600;
+    background: var(--panel);
+    color: var(--text-2);
+    font-size: 1rem;
   }
 
   .faces button[aria-checked='true'] {
-    border-color: transparent;
-    background: var(--text);
-    color: var(--bg);
+    background: var(--chalk);
+    color: var(--chalk-ink);
   }
 
   .slider {
     display: grid;
-    gap: 0.25rem;
-    margin-top: 0.5rem;
+    gap: 0.125rem;
   }
 
   .row {
     display: flex;
     justify-content: space-between;
+    color: var(--text-2);
+    font-family: var(--ui);
     font-size: 0.875rem;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   output {
-    font-weight: 400;
-    color: var(--text-2);
+    color: var(--text);
   }
 
   input[type='range'] {
     width: 100%;
-    min-height: var(--target);
-    accent-color: var(--pill);
+    height: var(--target);
+    margin: 0;
+    appearance: none;
+    background: transparent;
+  }
+
+  input[type='range']::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--chalk) 0 var(--pct), var(--lift) var(--pct) 100%);
+  }
+
+  input[type='range']::-webkit-slider-thumb {
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    margin-top: -6px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--chalk);
+    box-shadow: 0 2px 6px oklch(0 0 0 / 0.5);
+  }
+
+  input[type='range']::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--chalk) 0 var(--pct), var(--lift) var(--pct) 100%);
+  }
+
+  input[type='range']::-moz-range-thumb {
+    width: 1rem;
+    height: 1rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--chalk);
+    box-shadow: 0 2px 6px oklch(0 0 0 / 0.5);
   }
 
   .error {
     margin: 0;
     color: var(--danger);
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
   }
 
   .done {
-    min-height: 3.25rem;
-    margin-top: 0.5rem;
+    flex: 1;
+    min-height: 3rem;
     border: 0;
     border-radius: 999px;
-    background: var(--pill);
-    color: var(--pill-ink);
+    background: var(--chalk);
+    color: var(--chalk-ink);
+    font-family: var(--ui);
+    font-size: 0.9375rem;
     font-weight: 600;
   }
 </style>

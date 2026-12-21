@@ -17,7 +17,7 @@
     author?: string;
     origin?: string;
     source?: string;
-    size?: 'md' | 'lead' | 'wide' | 'fill' | 'xl' | 'sm';
+    size?: 'md' | 'lead' | 'wide' | 'fill' | 'xl' | 'sm' | 'line';
   } = $props();
 
   const plain = $derived(isPlainCover({ origin, author, source }));
@@ -27,7 +27,7 @@
   <b>{title}</b>
   {#if plain}
     <FileText />
-  {:else if author.trim() && size !== 'sm'}
+  {:else if author.trim() && size !== 'sm' && size !== 'line'}
     <i>{author.trim()}</i>
   {/if}
 </span>
@@ -152,6 +152,23 @@
   .sm :global(svg) {
     width: 0.75rem;
     height: 0.75rem;
+  }
+
+  .line {
+    width: 2.5rem;
+    height: 3.5rem;
+    padding: 0.3125rem;
+    border-radius: 0.4375rem;
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.2);
+  }
+
+  .line b {
+    font-size: 0.4375rem;
+  }
+
+  .line :global(svg) {
+    width: 0.625rem;
+    height: 0.625rem;
   }
 
   @media (min-width: 768px) {

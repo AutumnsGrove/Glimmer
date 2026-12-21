@@ -15,6 +15,7 @@
   import { pillHue } from '#lib/appearance.ts';
   import { api, messageOf, type DocumentSummary, type Job } from '#lib/api.ts';
   import AddSheet from '#lib/AddSheet.svelte';
+  import BookSheet from '#lib/BookSheet.svelte';
   import Confirm from '#lib/Confirm.svelte';
   import Cover from '#lib/Cover.svelte';
   import LibraryPanel from '#lib/LibraryPanel.svelte';
@@ -61,6 +62,7 @@
   let query = $state('');
   let searching = $state(false);
   let sheet = $state<HTMLDialogElement>();
+  let bookSheet = $state<BookSheet>();
   let search = $state<HTMLInputElement>();
   let selected = $state('');
   let confirm = $state<Confirm>();
@@ -181,8 +183,10 @@
     searching = false;
   }
 
+  /** On the laptop a card selects the detail panel; on a phone or iPad it opens the document's own sheet. */
   function open(doc: DocumentSummary) {
     if (laptop) selected = doc.id;
+    else bookSheet?.open(doc);
   }
 
   /** Ask what a delete would remove, then show the measured confirmation. */
@@ -440,10 +444,8 @@
                 class="acard-body"
                 href={resolve('/read/[id]', { id: doc.id })}
                 onclick={(e) => {
-                  if (laptop) {
-                    e.preventDefault();
-                    open(doc);
-                  }
+                  e.preventDefault();
+                  open(doc);
                 }}
               >
                 <p class="src"><OriginIcon origin={doc.origin} />{originLabel(doc.origin)}</p>
@@ -473,10 +475,8 @@
               <a
                 href={resolve('/read/[id]', { id: doc.id })}
                 onclick={(e) => {
-                  if (laptop) {
-                    e.preventDefault();
-                    open(doc);
-                  }
+                  e.preventDefault();
+                  open(doc);
                 }}
               >
                 {#if isArticle(doc)}
@@ -530,7 +530,14 @@
                 <span class="cmeta" class:live>{shelfStatus(doc, job)}</span>
               </button>
             {:else}
-              <a class="card" href={resolve('/read/[id]', { id: doc.id })}>
+              <a
+                class="card"
+                href={resolve('/read/[id]', { id: doc.id })}
+                onclick={(e) => {
+                  e.preventDefault();
+                  open(doc);
+                }}
+              >
                 <Cover
                   id={doc.id}
                   title={doc.title}
@@ -560,11 +567,18 @@
 </main>
 
 <AddSheet bind:dialog={sheet} />
+<BookSheet
+  bind:this={bookSheet}
+  onnarrate={() => void refreshRecording()}
+  ondelete={(doc) => void askDelete(doc)}
+/>
 <Confirm
   bind:this={confirm}
   title="Delete this document"
   body={confirmBody}
   confirmLabel="Delete"
+  danger
+  doc={pending}
   onconfirm={() => void doDelete()}
   onclose={() => (pending = null)}
 />

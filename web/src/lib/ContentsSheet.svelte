@@ -94,15 +94,18 @@
 
 <style>
   dialog {
-    width: min(100%, 32rem);
+    width: 100%;
     max-width: none;
     max-height: 90dvh;
     margin: 4.5rem auto 0;
-    padding: 0.5rem var(--gutter) 1.5rem;
+    padding: 0 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
     border: 0;
-    border-radius: 1.75rem 1.75rem 0 0;
-    background: var(--panel);
+    border-radius: 2rem 2rem 0 0;
+    background: var(--raised);
     color: var(--text);
+    box-shadow:
+      inset 0 1px 0 var(--edge),
+      0 -30px 60px -20px oklch(0 0 0 / 0.7);
     overflow-y: auto;
   }
 
@@ -113,7 +116,7 @@
   }
 
   dialog::backdrop {
-    background: oklch(0.1 0.03 295 / 0.6);
+    background: oklch(0 0 0 / 0.55);
   }
 
   @media (max-width: 39.999rem) {
@@ -127,9 +130,10 @@
 
   @media (min-width: 40rem) {
     dialog {
+      width: min(35rem, calc(100% - 2rem));
       margin: auto;
-      border-radius: 1.75rem;
-      padding-top: 1.5rem;
+      padding: 1.625rem 1.75rem 1.5rem;
+      border-radius: 2rem;
     }
     .grip {
       display: none;
@@ -137,11 +141,12 @@
   }
 
   .grip {
-    width: 2.25rem;
+    width: 2.5rem;
     height: 0.25rem;
-    margin: 0 auto;
+    margin: 0.625rem auto;
     border-radius: 999px;
-    background: var(--line);
+    background: var(--text-3);
+    opacity: 0.5;
   }
 
   header {
@@ -154,9 +159,6 @@
     flex: 1;
     display: flex;
     gap: 0.25rem;
-    padding: 0.25rem;
-    background: var(--raised);
-    border-radius: 1rem;
   }
 
   .tabs button {
@@ -167,17 +169,17 @@
     gap: 0.375rem;
     min-height: var(--target);
     border: 0;
-    border-radius: 0.75rem;
-    background: transparent;
+    border-radius: 999px;
+    background: var(--panel);
     color: var(--text-2);
     font-family: var(--ui);
-    font-size: 0.8125rem;
-    font-weight: 600;
+    font-size: 0.875rem;
+    font-weight: 500;
   }
 
   .tabs button[aria-selected='true'] {
-    background: var(--pill);
-    color: var(--pill-ink);
+    background: var(--chalk);
+    color: var(--chalk-ink);
   }
 
   .tabs :global(svg) {
@@ -198,13 +200,14 @@
     margin-right: -0.5rem;
     border: 0;
     background: transparent;
+    color: var(--text-2);
   }
 
   .close :global(svg) {
-    width: 1.375rem;
-    height: 1.375rem;
+    width: 1.5rem;
+    height: 1.5rem;
     fill: none;
-    stroke: var(--text);
+    stroke: currentColor;
     stroke-width: 2;
     stroke-linecap: round;
   }
