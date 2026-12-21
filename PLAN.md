@@ -10,8 +10,8 @@ reading possible on a bad attention day.
 and 1440. S3, the library, and S7, annotations, are done. S2, ingest, has txt, md, epub and the url pass in
 Go; only OmniParser's golden fixtures are uncollected. S4, the voice box, has both boxes in the chain, the
 paid fallback and parts for long chapters, live entry health, an explicit paid route and fresh re-narrates;
-its failover drill and catalogue editor are parked for later. S6, the first embedded consumer, comes next;
-S5, the vault, follows it and has not started. S8 is an idea, and S9's spike is done
+its failover drill and catalogue editor are parked for later. S10, the chrome redesign, is under way (D62);
+S6's remaining consumers follow it, then S5, the vault, which has not started. S8 is an idea, and S9's spike is done
 with its design next. The plan is still the source of truth for **what** and **why**.
 **Repo:** [github.com/AutumnsGrove/glimmer](https://github.com/AutumnsGrove/glimmer), public, MIT
 **Port:** 8900, reserved 2026-12-07. Loopback only; `tailscale serve` is the only way in.
@@ -503,6 +503,7 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | S3 | Library | add, list, resume across devices, bookmarks, delete | done: add, list and resume across devices; bookmarks (D37); the laptop's cover shelf, detail panel and measured delete dialog (U3, D40) |
 | S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`GLIMMER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `GLIMMER_OPENROUTER_KEY` is set (D35), and the parts for chapters past its context are in (D15, D35: migration 0005, shipped parts with one timeline); measurement and wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue reports live entry health from a probe (#115); the paid entry has its own 3 s probe deadline, and a voice a box lacks cached falls through to the next entry (D54); a narration can ask for the paid voice explicitly (`route: paid`, D55); re-narrating a chapter records a fresh take and commits it whole (D56). Parked for later: the failover drill and the catalogue editor |
 | S6 | A consumer | Headless read-along in host-owned readers (Harbor, the notebook, Polaris): Glimmer supplies audio, timings and word highlight, hosts keep their own UI; bearer-token door; shared narration memory with separate databases | under way: the bearer door (`D59`), Harbor's Listen reader (#165), the shared read-along client package (`D60`) and Harbor's switch to it (Harbor #170) are in and live-verified; Polaris and the notebook app are next, after the chrome redesign |
+| S10 | The chrome | Everything outside the reading pane redrawn: the shelf, settings, shell and every sheet, in direction C (D62). The player is not touched | under way: product and design context (`PRODUCT.md`, `DESIGN.md`) and the boards are in (`mockups/directions/`); to build, in order: `origin` on documents, tokens and shell, the shelf, settings, the sheets |
 | S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started; moved after S6 (D57) |
 | R | Release | `v1.0.0` on a green main, notes, digest | not started |
 | P | Polish | runbook, papercuts, remove scratch installs | not started |
@@ -1458,3 +1459,30 @@ bridge forwarding from a container network would let a container forge it. The h
 (`deploy/bridge/glimmer-bridge.socket`) binds Harbor's Docker gateway address and forwards to 8901, so the app
 stays loopback-only while the bridge owns the one network-facing socket. The bridge carries no dependency
 that dies on a Docker restart (`FreeBind` waits for the bridge to exist).
+
+**D62 — The chrome is tinted by the book.** Settled 2026-12-21, Autumn's pick of three directions drawn in
+`mockups/directions/` (A Night Shelf, B Reading Room, C Tinted by Book); the boards for C, `C-tinted-by-book.html`
+and `C-complete.html`, are the spec for every screen outside the reading pane. The reading pane, transport,
+word highlight, bookmarks and annotations are not redrawn. The room is a neutral violet-navy with four surface
+steps and a top-edge highlight, still dark only; the colour comes from the document in focus.
+- **Colour has two jobs.** The highlight colour (`--pill`, a setting) is the voice: Resume, progress, the
+  current chapter and a book that is narrating, and nothing else. Chalk is every other primary action. A
+  book's hue (`coverHue`) tints its cover, the Continue card, its own sheet and the mini player. That tint steps
+  to 40 degrees past the pill hue when it lands within 40 degrees of it, so the highlight colour stays visibly a
+  different thing from the card; legibility was never at risk, since the button is far lighter than any tint
+  (C18). A Chalk pill is neutral and needs no step.
+- **Origin is its own field.** `source` already means how a document arrived (paste, link, file, epub), so the
+  app that sent a document is `origin`: the bearer consumer name for documents that come through the API, empty
+  for ones added in Glimmer. The shelf opens on Mine (empty origin); Harbor, Ink and Polaris are views of their
+  own, each with a tint and a glyph, and an article is a tile where a book has a cover. Status (reading,
+  finished, not narrated) is a separate filter, so the old Pasted filter goes. `origin` ships first, in its own
+  pull request, before any of the screens that use it.
+- **The shell is stable.** Library, Reading and Settings are always present and Reading opens the last
+  document; the phone's bar is a floating island with the mini player above it in the playing book's colour.
+  Settings has no back arrow and no "Go to the library" button.
+- **Type and copy.** Asimovian is the wordmark only, titles are Atkinson, the interface is Lexend, and no new
+  font is added. A voice box is labelled only when it is asleep. Every sheet has one anatomy: a grabber, a title
+  row with Close, a body and a footer pinned to the thumb, and a confirmation names the document first.
+- **Build order.** `origin`, then tokens and the shell, the shelf, settings, and the sheets, one pull request
+  each, each changing its boards in the same PR (D26). A and B stay on the shelf of `mockups/directions/` as the
+  record of what was not chosen.

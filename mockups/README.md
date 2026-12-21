@@ -57,10 +57,12 @@ transport, word highlight, bookmarks and annotations are not redrawn, because th
 | `directions/A-night-shelf.html` | A. Real surface depth, amber for the voice and chalk for every other action | `previews/directions/A1.png` to `A6.png` |
 | `directions/B-reading-room.html` | B. An index set in type, almost no boxes, the title is the source switcher | `previews/directions/B1.png` to `B7.png` |
 | `directions/C-tinted-by-book.html` | C. A neutral room with colour from the book in focus | `previews/directions/C1.png` to `C7.png` |
+| `directions/C-complete.html` | C, second pass: the shelf in All, empty, loading, error and no-match states, the Appearance and delete sheets, settings and Add on a laptop, the iPad, and the eight pill colours on tinted surfaces | `previews/directions/C8.png` to `C18.png` |
 
-Each frame has an id (A1, B3, C6) shown on the board, so a comment can name it. The boards are candidates, not
-the spec: until one is chosen, the boards above stay the spec for the screens they cover. When a direction is
-picked, replace the stale boards (`Library`, `LibraryLaptop`, `Add`, `Settings`, `Resume`) in the PR that builds it.
+Each frame has an id (A1, B3, C6) shown on the board, so a comment can name it. **C is chosen (PLAN D62)** and
+`C-tinted-by-book.html` with `C-complete.html` are the spec for every screen outside the reading pane; A and B are
+kept as the record. The older boards for the same screens (`Library`, `LibraryLaptop`, `Add`, `Settings`, `Resume`,
+`Appearance`) are superseded and are removed in the PR that builds the screen they covered.
 
 `fonts/` holds the six bundled font files the boards use (Atkinson Hyperlegible 400 and 700, Lexend 400, 500
 and 600, Asimovian 400), so the boards open offline and need no install. They are the same files the app bundles
