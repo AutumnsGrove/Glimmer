@@ -244,6 +244,7 @@ blocks hold still.
   the pill colour as its progress line.
 - **Laptop:** an icon rail of 84 px with the wordmark's G, and a 400 px detail panel washed in the selected book's hue.
 - **iPad:** no rail and no bar. Settings sits in the header and the mini player floats at the bottom centre.
+  Because there is no bar or rail there, Settings keeps a back arrow to the library in its own header.
 
 ### Sheets
 - One anatomy for every sheet: a grabber, a title row with Close, a body, and a footer pinned to the thumb.

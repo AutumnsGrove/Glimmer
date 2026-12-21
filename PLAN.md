@@ -1481,7 +1481,8 @@ steps and a top-edge highlight, still dark only; the colour comes from the docum
   before any of the screens that use it.
 - **The shell is stable.** Library, Reading and Settings are always present and Reading opens the last
   document; the phone's bar is a floating island with the mini player above it in the playing book's colour.
-  Settings has no back arrow and no "Go to the library" button.
+  Settings has no back arrow and no "Go to the library" button, except on the iPad, whose shell has neither
+  island nor rail and so keeps one back arrow in the Settings header.
 - **Type and copy.** Asimovian is the wordmark only, titles are Atkinson, the interface is Lexend, and no new
   font is added. A voice box is labelled only when it is asleep. Every sheet has one anatomy: a grabber, a title
   row with Close, a body and a footer pinned to the thumb, and a confirmation names the document first.

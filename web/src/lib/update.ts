@@ -10,8 +10,22 @@ export function updateHeadline(
   if (!s.configured) return 'Updates are managed on the box.';
   if (s.pending) return 'An update is waiting for the box.';
   if (!s.available) return 'No check has run yet.';
-  if (s.available.update_available) return 'A newer version is available.';
+  if (s.available.update_available) return 'A newer version is ready.';
   return 'You are on the newest version.';
+}
+
+/** When the update check last ran, in plain words; empty when it never has or the stamp is unreadable. */
+export function checkedAgo(checkedAt: string, now: Date): string {
+  const at = new Date(checkedAt);
+  if (!checkedAt || Number.isNaN(at.getTime())) return '';
+  const seconds = Math.max(0, Math.floor((now.getTime() - at.getTime()) / 1000));
+  if (seconds < 60) return 'Checked just now.';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `Checked ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago.`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Checked ${hours} ${hours === 1 ? 'hour' : 'hours'} ago.`;
+  const days = Math.floor(hours / 24);
+  return `Checked ${days} ${days === 1 ? 'day' : 'days'} ago.`;
 }
 
 /** Whether the watcher is still checking in. */

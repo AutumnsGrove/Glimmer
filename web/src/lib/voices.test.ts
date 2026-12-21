@@ -78,17 +78,14 @@ describe('the chain', () => {
       granularity: 'chapter' as const,
       cost_per_audio_hour_usd: 0.054,
     };
-    assert.equal(
-      entryNote(cat, paid, 2),
-      'Used when the voice boxes are asleep · about $0.05 per audio hour',
-    );
+    assert.equal(entryNote(cat, paid, 2), 'About $0.05 an audio hour');
     assert.equal(
       entryNote(cat, { ...paid, cost_per_audio_hour_usd: 0 }, 2),
       'Used when the voice boxes are asleep',
     );
     const box = { name: 'h:1', online: true, failures: 0, open_until: null, last_error: '' };
-    assert.equal(entryNote(cat, box, 0), 'Free · word timings');
-    assert.equal(entryNote(cat, box, 1), 'Same voices · tried next');
+    assert.equal(entryNote(cat, box, 0), 'Same voices, tried first');
+    assert.equal(entryNote(cat, box, 1), 'Same voices, tried next');
   });
 
   it('reads health from the live probe and recovering from a breaker that is still cooling', () => {

@@ -61,16 +61,16 @@ export function entryLabel(index: number, e?: Catalogue['entries'][number]): str
   return `Voice box ${index + 1}`;
 }
 
-/** What an entry costs and when it is used, in plain words. The first entry carries the model's note; a
- *  fallback says so and says its price, because that is the one that spends money. */
+/** What an entry costs and when it is used, in plain words (D62): the first box tries first, the next tries
+ *  next, and a fallback says its price because that is the one that spends money. */
 export function entryNote(cat: Catalogue, e: Catalogue['entries'][number], index: number): string {
   if (e.granularity === 'chapter') {
     const cost = e.cost_per_audio_hour_usd ?? 0;
     return cost === 0
       ? 'Used when the voice boxes are asleep'
-      : `Used when the voice boxes are asleep · about $${cost.toFixed(2)} per audio hour`;
+      : `About $${cost.toFixed(2)} an audio hour`;
   }
-  return index === 0 ? modelNote(cat) : 'Same voices · tried next';
+  return index === 0 ? 'Same voices, tried first' : 'Same voices, tried next';
 }
 
 export type EntryState = 'Online' | 'Asleep' | 'Recovering';

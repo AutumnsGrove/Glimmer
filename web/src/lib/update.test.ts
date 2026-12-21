@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { resultLine, updateHeadline, watcherLine } from './update.ts';
+import { checkedAgo, resultLine, updateHeadline, watcherLine } from './update.ts';
 
 describe('updateHeadline', () => {
   it('says updates are managed on the box when there is no folder', () => {
@@ -26,7 +26,7 @@ describe('updateHeadline', () => {
           update_available: true,
         },
       }),
-      'A newer version is available.',
+      'A newer version is ready.',
     );
     assert.equal(
       updateHeadline({
@@ -46,6 +46,25 @@ describe('updateHeadline', () => {
       updateHeadline({ configured: true, available: null, pending: true }),
       'An update is waiting for the box.',
     );
+  });
+});
+
+describe('checkedAgo', () => {
+  const now = new Date('2026-12-21T12:00:00.000Z');
+
+  it('says how long ago the check ran, in the right unit', () => {
+    assert.equal(checkedAgo('2026-12-21T11:59:40.000Z', now), 'Checked just now.');
+    assert.equal(checkedAgo('2026-12-21T11:59:00.000Z', now), 'Checked 1 minute ago.');
+    assert.equal(checkedAgo('2026-12-21T11:48:00.000Z', now), 'Checked 12 minutes ago.');
+    assert.equal(checkedAgo('2026-12-21T11:00:00.000Z', now), 'Checked 1 hour ago.');
+    assert.equal(checkedAgo('2026-12-21T09:00:00.000Z', now), 'Checked 3 hours ago.');
+    assert.equal(checkedAgo('2026-12-20T12:00:00.000Z', now), 'Checked 1 day ago.');
+    assert.equal(checkedAgo('2026-12-18T12:00:00.000Z', now), 'Checked 3 days ago.');
+  });
+
+  it('says nothing for an empty or unreadable stamp', () => {
+    assert.equal(checkedAgo('', now), '');
+    assert.equal(checkedAgo('yesterday', now), '');
   });
 });
 
