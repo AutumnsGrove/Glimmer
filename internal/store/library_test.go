@@ -957,6 +957,97 @@ func TestActiveJobsOfTheLibraryAreEveryBooksAndNewestFirst(t *testing.T) {
 	}
 }
 
+// TestAnOriginIsKeptOnTheRowAndInTheList is the happy route: the app that sent a document is stored with it,
+// normalised, returned on the document and on the list row, and not changed by a repeated save or a reparse.
+func TestAnOriginIsKeptOnTheRowAndInTheList(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	sent := withSource("a", []byte("file"))
+	sent.Origin = " HARBOR "
+	if _, _, err := s.AddDocument(ctx, sent, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.AddDocument(ctx, doc("b"), t0); err != nil { // added in Glimmer
+		t.Fatal(err)
+	}
+
+	got, err := s.Document(ctx, "d-a")
+	if err != nil || got.Origin != "harbor" {
+		t.Fatalf("document origin = %q, %v; want harbor kept and lowercased", got.Origin, err)
+	}
+	list, err := s.Documents(ctx, 10, time.Time{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]string{}
+	for _, sm := range list {
+		byID[sm.ID] = sm.Origin
+	}
+	if byID["d-a"] != "harbor" || byID["d-b"] != "" {
+		t.Errorf("list origins = %v, want harbor and none", byID)
+	}
+
+	// The same text from another app returns the existing document and keeps the first origin.
+	again := doc("a")
+	again.ID = "d-other"
+	again.Origin = "ink"
+	id, created, err := s.AddDocument(ctx, again, t0.Add(time.Hour))
+	if err != nil || created || id != "d-a" {
+		t.Fatalf("second add = %q, %v, %v; want the existing document", id, created, err)
+	}
+	if d, _ := s.Document(ctx, "d-a"); d.Origin != "harbor" {
+		t.Errorf("origin after a repeated save = %q, want harbor", d.Origin)
+	}
+
+	// A reparse replaces the text, not who sent it.
+	rep := reparsed("a", "Uno.", "hash-a-origin",
+		[]store.Chapter{{ID: "d-a:c0", Idx: 0, Title: "A", Level: 1, Start: 0, End: 4}},
+		[]store.Chunk{{ID: "d-a:0", Idx: 0, ChapterIdx: 0, Start: 0, End: 4, Text: "Uno."}})
+	if _, err := s.Reparse(ctx, "d-a", rep, t0); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := s.Document(ctx, "d-a"); d.Origin != "harbor" {
+		t.Errorf("origin after a reparse = %q, want harbor", d.Origin)
+	}
+}
+
+// TestDocumentsWithoutOriginListsAndSetsByHand is the operator's route for documents that landed before the
+// field existed, and its refusal of a wrong id.
+func TestDocumentsWithoutOriginListsAndSetsByHand(t *testing.T) {
+	ctx := t.Context()
+	s, _ := open(t)
+	sent := doc("a")
+	sent.Origin = "harbor"
+	if _, _, err := s.AddDocument(ctx, sent, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.AddDocument(ctx, doc("b"), t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	missing, err := s.DocumentsWithoutOrigin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(missing) != 1 || missing[0].ID != "d-b" || missing[0].Title != "b" || !missing[0].CreatedAt.Equal(t0.Add(time.Hour)) {
+		t.Fatalf("missing origins = %+v, want only d-b with its title and added time", missing)
+	}
+
+	if err := s.SetOrigin(ctx, "d-b", " Ink "); err != nil {
+		t.Fatalf("SetOrigin: %v", err)
+	}
+	if d, _ := s.Document(ctx, "d-b"); d.Origin != "ink" {
+		t.Errorf("origin after SetOrigin = %q, want ink", d.Origin)
+	}
+	if again, _ := s.DocumentsWithoutOrigin(ctx); len(again) != 0 {
+		t.Errorf("documents still missing an origin = %+v, want none", again)
+	}
+
+	if err := s.SetOrigin(ctx, "no-such-doc", "harbor"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("SetOrigin on a missing document = %v, want ErrNotFound", err)
+	}
+}
+
 func TestAnAuthorIsKeptListedAndFilledInByAReparse(t *testing.T) {
 	ctx := t.Context()
 	s, _ := open(t)

@@ -25,6 +25,7 @@ function doc(over: Partial<DocumentSummary> = {}): DocumentSummary {
     id: 'a',
     title: 'Notes',
     author: '',
+    origin: '',
     source: 'paste',
     word_count: 1200,
     chapters: 1,

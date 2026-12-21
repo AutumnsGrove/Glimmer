@@ -45,6 +45,7 @@ const (
 	commandHealthcheck = "healthcheck"
 	commandSnapshot    = "snapshot"
 	commandDoctor      = "doctor"
+	commandOrigin      = "origin"
 )
 
 // defaultDataDir is where the database and audio live when GLIMMER_DATA_DIR says nothing. The container sets
@@ -64,6 +65,10 @@ type invocation struct {
 	// watcher restores store.SnapshotName by name, so that stays the default; the nightly backup asks
 	// for its own file rather than writing into the name a rollback depends on.
 	snapshotOut string
+	// originID and originName are `glimmer origin`'s pair: both set a document's origin, neither lists the
+	// documents that have none.
+	originID   string
+	originName string
 }
 
 func main() {
@@ -96,6 +101,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return snapshot(context.Background(), inv.dataDir, inv.snapshotOut, stdout)
 	case commandDoctor:
 		return runDoctor(context.Background(), inv.dataDir, stdout)
+	case commandOrigin:
+		return runOrigin(context.Background(), inv.dataDir, inv.originID, inv.originName, stdout)
 	case commandServe:
 		return serveUntilInterrupted(inv.addr, inv.dataDir, stderr)
 	default:
@@ -125,6 +132,8 @@ func parseInvocation(args []string, stderr io.Writer) (invocation, error) {
 	}
 	flags.StringVar(&inv.dataDir, "data", defaultDir, "directory holding the database (or GLIMMER_DATA_DIR)")
 	flags.StringVar(&inv.snapshotOut, "out", store.SnapshotName, "file `glimmer snapshot` writes, relative to -data")
+	flags.StringVar(&inv.originID, "id", "", "document to give an origin, for `glimmer origin`")
+	flags.StringVar(&inv.originName, "origin", "", "app name to set on -id, for `glimmer origin`")
 	if err := flags.Parse(rest); err != nil {
 		return invocation{}, err
 	}
@@ -137,6 +146,13 @@ func parseInvocation(args []string, stderr io.Writer) (invocation, error) {
 			return invocation{}, err
 		}
 		inv.snapshotOut = out
+	}
+	if inv.command == commandOrigin {
+		inv.originID = strings.TrimSpace(inv.originID)
+		inv.originName = strings.ToLower(strings.TrimSpace(inv.originName))
+		if (inv.originID == "") != (inv.originName == "") {
+			return invocation{}, errors.New("origin: give both -id and -origin to set one, or neither to list documents with no origin")
+		}
 	}
 	return inv, nil
 }
@@ -157,6 +173,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "       glimmer healthcheck [-addr 127.0.0.1:8900]")
 	fmt.Fprintln(w, "       glimmer snapshot [-data DIR] [-out FILE]")
 	fmt.Fprintln(w, "       glimmer doctor [-data DIR]")
+	fmt.Fprintln(w, "       glimmer origin [-data DIR] [-id ID -origin NAME]")
 	fmt.Fprintln(w, "       glimmer version")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "commands:")
@@ -164,6 +181,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  healthcheck  ask a running Glimmer for /healthz; exit non-zero if it does not answer")
 	fmt.Fprintln(w, "  snapshot     write a consistent copy of the database to data/backups/pre-update.db, or to -out")
 	fmt.Fprintln(w, "  doctor       report on the data directory, the database, the disk and the config, then exit")
+	fmt.Fprintln(w, "  origin       list documents with no origin, or give one an origin with -id and -origin")
 	fmt.Fprintln(w, "  version      print the build stamp and exit")
 }
 
@@ -303,6 +321,41 @@ func snapshot(ctx context.Context, dataDir, out string, stdout io.Writer) error 
 		return err
 	}
 	fmt.Fprintf(stdout, "snapshot: %s written to %s\n", human.Bytes(size), path)
+	return nil
+}
+
+// runOrigin is the operator's way to give old documents an origin (D62, the ones Harbor sent before the field
+// existed). With no flags it lists the documents that have none, newest first, as id, title and when they were
+// added, so her eye picks the id; with -id and -origin it sets one by hand.
+func runOrigin(ctx context.Context, dataDir, id, origin string, stdout io.Writer) error {
+	db, err := store.Open(ctx, dataDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+
+	if id != "" {
+		if setErr := db.SetOrigin(ctx, id, origin); setErr != nil {
+			if errors.Is(setErr, store.ErrNotFound) {
+				return fmt.Errorf("origin: no document has id %s", id)
+			}
+			return setErr
+		}
+		fmt.Fprintf(stdout, "origin: %s is %s\n", id, strings.ToLower(strings.TrimSpace(origin)))
+		return nil
+	}
+
+	docs, err := db.DocumentsWithoutOrigin(ctx)
+	if err != nil {
+		return err
+	}
+	if len(docs) == 0 {
+		fmt.Fprintln(stdout, "origin: every document has one")
+		return nil
+	}
+	for _, d := range docs {
+		fmt.Fprintf(stdout, "%s\t%s\t%s\n", d.ID, d.Title, store.Stamp(d.CreatedAt))
+	}
 	return nil
 }
 

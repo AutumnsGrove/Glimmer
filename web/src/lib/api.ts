@@ -100,6 +100,8 @@ export interface DocumentSummary {
   title: string;
   /** Who the source says wrote it (an epub's creator); empty when it names nobody. */
   author: string;
+  /** The app that sent it through the API (harbor, ink, polaris); empty for one added in Glimmer (D62). */
+  origin: string;
   source: string;
   word_count: number;
   chapters: number;
@@ -117,6 +119,8 @@ export interface DocumentSummary {
 export interface Doc {
   id: string;
   title: string;
+  /** The app that sent it through the API (harbor, ink, polaris); empty for one added in Glimmer (D62). */
+  origin: string;
   source: string;
   word_count: number;
   chunks: number;
