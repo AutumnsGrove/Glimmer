@@ -8,14 +8,20 @@
 :root {
   color-scheme: dark;
 
-  /* A violet-navy ground, one step lighter for panels, never pure black or white */
+  /* A violet-navy ground with four surface steps (DESIGN.md 2), never pure black or white. */
   --bg: oklch(0.175 0.03 295);
   --panel: oklch(0.225 0.035 295);
   --raised: oklch(0.275 0.04 295);
-  --line: oklch(0.34 0.04 295);
-  --text: oklch(0.96 0.01 295);
-  --text-2: oklch(0.76 0.03 295);
-  --text-3: oklch(0.6 0.035 295);
+  --lift: oklch(0.325 0.045 295);
+  --line: oklch(0.45 0.03 295 / 0.3);
+  --edge: oklch(1 0 0 / 0.07);
+  --text: oklch(0.955 0.01 295);
+  --text-2: oklch(0.77 0.022 295);
+  --text-3: oklch(0.6 0.026 295);
+
+  /* Chalk is every primary action that is not the voice (DESIGN.md 2). */
+  --chalk: oklch(0.94 0.01 295);
+  --chalk-ink: oklch(0.2 0.02 295);
 
   /* The highlight. The pill color is a setting, never a constant (AGENTS.md): everything that draws it
      reads --pill, and the text on it is the same dark ink whatever the color. */
@@ -26,7 +32,11 @@
   --read: oklch(0.25 0.04 295);
 
   --accent: var(--pill);
-  --danger: oklch(0.75 0.14 25);
+  --danger: oklch(0.77 0.13 25);
+  --danger-fill: oklch(0.74 0.15 25);
+
+  /* Things that float (DESIGN.md 4): the phone's bar island and the mini player. */
+  --shadow-floating: 0 22px 34px -14px oklch(0 0 0 / 0.9);
 
   --reading: 'Atkinson Hyperlegible', 'Iowan Old Style', Georgia, serif;
   --ui: 'Lexend', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;

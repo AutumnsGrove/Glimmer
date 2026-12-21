@@ -6,11 +6,15 @@
   import Settings from '@lucide/svelte/icons/settings';
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
+  import { page } from '$app/state';
   import { api, messageOf, type DocumentSummary, type Job } from '#lib/api.ts';
   import AddSheet from '#lib/AddSheet.svelte';
   import Cover from '#lib/Cover.svelte';
   import Confirm from '#lib/Confirm.svelte';
   import LibraryPanel from '#lib/LibraryPanel.svelte';
+  import { lastDocument } from '#lib/lastdoc.svelte.ts';
+  import { showsReadingNotice } from '#lib/navigation.ts';
+  import { player } from '#lib/player.svelte.ts';
   import { viewport } from '#lib/viewport.svelte.ts';
   import {
     FILTERS,
@@ -45,6 +49,11 @@
   let confirmBody = $state('');
 
   const laptop = $derived(viewport.layout === 'laptop');
+  // Reading with nothing ever opened opens this shelf with a short line saying so (D62). A book opened since
+  // (or remembered from earlier) makes the notice stale, even if the browser goes back to this URL.
+  const readingNotice = $derived(
+    showsReadingNotice(page.url.searchParams, Boolean(player.doc || lastDocument.id)),
+  );
 
   // What is recording, by book. A job counts for its book whatever the filter hides (#48).
   let recording = $state<Map<string, Job>>(new Map());
@@ -133,7 +142,7 @@
     try {
       const res = await api.deleteDocument(doc.id);
       if (res.removed) {
-        docs = docs.filter((d) => d.id !== doc.id);
+        removed(doc.id);
         return;
       }
       pending = doc;
@@ -152,11 +161,18 @@
     pending = null;
     try {
       await api.deleteDocument(doc.id, true);
-      docs = docs.filter((d) => d.id !== doc.id);
-      if (selected === doc.id) selected = '';
+      removed(doc.id);
     } catch (e) {
       actionError = messageOf(e);
     }
+  }
+
+  /** A deleted document leaves the shelf, the laptop's selection, the player and the Reading memory. */
+  function removed(id: string) {
+    docs = docs.filter((d) => d.id !== id);
+    if (selected === id) selected = '';
+    lastDocument.forget(id);
+    player.forget(id);
   }
 </script>
 
@@ -184,6 +200,10 @@
         <span class="add-word">Add something</span>
       </button>
     </header>
+
+    {#if readingNotice}
+      <p class="notice" role="status">Nothing is open yet. Pick something to start reading.</p>
+    {/if}
 
     {#if searching}
       <input
@@ -438,6 +458,17 @@
   .note {
     margin: 0;
     color: var(--text-2);
+  }
+
+  .notice {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-radius: 1rem;
+    background: var(--panel);
+    box-shadow: inset 0 1px 0 var(--edge);
+    color: var(--text-2);
+    font-size: 0.875rem;
+    line-height: 1.5;
   }
 
   .error {

@@ -18,6 +18,7 @@
   import { addressFor, chapterFrom, chapterTitle, placeFrom } from '#lib/chapters.ts';
   import { CHUNK } from '#lib/timeline.ts';
   import { bookmarks } from '#lib/bookmarks.svelte.ts';
+  import { lastDocument } from '#lib/lastdoc.svelte.ts';
   import { placeOf } from '#lib/bookmarks.ts';
   import { annotations } from '#lib/annotations.svelte.ts';
   import type { MarkColor } from '#lib/api.ts';
@@ -72,6 +73,8 @@
     const asked = chapterFrom(page.url.searchParams.get('chapter'));
     const place = placeFrom(page.url.searchParams.get('chunk'), page.url.searchParams.get('word'));
     void player.open(page.params.id!, asked, place).then(() => {
+      // A document that no longer exists must not stay the shell's Reading target.
+      if (!player.doc && player.error) lastDocument.forget(page.params.id!);
       // "Add and listen" lands here asking for narration; a document that is already narrated just plays.
       if (page.state.listen && !player.ready) void player.narrate();
     });

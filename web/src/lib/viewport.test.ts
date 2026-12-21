@@ -48,20 +48,20 @@ describe('settingsDoorFor', () => {
     // The failure this is here for is #78: /settings worked and nothing linked to it above the phone, so the
     // door and the chrome that holds it have to be the same decision, not two that happen to agree today.
     for (const w of [0, 320, 390, 767, 768, 1024, 1198, 1279, 1280, 1440, 2560]) {
-      const want = layoutFor(w) === 'phone' ? 'nav' : 'header';
+      const want = layoutFor(w) === 'phone' ? 'nav' : layoutFor(w) === 'laptop' ? 'rail' : 'header';
       assert.equal(settingsDoorFor(w), want, `${w}px`);
     }
   });
 
-  it('leaves the nav to the phone, which is the only shape that draws it', () => {
+  it('puts the door where that shape draws it: island, header or rail', () => {
     assert.equal(settingsDoorFor(390), 'nav');
     assert.equal(settingsDoorFor(768), 'header');
     assert.equal(settingsDoorFor(1198), 'header');
-    assert.equal(settingsDoorFor(1440), 'header');
+    assert.equal(settingsDoorFor(1440), 'rail');
   });
 
   it('changes door exactly where the layout changes', () => {
     assert.notEqual(settingsDoorFor(767), settingsDoorFor(768));
-    assert.equal(settingsDoorFor(768), settingsDoorFor(2560));
+    assert.notEqual(settingsDoorFor(1279), settingsDoorFor(1280));
   });
 });
