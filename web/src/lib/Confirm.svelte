@@ -28,6 +28,9 @@
     onclose?: () => void;
   } = $props();
 
+  const uid = $props.id();
+  const titleId = `confirm-title-${uid}`;
+  const bodyId = `confirm-body-${uid}`;
   const article = $derived(doc ? isArticle(doc) : false);
   const by = $derived(
     doc ? doc.author.trim() || (article ? originLabel(doc.origin) : kindLabel(doc.source)) : '',
@@ -43,7 +46,7 @@
   }
 </script>
 
-<Sheet bind:dialog {title} titleId="confirm-title" describedBy="confirm-body" {onclose}>
+<Sheet bind:dialog {title} {titleId} describedBy={bodyId} {onclose}>
   {#snippet footer()}
     <button class="cancel" onclick={() => dialog?.close()}>Cancel</button>
     <button class="go" class:danger onclick={go}>{confirmLabel}</button>
@@ -71,7 +74,7 @@
       </div>
     </div>
   {/if}
-  <p id="confirm-body">{body}</p>
+  <p id={bodyId}>{body}</p>
 </Sheet>
 
 <style>

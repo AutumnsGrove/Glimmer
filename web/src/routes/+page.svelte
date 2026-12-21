@@ -444,6 +444,7 @@
                 class="acard-body"
                 href={resolve('/read/[id]', { id: doc.id })}
                 onclick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                   e.preventDefault();
                   open(doc);
                 }}
@@ -475,6 +476,7 @@
               <a
                 href={resolve('/read/[id]', { id: doc.id })}
                 onclick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                   e.preventDefault();
                   open(doc);
                 }}
@@ -534,6 +536,7 @@
                 class="card"
                 href={resolve('/read/[id]', { id: doc.id })}
                 onclick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                   e.preventDefault();
                   open(doc);
                 }}
