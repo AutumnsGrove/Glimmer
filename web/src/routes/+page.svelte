@@ -2,15 +2,11 @@
   import BookOpenText from '@lucide/svelte/icons/book-open-text';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import Feather from '@lucide/svelte/icons/feather';
-  import Globe from '@lucide/svelte/icons/globe';
   import Play from '@lucide/svelte/icons/play';
   import Plus from '@lucide/svelte/icons/plus';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Search from '@lucide/svelte/icons/search';
   import Settings from '@lucide/svelte/icons/settings';
-  import Ship from '@lucide/svelte/icons/ship';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
   import X from '@lucide/svelte/icons/x';
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
@@ -23,6 +19,7 @@
   import Cover from '#lib/Cover.svelte';
   import LibraryPanel from '#lib/LibraryPanel.svelte';
   import { lastDocument } from '#lib/lastdoc.svelte.ts';
+  import OriginIcon from '#lib/OriginIcon.svelte';
   import { showsReadingNotice } from '#lib/navigation.ts';
   import { player } from '#lib/player.svelte.ts';
   import { viewport } from '#lib/viewport.svelte.ts';
@@ -134,7 +131,9 @@
   const chips = $derived(originChips(docs));
   const viewDocs = $derived(byOrigin(docs, origin));
   const matched = $derived(visible(docs, status, query, origin));
-  const resume = $derived(continueWith(viewDocs));
+  // Continue is a book's card, so an app's article never becomes one (board C2 has no article hero).
+  const resumable = $derived(viewDocs.filter((d) => !isArticle(d)));
+  const resume = $derived(continueWith(resumable));
   const showResume = $derived(
     resume !== null &&
       status === 'all' &&
@@ -170,22 +169,6 @@
       selected = continueWith(matched)?.id ?? matched[0]!.id;
     }
   });
-
-  const ICON_FOR: Record<string, typeof Globe> = {
-    harbor: Ship,
-    ink: Feather,
-    polaris: Sparkles,
-  };
-
-  function originIcon(filter: OriginFilter) {
-    if (filter === 'mine') return BookOpenText;
-    if (filter === 'all') return null;
-    return ICON_FOR[originValue(filter)] ?? Globe;
-  }
-
-  function originIconFor(originName: string) {
-    return ICON_FOR[originName.trim().toLowerCase()] ?? Globe;
-  }
 
   function toggleSearch() {
     searching = !searching;
@@ -315,15 +298,14 @@
 
     <nav class="chips" aria-label="Origin">
       {#each chips as chip (chip.id)}
-        {@const Icon = originIcon(chip.id)}
         <button
           class="chip"
           class:on={origin === chip.id}
-          class:no-icon={!Icon}
+          class:no-icon={chip.id === 'all'}
           aria-pressed={origin === chip.id}
           onclick={() => (origin = chip.id)}
         >
-          {#if Icon}<Icon />{/if}
+          {#if chip.id !== 'all'}<OriginIcon origin={chip.origin} mine={chip.id === 'mine'} />{/if}
           {chip.label}
         </button>
       {/each}
@@ -449,10 +431,22 @@
         <div class="acards">
           {#each shown as doc (doc.id)}
             {@const job = jobOf(doc)}
-            {@const Icon = originIconFor(doc.origin)}
-            <article class="acard" style="--h: {originHue(doc.origin)}">
-              <a class="acard-body" href={resolve('/read/[id]', { id: doc.id })}>
-                <p class="src"><Icon />{originLabel(doc.origin)}</p>
+            <article
+              class="acard"
+              class:on={laptop && doc.id === selected}
+              style="--h: {originHue(doc.origin)}"
+            >
+              <a
+                class="acard-body"
+                href={resolve('/read/[id]', { id: doc.id })}
+                onclick={(e) => {
+                  if (laptop) {
+                    e.preventDefault();
+                    open(doc);
+                  }
+                }}
+              >
+                <p class="src"><OriginIcon origin={doc.origin} />{originLabel(doc.origin)}</p>
                 <h3>{doc.title}</h3>
                 <p class="meta" class:live={isLiveStatus(doc, job)}>{articleMeta(doc, job)}</p>
                 {#if doc.progress}
@@ -475,11 +469,20 @@
         <ul class="rows">
           {#each shown as doc (doc.id)}
             {@const job = jobOf(doc)}
-            <li class="lrow">
-              <a href={resolve('/read/[id]', { id: doc.id })}>
+            <li class="lrow" class:on={laptop && doc.id === selected}>
+              <a
+                href={resolve('/read/[id]', { id: doc.id })}
+                onclick={(e) => {
+                  if (laptop) {
+                    e.preventDefault();
+                    open(doc);
+                  }
+                }}
+              >
                 {#if isArticle(doc)}
-                  {@const Icon = originIconFor(doc.origin)}
-                  <span class="tile" style="--h: {originHue(doc.origin)}"><Icon /></span>
+                  <span class="tile" style="--h: {originHue(doc.origin)}">
+                    <OriginIcon origin={doc.origin} />
+                  </span>
                 {:else}
                   <Cover
                     id={doc.id}
@@ -1221,6 +1224,11 @@
     box-shadow: inset 0 1px 0 var(--edge);
   }
 
+  .acard.on {
+    outline: 2px solid var(--chalk);
+    outline-offset: 3px;
+  }
+
   .acard-body {
     display: grid;
     gap: 0.375rem;
@@ -1380,6 +1388,12 @@
   .lrow .meta.live {
     color: var(--pill);
     font-weight: 500;
+  }
+
+  .lrow.on .tile,
+  .lrow.on :global(.cover) {
+    outline: 2px solid var(--chalk);
+    outline-offset: 3px;
   }
 
   /* ---- iPad ------------------------------------------------------------------------------------------ */

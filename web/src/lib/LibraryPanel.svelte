@@ -18,10 +18,20 @@
     leftToRecord,
     STATE_LABEL,
   } from '#lib/chapters.ts';
-  import { coverHue, formatDuration, isNarrated, kindLabel, tintHue } from '#lib/library.ts';
+  import {
+    coverHue,
+    formatDuration,
+    isArticle,
+    isNarrated,
+    kindLabel,
+    originHue,
+    originLabel,
+    tintHue,
+  } from '#lib/library.ts';
   import { voiceInfo } from '#lib/voices.ts';
   import Confirm from './Confirm.svelte';
   import Cover from './Cover.svelte';
+  import OriginIcon from './OriginIcon.svelte';
 
   // The laptop's detail panel (D62, mockup C3): washed in the selected book's tint, with what it is, how far
   // it is recorded and read, and the things the shelf does to it. It reads the selected document's chapter list
@@ -74,8 +84,13 @@
   const voice = $derived(voiceInfo(detail?.voice || 'af_heart'));
   const current = $derived(doc.progress?.chapter ?? -1);
   const resumeChapter = $derived((doc.progress?.chapter ?? 0) + 1);
-  const hue = $derived(tintHue(coverHue(doc.id), pillHue(appearance.effective.pill)));
-  const by = $derived(doc.author.trim() || kindLabel(doc.source));
+  const article = $derived(isArticle(doc));
+  const hue = $derived(
+    article ? originHue(doc.origin) : tintHue(coverHue(doc.id), pillHue(appearance.effective.pill)),
+  );
+  const by = $derived(
+    doc.author.trim() || (article ? originLabel(doc.origin) : kindLabel(doc.source)),
+  );
 
   // The audio length the service actually knows. A book nobody has recorded has none, so the line is left out
   // rather than invented; a partial recording says how much exists so far.
@@ -120,14 +135,20 @@
     <p class="note error" role="alert">{loadError}</p>
   {:else if detail}
     <div class="head">
-      <Cover
-        id={doc.id}
-        title={doc.title}
-        author={doc.author}
-        origin={doc.origin}
-        source={doc.source}
-        size="xl"
-      />
+      {#if article}
+        <span class="tile" style="--h: {originHue(doc.origin)}" aria-hidden="true">
+          <OriginIcon origin={doc.origin} />
+        </span>
+      {:else}
+        <Cover
+          id={doc.id}
+          title={doc.title}
+          author={doc.author}
+          origin={doc.origin}
+          source={doc.source}
+          size="xl"
+        />
+      {/if}
       <div class="who">
         <h2>{doc.title}</h2>
         <p class="by">{by}</p>
@@ -217,6 +238,30 @@
   .head {
     display: flex;
     gap: 1.125rem;
+  }
+
+  .tile {
+    flex: none;
+    width: 7.25rem;
+    height: 10.25rem;
+    display: grid;
+    place-items: center;
+    border-radius: 0.75rem;
+    background: oklch(0.3 0.07 var(--h));
+    color: oklch(0.86 0.08 var(--h));
+    box-shadow:
+      inset 0 1px 0 oklch(1 0 0 / 0.14),
+      var(--shadow-cover);
+  }
+
+  .tile :global(svg) {
+    width: 2.75rem;
+    height: 2.75rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .who {

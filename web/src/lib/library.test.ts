@@ -140,6 +140,22 @@ describe('the origin chips', () => {
     assert.equal(inOrigin(doc({ origin: 'harbor' }), 'all'), true);
   });
 
+  it('treats prototype keys as ordinary unknown apps, never as known ones', () => {
+    const chips = originChips([
+      doc({ id: '1', origin: 'constructor' }),
+      doc({ id: '2', origin: 'toString' }),
+      doc({ id: '3', origin: 'harbor' }),
+    ]);
+    assert.deepEqual(
+      chips.map((c) => c.label),
+      ['Mine', 'Harbor', 'Constructor', 'Tostring', 'All'],
+    );
+    assert.equal(originLabel('constructor'), 'Constructor');
+    assert.equal(originLabel('toString'), 'Tostring');
+    assert.equal(originHue('constructor'), 295);
+    assert.equal(originHue('toString'), 295);
+  });
+
   it('names the section for the view', () => {
     assert.equal(sectionHeading('mine'), 'Books');
     assert.equal(sectionHeading('all'), 'Recent');

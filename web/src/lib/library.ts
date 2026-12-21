@@ -23,12 +23,13 @@ export interface OriginChip {
   label: string;
 }
 
-/** The apps the shelves have a glyph and a tint for; any other origin gets a neutral one. */
-export const ORIGINS: Record<string, { label: string; hue: number }> = {
-  harbor: { label: 'Harbor', hue: 225 },
-  ink: { label: 'Ink', hue: 335 },
-  polaris: { label: 'Polaris', hue: 165 },
-};
+/** The apps the shelves have a glyph and a tint for; any other origin gets a neutral one. A Map, not a plain
+ *  object, so an origin named like a prototype key ("constructor", "toString") is just an unknown app. */
+export const ORIGINS = new Map<string, { label: string; hue: number }>([
+  ['harbor', { label: 'Harbor', hue: 225 }],
+  ['ink', { label: 'Ink', hue: 335 }],
+  ['polaris', { label: 'Polaris', hue: 165 }],
+]);
 
 const NEUTRAL_ORIGIN_HUE = 295;
 
@@ -46,7 +47,8 @@ export function originValue(filter: OriginFilter): string {
 export function originLabel(origin: string): string {
   const key = origin.trim().toLowerCase();
   if (!key) return 'Mine';
-  if (ORIGINS[key]) return ORIGINS[key]!.label;
+  const known = ORIGINS.get(key);
+  if (known) return known.label;
   return key
     .split(/[-_\s]+/)
     .filter(Boolean)
@@ -55,7 +57,7 @@ export function originLabel(origin: string): string {
 }
 
 export function originHue(origin: string): number {
-  return ORIGINS[origin.trim().toLowerCase()]?.hue ?? NEUTRAL_ORIGIN_HUE;
+  return ORIGINS.get(origin.trim().toLowerCase())?.hue ?? NEUTRAL_ORIGIN_HUE;
 }
 
 export function inOrigin(d: Pick<DocumentSummary, 'origin'>, filter: OriginFilter): boolean {
@@ -77,12 +79,10 @@ export function originChips(docs: DocumentSummary[]): OriginChip[] {
     docs.map((d) => d.origin.trim().toLowerCase()).filter((name) => name !== ''),
   );
   const chips: OriginChip[] = [{ id: 'mine', origin: '', label: 'Mine' }];
-  for (const name of Object.keys(ORIGINS)) {
-    if (present.has(name)) {
-      chips.push({ id: originFilter(name), origin: name, label: ORIGINS[name]!.label });
-    }
+  for (const [name, known] of ORIGINS) {
+    if (present.has(name)) chips.push({ id: originFilter(name), origin: name, label: known.label });
   }
-  for (const name of [...present].filter((name) => !(name in ORIGINS)).sort()) {
+  for (const name of [...present].filter((name) => !ORIGINS.has(name)).sort()) {
     chips.push({ id: originFilter(name), origin: name, label: originLabel(name) });
   }
   chips.push({ id: 'all', origin: '', label: 'All' });
