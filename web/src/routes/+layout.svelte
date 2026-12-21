@@ -13,7 +13,9 @@
   import { appearance } from '#lib/appearance.svelte.ts';
   import { applyLook } from '#lib/appearance.ts';
   import BottomNav from '#lib/BottomNav.svelte';
+  import { lastDocument } from '#lib/lastdoc.svelte.ts';
   import MiniPlayer from '#lib/MiniPlayer.svelte';
+  import NavRail from '#lib/NavRail.svelte';
   import { player } from '#lib/player.svelte.ts';
   import { viewport } from '#lib/viewport.svelte.ts';
 
@@ -24,9 +26,11 @@
   const reading = $derived(page.url.pathname.startsWith('/read/'));
   const laptop = $derived(viewport.layout === 'laptop');
   const mini = $derived(!reading && !laptop && player.doc !== null);
-  // The nav is the phone's door to Settings. Every other width gets its door in the library header instead,
-  // so the door itself is never missing, only moved (#78).
+  // Library, Reading and Settings are always present on the phone's island and the laptop's rail. The iPad
+  // keeps Settings in its header and draws neither bar (D62).
   const nav = $derived(!reading && viewport.settingsDoor === 'nav');
+  const rail = $derived(!reading && viewport.settingsDoor === 'rail');
+  const fade = $derived(nav || mini);
 
   onMount(() => {
     // The shell-caching worker (docs/STANDARDS.md 5). It speeds a Home Screen launch and never caches data;
@@ -39,6 +43,7 @@
     }
     const stop = viewport.watch();
     void appearance.load();
+    lastDocument.load();
     // The one teardown that is not a route change: the tab is closing.
     const unload = () => player.destroy();
     window.addEventListener('beforeunload', unload);
@@ -50,45 +55,70 @@
 
   // The look is set on the root so every screen and the sheets above them read the same variables.
   $effect(() => applyLook(document.documentElement, appearance.effective));
+
+  // Remember what Reading opens (D62), across reloads and Home Screen launches.
+  $effect(() => {
+    const id = player.doc?.id;
+    if (id) lastDocument.remember(id);
+  });
 </script>
 
-<div class="app" class:mini class:nav>
-  {@render children()}
+<div class="app" class:nav class:mini class:rail data-layout={viewport.layout}>
+  <div class="content">
+    {@render children()}
+  </div>
+  {#if fade}
+    <div class="fade" aria-hidden="true"></div>
+  {/if}
   {#if mini || nav}
-    <div class="bottom-gap" class:mini class:nav aria-hidden="true"></div>
+    <div class="bottom-gap" aria-hidden="true"></div>
   {/if}
   {#if mini}<MiniPlayer />{/if}
   {#if nav}<BottomNav />{/if}
+  {#if rail}<NavRail />{/if}
 </div>
 
 <style>
-  /* One height for the bars, including the home indicator; the mini player sits on top of the nav and the
-     gap under the page is the same sum, so neither covers the last row and they never overlap. */
+  /* The floating bars and the clearance they ask for: the phone's island sits at the bottom and the mini player
+     floats above it, and the iPad's mini player floats at the bottom centre with no bar at all. */
   .app {
     --app-inset: env(safe-area-inset-bottom);
-    --app-mini: calc(4.25rem + var(--app-inset));
-    --app-nav: 0rem;
+    --nav-bottom: calc(1.375rem + var(--app-inset));
+    --nav-height: 4rem;
+    --mini-height: 3.875rem;
+    --mini-gap: 0.75rem;
+    --mini-bottom: calc(1.625rem + var(--app-inset));
+    --rail-width: 5.25rem;
+    --bottom-gap: 0rem;
   }
 
   .app.nav {
-    --app-inset: 0rem;
-    --app-mini: 4.25rem;
-    --app-nav: calc(3.5rem + env(safe-area-inset-bottom));
+    --mini-bottom: calc(var(--nav-bottom) + var(--nav-height) + var(--mini-gap));
+    --bottom-gap: calc(var(--nav-bottom) + var(--nav-height) + 0.5rem);
+  }
+
+  /* Mini is declared after nav so on the phone the combined clearance wins over the bar alone. */
+  .app.mini {
+    --bottom-gap: calc(var(--mini-bottom) + var(--mini-height) + 0.5rem);
+  }
+
+  .app.rail .content {
+    padding-left: var(--rail-width);
   }
 
   .bottom-gap {
-    height: 0;
+    height: var(--bottom-gap);
   }
 
-  .bottom-gap.mini {
-    height: var(--app-mini);
-  }
-
-  .bottom-gap.nav {
-    height: var(--app-nav);
-  }
-
-  .bottom-gap.mini.nav {
-    height: calc(var(--app-mini) + var(--app-nav));
+  /* The fade under the floating chrome, the one gradient outside a book's own colour (DESIGN.md 4). */
+  .fade {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    height: 8.125rem;
+    pointer-events: none;
+    background: linear-gradient(transparent, var(--bg) 68%);
   }
 </style>

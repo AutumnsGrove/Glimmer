@@ -15,13 +15,20 @@ export type Layout = 'phone' | 'ipad' | 'laptop';
 export const IPAD_FROM = 768;
 export const LAPTOP_FROM = 1280;
 
-/** Where the way to Settings is at this width: in the phone's bottom nav, or as a button in the library's own
- *  header. Every layout has exactly one door. The nav is the phone's, so the wider shapes take the header, and
+/** Where the way to Settings is at this width: the phone's floating island, the laptop's icon rail, or a button
+ *  in the library's own header (the iPad, which has neither bar nor rail). Every layout has exactly one door, and
  *  a route nobody can open is not done whatever it looks like (homelab docs/project-start.md, and #78). */
-export type SettingsDoor = 'nav' | 'header';
+export type SettingsDoor = 'nav' | 'rail' | 'header';
 
 export function settingsDoorFor(width: number): SettingsDoor {
-  return layoutFor(width) === 'phone' ? 'nav' : 'header';
+  switch (layoutFor(width)) {
+    case 'phone':
+      return 'nav';
+    case 'laptop':
+      return 'rail';
+    default:
+      return 'header';
+  }
 }
 
 export function layoutFor(width: number): Layout {

@@ -248,6 +248,7 @@ button{font:inherit;color:inherit}
 .C .search .i{width:18px;height:18px;color:var(--text3)}
 .C .search .x{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;color:var(--text2)}
 
+.C .notice{margin:10px 0 0;padding:11px 16px;border-radius:16px;background:var(--s1);box-shadow:inset 0 1px 0 var(--edge);color:var(--text2);font:400 14px/1.5 'Lexend'}
 .C .state{margin-top:64px;display:grid;justify-items:start;gap:10px}
 .C .state .blank{width:76px;height:104px;border-radius:14px;margin-bottom:12px;background:var(--s1);box-shadow:inset 0 0 0 1.5px var(--line);display:grid;place-items:center;color:var(--text3)}
 .C .state .blank .i{width:26px;height:26px}
@@ -356,7 +357,7 @@ button{font:inherit;color:inherit}
     <li><b>In the mixed view an article is a tinted tile</b> with its app's glyph where a book has a cover, so the rows stay aligned and the source is visible before you read a word.</li>
     <li><b>"Amber" here means your highlight colour.</b> The Resume button, progress and the current chapter all follow the pill setting, so everything on these boards changes with it. C18 checks all eight.</li>
     <li><b>The field is called <code>origin</code>, not <code>source</code>.</b> In the code <code>source</code> already means how a document arrived (paste, link, file, epub). Which app sent it is a separate thing.</li>
-    <li><b>Frames C8 to C18</b> continue the numbering from the first board, so a comment can still name a frame by id.</li>
+    <li><b>Frames C8 to C19</b> continue the numbering from the first board, so a comment can still name a frame by id.</li>
   </ul>
 </header>
 
@@ -591,6 +592,26 @@ button{font:inherit;color:inherit}
       </div></div>
   </div>
   <p class="note" style="max-width:none">Legibility was never at risk: the button is always much lighter than the tint. What the nudge protects is that your highlight colour stays visibly a different thing from the card it sits on. A Chalk pill is neutral, so it never needs one.</p>
+</div>
+
+<!-- C19 -->
+<div class="slot">
+  <div class="tag"><b>C19</b>Reading with nothing open, phone</div>
+  <div class="frame phone C">
+    <div class="page">
+      <header class="top"><h1>Library</h1><button class="ic"><svg class="i"><use href="#i-search"/></svg></button><button class="ic fill" style="margin-left:6px"><svg class="i"><use href="#i-plus"/></svg></button></header>
+      <p class="notice">Nothing is open yet. Pick something to start reading.</p>
+      <nav class="chips" style="margin-top:10px"><button class="chip on"><svg class="i"><use href="#i-book-open-text"/></svg>Mine</button><button class="chip"><svg class="i"><use href="#i-ship"/></svg>Harbor</button><button class="chip"><svg class="i"><use href="#i-feather"/></svg>Ink</button><button class="chip"><svg class="i"><use href="#i-sparkles"/></svg>Polaris</button></nav>
+      <div class="sh" style="margin-top:14px"><h2>Books</h2><span class="n">4</span></div>
+      <div class="grid2">
+        <div class="card"><span class="cover fill" style="--h:35"><b>The Time Machine</b><i>Wells</i></span><h3>The Time Machine</h3><p class="by">H. G. Wells</p><p class="meta">Not narrated</p></div>
+        <div class="card"><span class="cover fill" style="--h:85"><b>Meditations</b><i>Aurelius</i></span><h3>Meditations</h3><p class="by">Marcus Aurelius</p><p class="meta">Not narrated</p></div>
+      </div>
+    </div>
+    <div class="fade"></div>
+    <nav class="nav"><a class="nv"><svg class="i"><use href="#i-library"/></svg>Library</a><a class="nv"><svg class="i"><use href="#i-book-open-text"/></svg>Reading</a><a class="nv"><svg class="i"><use href="#i-settings"/></svg>Settings</a></nav>
+  </div>
+  <p class="note">Reading is always in the bar. When nothing has been opened yet, tapping it lands on the library with one line saying so rather than a dead tab.</p>
 </div>
 
 </main>

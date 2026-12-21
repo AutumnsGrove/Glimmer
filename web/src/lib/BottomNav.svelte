@@ -4,11 +4,14 @@
   import Settings from '@lucide/svelte/icons/settings';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
+  import { lastDocument } from '#lib/lastdoc.svelte.ts';
+  import { READING_EMPTY_QUERY, readingTarget } from '#lib/navigation.ts';
   import { player } from '#lib/player.svelte.ts';
 
-  // The phone's bottom navigation (mockups/Library.dc.html): the shelf, the document being read when one is
-  // loaded, and Settings.
+  // The phone's floating island (D62, mockup C7): Library, Reading and Settings. Reading is always present
+  // and opens the document last opened; with nothing open yet it asks the library to say so.
   const path = $derived(page.url.pathname);
+  const target = $derived(readingTarget(lastDocument.id || player.doc?.id || ''));
 </script>
 
 <nav class="nav" aria-label="Main">
@@ -16,15 +19,18 @@
     <Library />
     Library
   </a>
-  {#if player.doc}
-    <a
-      href={resolve('/read/[id]', { id: player.doc.id })}
-      aria-current={path.startsWith('/read/') ? 'page' : undefined}
-    >
-      <BookOpenText />
-      Reading
-    </a>
-  {/if}
+  <!-- Both branches call resolve(); the rule only reads a bare call as the whole attribute. -->
+  <!-- eslint-disable svelte/no-navigation-without-resolve -->
+  <a
+    href={target.kind === 'document'
+      ? resolve('/read/[id]', { id: target.id })
+      : `${resolve('/')}?${READING_EMPTY_QUERY}`}
+    aria-current={path.startsWith('/read/') ? 'page' : undefined}
+  >
+    <BookOpenText />
+    Reading
+  </a>
+  <!-- eslint-enable svelte/no-navigation-without-resolve -->
   <a href={resolve('/settings')} aria-current={path === '/settings' ? 'page' : undefined}>
     <Settings />
     Settings
@@ -34,45 +40,50 @@
 <style>
   .nav {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: 0.875rem;
+    right: 0.875rem;
+    bottom: calc(1.375rem + env(safe-area-inset-bottom));
     z-index: 11;
     display: flex;
-    justify-content: space-around;
-    gap: 0.5rem;
-    height: calc(3.5rem + env(safe-area-inset-bottom));
-    padding: 0.25rem max(var(--gutter), env(safe-area-inset-right))
-      calc(0.25rem + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
-    background: var(--panel);
-    border-top: 1px solid var(--line);
+    gap: 0.25rem;
+    height: 4rem;
+    padding: 0.375rem;
+    border-radius: 2rem;
+    background: var(--raised);
+    box-shadow:
+      inset 0 1px 0 var(--edge),
+      var(--shadow-floating);
   }
 
   a {
     flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.125rem;
+    min-width: 0;
     min-height: var(--target);
-    color: var(--text-2);
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    border-radius: 1.625rem;
+    color: var(--text-3);
     font-family: var(--ui);
-    font-size: 0.6875rem;
-    font-weight: 600;
+    font-size: 0.71875rem;
+    font-weight: 500;
+    line-height: 1.3;
     text-decoration: none;
   }
 
   a[aria-current='page'] {
-    color: var(--pill);
+    background: var(--lift);
+    color: var(--text);
+    box-shadow: inset 0 1px 0 var(--edge);
   }
 
   a :global(svg) {
-    width: 1.375rem;
-    height: 1.375rem;
+    width: 1.3125rem;
+    height: 1.3125rem;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.8;
+    stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
   }

@@ -6,11 +6,13 @@
   import Settings from '@lucide/svelte/icons/settings';
   import { onMount } from 'svelte';
   import { resolve } from '$app/paths';
+  import { page } from '$app/state';
   import { api, messageOf, type DocumentSummary, type Job } from '#lib/api.ts';
   import AddSheet from '#lib/AddSheet.svelte';
   import Cover from '#lib/Cover.svelte';
   import Confirm from '#lib/Confirm.svelte';
   import LibraryPanel from '#lib/LibraryPanel.svelte';
+  import { showsReadingNotice } from '#lib/navigation.ts';
   import { viewport } from '#lib/viewport.svelte.ts';
   import {
     FILTERS,
@@ -45,6 +47,8 @@
   let confirmBody = $state('');
 
   const laptop = $derived(viewport.layout === 'laptop');
+  // Reading with nothing ever opened opens this shelf with a short line saying so (D62).
+  const readingNotice = $derived(showsReadingNotice(page.url.searchParams));
 
   // What is recording, by book. A job counts for its book whatever the filter hides (#48).
   let recording = $state<Map<string, Job>>(new Map());
@@ -184,6 +188,10 @@
         <span class="add-word">Add something</span>
       </button>
     </header>
+
+    {#if readingNotice}
+      <p class="notice" role="status">Nothing is open yet. Pick something to start reading.</p>
+    {/if}
 
     {#if searching}
       <input
@@ -438,6 +446,17 @@
   .note {
     margin: 0;
     color: var(--text-2);
+  }
+
+  .notice {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-radius: 1rem;
+    background: var(--panel);
+    box-shadow: inset 0 1px 0 var(--edge);
+    color: var(--text-2);
+    font-size: 0.875rem;
+    line-height: 1.5;
   }
 
   .error {
