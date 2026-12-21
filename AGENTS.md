@@ -8,8 +8,9 @@ disagree, `PLAN.md` wins and this file gets corrected in the same commit.
 
 1. `PLAN.md`: the intake sheet, the canonical text model, the voice chain, the decisions log D1–D18
 2. This file
-3. `homelab/docs/project-start.md` in the homelab repo, for the house shape
-4. `docs/BUILD.md` (the tree and the toolchain), then `docs/STANDARDS.md`, `docs/TESTING.md`,
+3. `PRODUCT.md` and `DESIGN.md`, before any UI work: who it is for, and the visual system
+4. `homelab/docs/project-start.md` in the homelab repo, for the house shape
+5. `docs/BUILD.md` (the tree and the toolchain), then `docs/STANDARDS.md`, `docs/TESTING.md`,
    `docs/CI.md`, `docs/INSTALL.md` and `docs/UPDATE.md`
 
 ## The invariants
