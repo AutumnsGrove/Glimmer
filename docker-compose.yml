@@ -39,6 +39,13 @@ services:
       # consumer; a new consumer needs its own GLIMMER_TOKEN_<CONSUMER> line here as well as in .env.
       # Empty means no consumer can use the bearer door, and the player's Tailscale door is unchanged.
       GLIMMER_TOKEN_HARBOR: ${GLIMMER_TOKEN_HARBOR:-}
+      # The app's own read-only view of the audio vault in R2 (D22, D63). Three lines that only work together:
+      # blank means the cold fetch is off and a recording the working set has evicted stays a 503. The bucket
+      # line is optional and defaults to the backup bucket.
+      GLIMMER_VAULT_URL: ${GLIMMER_VAULT_URL:-}
+      GLIMMER_VAULT_BUCKET: ${GLIMMER_VAULT_BUCKET:-}
+      GLIMMER_VAULT_KEY_ID: ${GLIMMER_VAULT_KEY_ID:-}
+      GLIMMER_VAULT_SECRET: ${GLIMMER_VAULT_SECRET:-}
       # The folder shared with the host update watcher (D20, D42). Empty means updates are managed on the
       # box and the Settings screen says so; the mount below is the one writable place in a read-only
       # container.

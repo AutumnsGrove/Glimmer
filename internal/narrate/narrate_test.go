@@ -638,35 +638,53 @@ func TestAJobCountsARepeatedSentenceAtEachPlaceItAppears(t *testing.T) {
 	}
 }
 
-func TestAStartSweepsHalfWrittenAssembliesAndNothingElse(t *testing.T) {
+func TestStartupSweepsHalfWrittenAudioAndNothingElse(t *testing.T) {
 	r := newRig(t)
-	dir := filepath.Join(r.dir, AssemblyDir)
-	if err := os.MkdirAll(dir, audioDirMode); err != nil {
-		t.Fatal(err)
+	// What a process killed mid-join or mid-fetch leaves: the name os.CreateTemp made for that write. The audio
+	// tree matters most, because the nightly backup copies it to the vault, where nothing is ever pruned.
+	assemblyDir := filepath.Join(r.dir, AssemblyDir)
+	segmentDir := filepath.Join(r.dir, AudioDir, "ab")
+	renditionDir := filepath.Join(r.dir, AudioDir, RenditionDir)
+	for _, dir := range []string{assemblyDir, segmentDir, renditionDir} {
+		if err := os.MkdirAll(dir, audioDirMode); err != nil {
+			t.Fatal(err)
+		}
 	}
-	// What a process killed mid-join leaves: the name os.CreateTemp made for that build.
-	left := filepath.Join(dir, "deadbeef.mp3.123456.txt.tmp")
-	whole := filepath.Join(dir, "deadbeef.mp3")
-	for path, body := range map[string]string{left: "half a chapter", whole: "a whole chapter"} {
-		if err := os.WriteFile(path, []byte(body), audioMode); err != nil {
+	left := []string{
+		filepath.Join(assemblyDir, "deadbeef.mp3.123456.txt.tmp"),
+		filepath.Join(segmentDir, "abcdef0123456789.mp3.123456.txt.tmp"),
+		filepath.Join(renditionDir, "fedcba9876543210.mp3.123456.txt.tmp"),
+	}
+	whole := []string{
+		filepath.Join(assemblyDir, "deadbeef.mp3"),
+		filepath.Join(segmentDir, "abcdef0123456789.mp3"),
+		filepath.Join(renditionDir, "fedcba9876543210.mp3"),
+	}
+	for _, path := range append(append([]string{}, left...), whole...) {
+		if err := os.WriteFile(path, []byte("audio bytes"), audioMode); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	r.start(t)
+	// What main does before it opens a listener.
+	r.svc.SweepTemps()
 
 	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, err := os.Stat(left); errors.Is(err, os.ErrNotExist) {
-			break
+	for _, path := range left {
+		for {
+			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("a half-written file survived a start, and nothing will ever remove it: %s", path)
+			}
+			time.Sleep(5 * time.Millisecond)
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("a half-written assembly survived a start, and nothing will ever remove it")
-		}
-		time.Sleep(5 * time.Millisecond)
 	}
-	if _, err := os.Stat(whole); err != nil {
-		t.Errorf("the sweep took a finished assembly with it: %v", err)
+	for _, path := range whole {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("the sweep took a finished recording with it: %v", err)
+		}
 	}
 }
 

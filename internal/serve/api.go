@@ -233,6 +233,11 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 		// The request was for a job that has already finished, which is a state the client can see rather than a
 		// failure: it asks again with a fresh job or not at all.
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, narrate.ErrVaultFetch):
+		// The operator's to read (a 403 on the read-only token, a timeout, an R2 5xx); the client is told only
+		// that the recording could not be fetched (D63).
+		a.log().Error("cold fetch from the vault failed", "method", r.Method, "path", r.URL.Path, "error", err)
+		writeError(w, http.StatusServiceUnavailable, narrate.ErrVaultFetch.Error())
 	case errors.Is(err, narrate.ErrAudioMissing), errors.Is(err, voice.ErrNoVoice):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 	case r.Context().Err() != nil:
@@ -1234,7 +1239,7 @@ func (a *API) segmentAudio(w http.ResponseWriter, r *http.Request) {
 // (PLAN.md, "Playback"). The name in the URL is a content hash, so the file behind it never changes and the
 // browser may keep it; "private" because it is behind a login and no shared cache should hold it.
 func (a *API) serveAudio(w http.ResponseWriter, r *http.Request, rel string) {
-	f, err := a.Narrate.OpenAudio(rel)
+	f, err := a.Narrate.OpenAudio(r.Context(), rel)
 	if err != nil {
 		a.fail(w, r, err)
 		return

@@ -165,8 +165,10 @@ part, and each part has its own `duration_ms`. The `words` milliseconds are cont
 clock drives the highlight and the player switches source at a part boundary. It is empty for a joined chapter;
 a set of parts that does not start at zero and reach the end is not a chapter and is not served.
 
-A `503` from the timeline means a recording's file is missing from this box's disk. That is a cache miss, not
-corruption, and the answer is the vault (S5), never a second synthesis.
+A `503` from the timeline or an audio URL means a recording's file is missing from this box's disk and could not
+be fetched from the vault either (`D63`). That is a cache miss, not corruption, and the answer is the vault, never
+a second synthesis: when a recording is cold and the read-only vault token is set, the request fetches it from R2
+(bounded at 20 s), writes it to the working set and answers normally.
 
 ## 5. Progress
 

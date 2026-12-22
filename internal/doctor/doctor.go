@@ -17,6 +17,7 @@ import (
 
 	"github.com/AutumnsGrove/glimmer/internal/human"
 	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/vault"
 )
 
 // Status is the outcome of one check. Fail is the only one that changes the exit code; a warning is something
@@ -314,7 +315,28 @@ func checkConfig(env map[string]string) Check {
 			parts = append(parts, name+" present")
 		}
 	}
+	parts = append(parts, vaultDetail(env, &status))
 	return Check{Name: "config", Status: status, Detail: strings.Join(parts, "; ")}
+}
+
+// vaultDetail reports the read-only vault fetch (D63) as one line rather than a line per variable: three names
+// that only mean anything together would otherwise fill the report with "missing" when the feature is simply
+// off, which is the normal state. It asks vault.FromEnv the same question the binary asks at startup, so a set
+// that is present but that the app will refuse (a half-written trio, a URL that is not https) is a warning and
+// never "present": doctor must not say a fetch is on when main logged it off.
+func vaultDetail(env map[string]string, status *Status) string {
+	client, err := vault.FromEnv(env)
+	switch {
+	case err != nil:
+		if *status == OK {
+			*status = Warn
+		}
+		return "vault misconfigured, fetch off: " + err.Error()
+	case client != nil:
+		return "vault present (cold recordings are fetched from R2)"
+	default:
+		return "vault off (optional: a cold recording is not fetched from R2)"
+	}
 }
 
 // tokenNames finds the per-consumer bearer tokens, which are named per consumer and cannot be listed as

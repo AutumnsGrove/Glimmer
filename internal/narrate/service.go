@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -23,6 +25,13 @@ import (
 type Speaker interface {
 	Speak(ctx context.Context, req voice.Request) (voice.Result, error)
 	Serves(model string) bool
+}
+
+// Fetcher is the vault as the pipeline sees it: the read-only view of the audio bucket that brings a cold
+// recording back when the working set on this box has evicted it (PLAN.md, "The vault"). *vault.Client is one;
+// a test passes a fake, and nil means no vault is configured.
+type Fetcher interface {
+	Fetch(ctx context.Context, key string) (io.ReadCloser, error)
 }
 
 // Concurrency is the intake's "two jobs at once": a phone reading while the laptop queues.
@@ -51,6 +60,9 @@ const (
 type Config struct {
 	Store   *store.Store
 	Speaker Speaker
+	// Vault is the read-only view of the audio bucket. Nil when none is configured: a missing recording is then
+	// the 503 it has always been, and nothing tries to fetch it.
+	Vault   Fetcher
 	DataDir string
 	Logger  *slog.Logger
 	// Now and NewID are seams for tests. The zero values are the clock and crypto/rand.
@@ -118,7 +130,6 @@ func (s *Service) Run(ctx context.Context) error {
 	if n > 0 {
 		s.log().Info("requeued jobs a previous run left running", "jobs", n)
 	}
-	s.sweepTemps()
 
 	var wg sync.WaitGroup
 	for range Concurrency {
@@ -128,32 +139,49 @@ func (s *Service) Run(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// sweepTemps removes the assembly temp files a previous process left half-written. Each join builds its own
-// temp so two requests cannot collide on one, which also means a process killed mid-join (every update sends
-// SIGTERM) leaves its temp behind and nothing else ever looks at it. Only one process writes to the data
-// directory, so anything here at startup is a leftover rather than a build in progress.
-func (s *Service) sweepTemps() {
-	dir := filepath.Join(s.DataDir, AssemblyDir)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			s.log().Warn("could not look for half-written assemblies", "dir", dir, "error", err)
-		}
-		return
-	}
+// SweepTemps removes the temp files a previous process left half-written, under the assemblies cache and the
+// audio tree both. Each join and each cold fetch builds its own temp beside its destination so two requests
+// cannot collide on one, which also means a process killed mid-write (every update sends SIGTERM) leaves its
+// temp behind. A temp under data/audio is the worse of the two: the nightly backup copies that tree to the
+// vault, where audio is never pruned, so it would be uploaded and kept forever.
+//
+// Call it once at startup, before any listener opens: a request in flight is also writing temps under these
+// trees, and sweeping one of those would fail the request that owns it.
+func (s *Service) SweepTemps() {
 	removed := 0
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".tmp") {
+	for _, sub := range []string{AssemblyDir, AudioDir} {
+		dir := filepath.Join(s.DataDir, sub)
+		// Rooted at the directory, so a name the walk returns can never resolve outside it.
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				s.log().Warn("could not look for half-written audio files", "dir", dir, "error", err)
+			}
 			continue
 		}
-		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
-			s.log().Warn("could not remove a half-written assembly", "file", entry.Name(), "error", err)
-			continue
+		err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() || !strings.HasSuffix(d.Name(), ".tmp") {
+				return nil
+			}
+			if rmErr := root.Remove(name); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				s.log().Warn("could not remove a half-written audio file", "file", name, "dir", dir, "error", rmErr)
+				return nil
+			}
+			removed++
+			return nil
+		})
+		if closeErr := root.Close(); closeErr != nil {
+			s.log().Warn("could not close the temp-sweep handle", "dir", dir, "error", closeErr)
 		}
-		removed++
+		if err != nil {
+			s.log().Warn("could not look for half-written audio files", "dir", dir, "error", err)
+		}
 	}
 	if removed > 0 {
-		s.log().Info("removed half-written assemblies a previous run left", "files", removed)
+		s.log().Info("removed half-written audio files a previous run left", "files", removed)
 	}
 }
 

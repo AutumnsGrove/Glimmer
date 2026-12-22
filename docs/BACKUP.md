@@ -91,6 +91,41 @@ rclone copyto /tmp/p.txt r2glimmer:glimmer-backups/probe.txt && rclone lsf r2gli
 rclone deletefile r2glimmer:glimmer-backups/probe.txt
 ```
 
+### The app's own read-only view of the bucket
+
+The backup job's token can write, so it stays on the host in rclone's config and the container never sees it
+(`D22`). When a segment the database points at is no longer on the box's disk, the app fetches it back itself,
+which needs a **second token, read-only**, minted the same way with `cf` and scoped to the same bucket:
+
+```bash
+# Read rather than Write: the app only ever GETs one object by key (D63).
+cf accounts tokens permission-groups list | jq -r '.[] | select(.name|test("R2 Storage Bucket Item Read")) | "\(.id)\t\(.name)"'
+
+cf accounts tokens create --body '{
+  "name": "glimmer-vault-read",
+  "policies": [{
+    "effect": "allow",
+    "resources": {"com.cloudflare.edge.r2.bucket.<ACCOUNT_ID>_default_glimmer-backups": "*"},
+    "permission_groups": [{"id": "<the Read group id from above>",
+                           "name": "Workers R2 Storage Bucket Item Read"}]
+  }]
+}'
+```
+
+As before, the response is the only time the token's value is visible, and the S3 pair is the token's `id` as
+the key id and `sha256(value)` in hex as the secret. They go in `~/Glimmer/.env` (mode 0600), the only place
+this one lives, because the app, unlike the backup job, does read them:
+
+```bash
+GLIMMER_VAULT_URL=https://<account id>.r2.cloudflarestorage.com
+GLIMMER_VAULT_KEY_ID=<the read token's id>
+GLIMMER_VAULT_SECRET=<sha256 of the read token's value>
+```
+
+Recreate the container after adding them (`docker compose up -d --force-recreate` in `~/Glimmer`). `doctor`
+says `vault present (cold recordings are fetched from R2)` when the trio is set and `vault off` when it is not,
+and never prints a value. Revoking this token breaks only the cold fetch; the nightly backup keeps working.
+
 ## 3. The job
 
 `glimmer-backup.timer` fires at **03:50** every night (after Sepia's 03:30 and Pixelsort's 03:40), with
@@ -127,7 +162,9 @@ The script falls back to the same value when the line is absent. `GLIMMER_BACKUP
 ## 4. Restoring
 
 The database is the only thing that needs a procedure. Audio needs none: a missing segment is a cache miss
-(the app pulls it from R2 when it needs it), so a restore is "put the database back and start".
+(the app pulls it from R2 when a chapter needs it, once the read-only token above is set), so a restore is "put
+the database back and start". Assemblies under `data/assemblies/` are never fetched, because they are rebuilt
+from their segments by the next timeline request and the bucket never held one.
 
 ```bash
 cd ~/Glimmer
