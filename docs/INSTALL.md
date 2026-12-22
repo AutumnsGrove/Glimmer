@@ -166,8 +166,8 @@ container holds exactly what the binary uses. Today that is `GLIMMER_TTS_URL`, `
   set, a recording the working set has evicted is fetched back from the vault when a chapter needs it; with all
   three blank the fetch is off and a missing recording is the 503 it has always been. `GLIMMER_VAULT_URL` is the
   S3 endpoint (`https://<account id>.r2.cloudflarestorage.com`), and `GLIMMER_VAULT_BUCKET` is optional and
-  defaults to `glimmer-backups`. Half a set is a warning and the fetch stays off, so a typo cannot stop the
-  library from opening.
+  defaults to `glimmer-backups`. Half a set, or a URL that is not https, is a warning and the fetch stays off,
+  so a typo cannot stop the library from opening.
 - `GLIMMER_SIGNAL_DIR` is the folder shared with the update watcher (`D20`, `D42`). `docker-compose.yml` sets it
   to `/update-signal` and mounts the host's `~/Glimmer/update-signal` there, writable while the rest of the
   container stays read-only. It is not a `.env` secret; leave it alone unless the install moved.

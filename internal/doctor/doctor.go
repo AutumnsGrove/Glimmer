@@ -321,26 +321,21 @@ func checkConfig(env map[string]string) Check {
 
 // vaultDetail reports the read-only vault fetch (D63) as one line rather than a line per variable: three names
 // that only mean anything together would otherwise fill the report with "missing" when the feature is simply
-// off, which is the normal state. A half-written set is a warning, because the fetch is off and the operator
-// clearly meant it to be on.
+// off, which is the normal state. It asks vault.FromEnv the same question the binary asks at startup, so a set
+// that is present but that the app will refuse (a half-written trio, a URL that is not https) is a warning and
+// never "present": doctor must not say a fetch is on when main logged it off.
 func vaultDetail(env map[string]string, status *Status) string {
-	names := []string{vault.EnvURL, vault.EnvKeyID, vault.EnvSecret}
-	set := 0
-	for _, name := range names {
-		if strings.TrimSpace(env[name]) != "" {
-			set++
-		}
-	}
-	switch set {
-	case 0:
-		return "vault off (optional: a cold recording is not fetched from R2)"
-	case len(names):
-		return "vault present (cold recordings are fetched from R2)"
-	default:
+	client, err := vault.FromEnv(env)
+	switch {
+	case err != nil:
 		if *status == OK {
 			*status = Warn
 		}
-		return "vault half-configured: set " + strings.Join(names, ", ") + " together, or leave all three blank"
+		return "vault misconfigured, fetch off: " + err.Error()
+	case client != nil:
+		return "vault present (cold recordings are fetched from R2)"
+	default:
+		return "vault off (optional: a cold recording is not fetched from R2)"
 	}
 }
 

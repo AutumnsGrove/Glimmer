@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -139,32 +140,47 @@ func (s *Service) Run(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// sweepTemps removes the assembly temp files a previous process left half-written. Each join builds its own
-// temp so two requests cannot collide on one, which also means a process killed mid-join (every update sends
-// SIGTERM) leaves its temp behind and nothing else ever looks at it. Only one process writes to the data
-// directory, so anything here at startup is a leftover rather than a build in progress.
+// sweepTemps removes the temp files a previous process left half-written, under the assemblies cache and the
+// audio tree both. Each join and each cold fetch builds its own temp beside its destination so two requests
+// cannot collide on one, which also means a process killed mid-write (every update sends SIGTERM) leaves its
+// temp behind. A temp under data/audio is the worse of the two: the nightly backup copies that tree to the
+// vault, where audio is never pruned, so it would be uploaded and kept forever. Only one process writes to the
+// data directory, so anything here at startup is a leftover rather than a write in progress.
 func (s *Service) sweepTemps() {
-	dir := filepath.Join(s.DataDir, AssemblyDir)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			s.log().Warn("could not look for half-written assemblies", "dir", dir, "error", err)
-		}
-		return
-	}
 	removed := 0
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".tmp") {
+	for _, sub := range []string{AssemblyDir, AudioDir} {
+		dir := filepath.Join(s.DataDir, sub)
+		// Rooted at the directory, so a name the walk returns can never resolve outside it.
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				s.log().Warn("could not look for half-written audio files", "dir", dir, "error", err)
+			}
 			continue
 		}
-		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
-			s.log().Warn("could not remove a half-written assembly", "file", entry.Name(), "error", err)
-			continue
+		err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() || !strings.HasSuffix(d.Name(), ".tmp") {
+				return nil
+			}
+			if rmErr := root.Remove(name); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				s.log().Warn("could not remove a half-written audio file", "file", name, "dir", dir, "error", rmErr)
+				return nil
+			}
+			removed++
+			return nil
+		})
+		if closeErr := root.Close(); closeErr != nil {
+			s.log().Warn("could not close the temp-sweep handle", "dir", dir, "error", closeErr)
 		}
-		removed++
+		if err != nil {
+			s.log().Warn("could not look for half-written audio files", "dir", dir, "error", err)
+		}
 	}
 	if removed > 0 {
-		s.log().Info("removed half-written assemblies a previous run left", "files", removed)
+		s.log().Info("removed half-written audio files a previous run left", "files", removed)
 	}
 }
 

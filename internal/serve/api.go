@@ -233,7 +233,12 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 		// The request was for a job that has already finished, which is a state the client can see rather than a
 		// failure: it asks again with a fresh job or not at all.
 		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, narrate.ErrAudioMissing), errors.Is(err, narrate.ErrVaultFetch), errors.Is(err, voice.ErrNoVoice):
+	case errors.Is(err, narrate.ErrVaultFetch):
+		// The operator's to read (a 403 on the read-only token, a timeout, an R2 5xx); the client is told only
+		// that the recording could not be fetched (D63).
+		a.log().Error("cold fetch from the vault failed", "method", r.Method, "path", r.URL.Path, "error", err)
+		writeError(w, http.StatusServiceUnavailable, narrate.ErrVaultFetch.Error())
+	case errors.Is(err, narrate.ErrAudioMissing), errors.Is(err, voice.ErrNoVoice):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 	case r.Context().Err() != nil:
 		// The client went away. There is nobody to tell.

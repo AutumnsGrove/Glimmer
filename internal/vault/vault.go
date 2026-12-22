@@ -67,8 +67,7 @@ func FromEnv(env map[string]string) (*Client, error) {
 		return nil, nil
 	}
 	if rawURL == "" || keyID == "" || secret == "" {
-		return nil, fmt.Errorf("the vault fetch is off: set %s, %s and %s together, or leave all three blank",
-			EnvURL, EnvKeyID, EnvSecret)
+		return nil, fmt.Errorf("set %s, %s and %s together, or leave all three blank", EnvURL, EnvKeyID, EnvSecret)
 	}
 	if bucket == "" {
 		bucket = DefaultBucket
