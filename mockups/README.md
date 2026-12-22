@@ -16,12 +16,10 @@ The boards are sources for Claude's Design canvas (the Design artifact type, run
 opening a `.dc.html` straight in a browser shows raw placeholders. To view or edit them, upload the
 `.dc.html` files and `canvas.json` into a Design canvas under `project/`.
 
-The stills were rendered by substituting the default pill color (Amber) and the Appearance board's
-initial state into each board, then screenshotting in headless Chromium at the board's own size with
-the real Google Fonts. Regenerate them the same way after any change to a board. Reset the body margin
-when you do: the stills before 2026-12-13 were captured with the browser's own 8 px margin, so their
-content sits 8 px right of the board's geometry and the right edge is clipped. `library-laptop.png` is
-the first one re-rendered without it.
+The stills were rendered by substituting the default pill color (Amber) into each board, then
+screenshotting in headless Chromium at the board's own size with the real Google Fonts. Regenerate them
+the same way after any change to a board, one `.frame` per image: the frames live in the `directions/`
+boards now, so the chrome's stills are `previews/directions/C1.png` to `C19.png`.
 
 | Board | Width | Preview |
 |---|---|---|
@@ -31,18 +29,12 @@ the first one re-rendered without it.
 | `Highlight.dc.html` | the highlight at the phone, iPad and laptop measures (342, 640 and 660 px), and the eight pill colors | `previews/highlight.png` |
 | `Focus.dc.html` | phone | `previews/focus-phone.png` |
 | `Voice.dc.html` | phone, voice picker and engine chain | `previews/voice-phone.png` |
-| `Appearance.dc.html` | phone, pill color, typeface, size (interactive) | `previews/appearance-phone.png` |
-| `Library.dc.html` | phone | `previews/library-phone.png` |
-| `LibraryLaptop.dc.html` | laptop, with a detail panel | `previews/library-laptop.png` |
-| `Add.dc.html` | phone, add text, link or file | `previews/add-phone.png` |
-| `Resume.dc.html` | phone, resume prompt | `previews/resume-phone.png` |
 | `Annotate.dc.html` | phone, a selection with its chip menu, an existing highlight with a note, the header's bookmark toggle | `previews/annotate-phone.png` |
 | `Note.dc.html` | phone, the note sheet: the quote, the note, the color, delete, cancel, save | `previews/note-phone.png` |
 | `Marks.dc.html` | phone, the Marks list: bookmarks, highlights and notes by chapter, with export | `previews/marks-phone.png` |
 | `Book.dc.html` | phone, the Book tab: what the recording adds up to, the paid voice switch, and the two things she can ask of the whole book | `previews/book-phone.png` |
 | `BookNarrating.dc.html` | phone, the same tab while a whole-book job runs: its count, its bar and its Stop | `previews/book-narrating.png` |
 | `BookFresh.dc.html` | phone, the same tab while a fresh re-narrate runs: the `New take of chapter N` row, its count and Stop, and the note that the old take keeps playing until the new one finishes | `previews/book-fresh.png` |
-| `Settings.dc.html` | phone, the build, updates, voice boxes and appearance | `previews/settings-phone.png` |
 | `AnnotateLaptop.dc.html` | laptop, the rail's Marks tab, the edit menu on an existing note, the bookmark button, two new keys | `previews/annotate-laptop.png` |
 
 ## The chrome directions
@@ -57,12 +49,13 @@ transport, word highlight, bookmarks and annotations are not redrawn, because th
 | `directions/A-night-shelf.html` | A. Real surface depth, amber for the voice and chalk for every other action | `previews/directions/A1.png` to `A6.png` |
 | `directions/B-reading-room.html` | B. An index set in type, almost no boxes, the title is the source switcher | `previews/directions/B1.png` to `B7.png` |
 | `directions/C-tinted-by-book.html` | C. A neutral room with colour from the book in focus | `previews/directions/C1.png` to `C7.png` |
-| `directions/C-complete.html` | C, second pass: the shelf in All, empty, loading, error and no-match states, the Appearance and delete sheets, settings and Add on a laptop, the iPad, and the eight pill colours on tinted surfaces | `previews/directions/C8.png` to `C18.png` |
+| `directions/C-complete.html` | C, second pass: the shelf in All, empty, loading, error and no-match states, the Appearance and delete sheets, settings and Add on a laptop, the iPad, the eight pill colours on tinted surfaces, and Reading with nothing open yet | `previews/directions/C8.png` to `C19.png` |
 
 Each frame has an id (A1, B3, C6) shown on the board, so a comment can name it. **C is chosen (PLAN D62)** and
 `C-tinted-by-book.html` with `C-complete.html` are the spec for every screen outside the reading pane; A and B are
 kept as the record. The older boards for the same screens (`Library`, `LibraryLaptop`, `Add`, `Settings`, `Resume`,
-`Appearance`) are superseded and are removed in the PR that builds the screen they covered.
+`Appearance`) were removed when S10 built the screens they covered, and the frames above are what stands in
+for them.
 
 `fonts/` holds the six bundled font files the boards use (Atkinson Hyperlegible 400 and 700, Lexend 400, 500
 and 600, Asimovian 400), so the boards open offline and need no install. They are the same files the app bundles
@@ -105,10 +98,9 @@ anything else never touches the art.
   the laptop shape has nowhere to go below it (#79). The boards are drawn at 1440; nothing is measured from
   that number.
 - **Every layout has a door to Settings.** The phone's is the bottom navigation. The iPad and the laptop draw
-  no navigation at all, so the door is a button in the library's header row, beside search and add (#78). A
-  screen nobody can open is not done, however good it looks. `LibraryLaptop.dc.html` draws it, and its still
-  is rendered from it; the iPad's library is the phone board's single column with this header in place of the
-  nav, and it still has no board of its own.
+  no bottom navigation, so the door is a button in the library's header row, beside search and add (#78), or
+  the rail on a laptop (frames C3 and C15, the iPad in C17). A screen nobody can open is not done, however good
+  it looks.
 - **Placeholders.** The sample book is Moby-Dick (public domain). Titles, durations and percentages
   in the library are made up. The typeface choices on the Appearance board are not final.
 

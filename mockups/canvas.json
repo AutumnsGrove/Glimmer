@@ -31,27 +31,6 @@
    "h": 844,
    "title": "Voice picker, phone"
   },
-  "Library.dc.html": {
-   "x": 1410,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "Library, phone"
-  },
-  "Add.dc.html": {
-   "x": 1880,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "Add a thing, phone"
-  },
-  "Resume.dc.html": {
-   "x": 2350,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "Resume prompt, phone"
-  },
   "iPad.dc.html": {
    "x": 0,
    "y": 1140,
@@ -72,21 +51,6 @@
    "w": 1440,
    "h": 900,
    "title": "Reading, laptop"
-  },
-  "LibraryLaptop.dc.html": {
-   "x": 1520,
-   "y": 2440,
-   "w": 1440,
-   "h": 900,
-   "title": "Library, laptop"
-  },
-  "Appearance.dc.html": {
-   "x": 3184,
-   "y": 1140,
-   "w": 390,
-   "h": 844,
-   "title": "Appearance, phone",
-   "is_interactive": true
   },
   "Annotate.dc.html": {
    "x": 2820,
@@ -116,13 +80,6 @@
    "h": 900,
    "title": "Marks on a laptop"
   },
-  "Settings.dc.html": {
-   "x": 4230,
-   "y": 0,
-   "w": 390,
-   "h": 844,
-   "title": "Settings, phone"
-  },
   "Book.dc.html": {
    "x": 4700,
    "y": 0,
@@ -149,18 +106,12 @@
   "Main.dc.html",
   "Focus.dc.html",
   "Voice.dc.html",
-  "Library.dc.html",
-  "Add.dc.html",
-  "Resume.dc.html",
   "iPad.dc.html",
   "Highlight.dc.html",
   "Laptop.dc.html",
-  "LibraryLaptop.dc.html",
-  "Appearance.dc.html",
   "Annotate.dc.html",
   "Note.dc.html",
   "Marks.dc.html",
-  "Settings.dc.html",
   "Book.dc.html",
   "BookNarrating.dc.html",
   "BookFresh.dc.html",
@@ -191,7 +142,7 @@
   "n1": {
    "x": 0,
    "y": -120,
-   "text": "Dark only. Atkinson Hyperlegible to read, Lexend for the interface, Asimovian as an occasional accent. Pick the pill color on the Appearance board.",
+   "text": "Dark only. Atkinson Hyperlegible to read, Lexend for the interface, Asimovian as an occasional accent. Pick the pill color on the Appearance sheet (C13).",
    "w": 420
   }
  },
