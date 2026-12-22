@@ -17,7 +17,7 @@
   --edge: oklch(1 0 0 / 0.07);
   --text: oklch(0.955 0.01 295);
   --text-2: oklch(0.77 0.022 295);
-  --text-3: oklch(0.6 0.026 295);
+  --text-3: oklch(0.7 0.026 295);
 
   /* Chalk is every primary action that is not the voice (DESIGN.md 2). */
   --chalk: oklch(0.94 0.01 295);

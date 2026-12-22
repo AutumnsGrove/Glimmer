@@ -197,6 +197,9 @@
 
   .tabs {
     display: flex;
+    /* Three across in the 280 px rail at the design size, folding to two rows at 200% text rather than
+       clipping the Book tab against the rail's edge. */
+    flex-wrap: wrap;
     gap: 0.25rem;
     padding: 0.25rem;
     background: var(--raised);
@@ -205,7 +208,7 @@
   }
 
   .tabs button {
-    flex: 1;
+    flex: 1 1 auto;
     display: flex;
     align-items: center;
     justify-content: center;

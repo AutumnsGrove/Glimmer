@@ -52,7 +52,9 @@
 
   <section>
     <p class="label" id="voice-label">Voice</p>
-    <button class="voice" onclick={onvoice} aria-label={`Voice, ${voice.name}. Press to change.`}>
+    <!-- The visible text is the name (WCAG 2.5.3): the letter disc is aria-hidden, so an aria-label would have
+         to repeat the name, detail and Change to match what is on screen. The section's label describes it. -->
+    <button class="voice" onclick={onvoice} aria-describedby="voice-label">
       <span class="letter" aria-hidden="true">{voice.name.slice(0, 1)}</span>
       <span class="who">
         <span class="name">{voice.name}{player.switchingTo ? '…' : ''}</span>
@@ -77,6 +79,7 @@
     position: sticky;
     top: 0;
     height: 100dvh;
+    min-width: 0;
     display: grid;
     gap: 1.25rem;
     align-content: start;
@@ -125,8 +128,10 @@
   }
 
   .rates {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    display: flex;
+    /* Six across at the design size; at 200% text the row folds rather than pushing the panel past the edge,
+       and each rate stays as wide as its own label so the numbers never overlap. */
+    flex-wrap: wrap;
     gap: 2px;
     padding: 4px;
     border-radius: 0.75rem;
@@ -134,6 +139,7 @@
   }
 
   .rates button {
+    flex: 0 0 auto;
     min-width: var(--target);
     min-height: var(--target);
     border: 0;
@@ -151,6 +157,7 @@
 
   .voice {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.75rem;
     padding: 0.75rem;
