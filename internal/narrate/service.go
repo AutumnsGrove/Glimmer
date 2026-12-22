@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -23,6 +24,13 @@ import (
 type Speaker interface {
 	Speak(ctx context.Context, req voice.Request) (voice.Result, error)
 	Serves(model string) bool
+}
+
+// Fetcher is the vault as the pipeline sees it: the read-only view of the audio bucket that brings a cold
+// recording back when the working set on this box has evicted it (PLAN.md, "The vault"). *vault.Client is one;
+// a test passes a fake, and nil means no vault is configured.
+type Fetcher interface {
+	Fetch(ctx context.Context, key string) (io.ReadCloser, error)
 }
 
 // Concurrency is the intake's "two jobs at once": a phone reading while the laptop queues.
@@ -51,6 +59,9 @@ const (
 type Config struct {
 	Store   *store.Store
 	Speaker Speaker
+	// Vault is the read-only view of the audio bucket. Nil when none is configured: a missing recording is then
+	// the 503 it has always been, and nothing tries to fetch it.
+	Vault   Fetcher
 	DataDir string
 	Logger  *slog.Logger
 	// Now and NewID are seams for tests. The zero values are the clock and crypto/rand.

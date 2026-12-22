@@ -11,8 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/vault"
 )
 
 // keepAssemblies is how many cached files of one chapter survive a new build. A chapter that is still being
@@ -24,11 +26,19 @@ var (
 	// ErrMixedFormats is a chapter whose segments cannot be appended: MP3 frame concatenation is exact only at
 	// one bitrate and sample rate (AGENTS.md, D5, D13).
 	ErrMixedFormats = errors.New("this chapter mixes audio formats and cannot be joined into one file")
-	// ErrAudioMissing is a segment whose row is there and whose file is not. It is a cache miss, never
-	// corruption, and the answer is to fetch it back from the vault, not to synthesise it again (AGENTS.md).
-	// The fetch arrives with the vault slice, so for now it is reported.
-	ErrAudioMissing = errors.New("a recording is missing from this box's disk; the vault fetch is not built yet")
+	// ErrAudioMissing is a recording whose row is there and whose file is neither on this box nor in the vault.
+	// It is a cache miss, never corruption, and the answer is to fetch it back, not to synthesise it again
+	// (AGENTS.md). The caller is told so it can retry later rather than assume the audio is gone.
+	ErrAudioMissing = errors.New("a recording is missing from this box and the vault has no copy of it")
+	// ErrVaultFetch is a cold recording the vault could not supply: no credential, a timeout or a refused
+	// request. The recording is still missing, so the client sees the same 503, and the log has the reason.
+	ErrVaultFetch = errors.New("a recording is missing from this box and could not be fetched from the vault")
 )
+
+// coldFetchTimeout bounds one fetch from the vault (PLAN.md, "The vault": bounded at 20 s). A chapter is a few
+// megabytes, so this is generous for the potato's connection and short enough that a stuck fetch fails the
+// request instead of holding it open.
+const coldFetchTimeout = 20 * time.Second
 
 // Word is one word of a chapter's timeline: byte offsets into the document text and milliseconds into the
 // chapter's audio, plus where the word lives for resume (a chunk index and the word's place in that chunk).
@@ -205,7 +215,7 @@ func (s *Service) assemble(ctx context.Context, chapter store.Chapter, segs []st
 		}
 	}
 
-	size, err := s.join(abs, segs)
+	size, err := s.join(ctx, abs, segs)
 	if err != nil {
 		return "", 0, err
 	}
@@ -216,8 +226,10 @@ func (s *Service) assemble(ctx context.Context, chapter store.Chapter, segs []st
 	return hash, size, nil
 }
 
-// join concatenates the segments' files, which is the whole of D5: no decoder, no encoder, no ffmpeg.
-func (s *Service) join(dest string, segs []store.Segment) (int, error) {
+// join concatenates the segments' files, which is the whole of D5: no decoder, no encoder, no ffmpeg. A segment
+// that is not on disk is a cache miss: it is fetched back from the vault once (PLAN.md, "The vault") and never
+// recorded again.
+func (s *Service) join(ctx context.Context, dest string, segs []store.Segment) (int, error) {
 	dir := filepath.Dir(dest)
 	if err := os.MkdirAll(dir, audioDirMode); err != nil {
 		return 0, fmt.Errorf("create %s: %w", dir, err)
@@ -240,7 +252,14 @@ func (s *Service) join(dest string, segs []store.Segment) (int, error) {
 	for _, g := range segs {
 		in, err := os.Open(filepath.Join(s.DataDir, g.AudioPath))
 		if errors.Is(err, os.ErrNotExist) {
-			return cleanup(fmt.Errorf("%w (segment %s)", ErrAudioMissing, g.ID[:12]))
+			fetched, fetchErr := s.fetchCold(ctx, g.AudioPath)
+			if fetchErr != nil {
+				return cleanup(fmt.Errorf("%w (segment %s)", fetchErr, g.ID[:12]))
+			}
+			if !fetched {
+				return cleanup(fmt.Errorf("%w (segment %s)", s.missingRecording(), g.ID[:12]))
+			}
+			in, err = os.Open(filepath.Join(s.DataDir, g.AudioPath))
 		}
 		if err != nil {
 			return cleanup(fmt.Errorf("open segment %s: %w", g.ID[:12], err))
@@ -284,17 +303,90 @@ func (s *Service) prune(ctx context.Context, chapterID string) {
 
 // OpenAudio returns the file behind a stored path, refusing anything that resolves outside the data
 // directory. The path comes from the database, which this process wrote, but a path that ever came from
-// anywhere else would be a way to read the box.
-func (s *Service) OpenAudio(rel string) (*os.File, error) {
+// anywhere else would be a way to read the box. A file under data/audio that is no longer on disk is a cache
+// miss and is fetched back from the vault; a missing assembly is not, because an assembly is a cache that the
+// next timeline request rebuilds from its segments and the bucket never held.
+func (s *Service) OpenAudio(ctx context.Context, rel string) (*os.File, error) {
 	clean := filepath.Clean(rel)
 	if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
 		return nil, fmt.Errorf("audio path %q is outside the data directory", rel)
 	}
-	f, err := os.Open(filepath.Join(s.DataDir, clean))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, ErrAudioMissing
+	path := filepath.Join(s.DataDir, clean)
+	f, err := os.Open(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		return f, err
 	}
-	return f, err
+	key := filepath.ToSlash(clean)
+	if !strings.HasPrefix(key, AudioDir+"/") {
+		return nil, fmt.Errorf("%w (%s)", ErrAudioMissing, key)
+	}
+	fetched, fetchErr := s.fetchCold(ctx, key)
+	if fetchErr != nil {
+		return nil, fetchErr
+	}
+	if !fetched {
+		return nil, fmt.Errorf("%w (%s)", s.missingRecording(), key)
+	}
+	return os.Open(path)
+}
+
+// fetchCold brings one recording from the vault into the working set. It reports false with no error when the
+// vault is off or has no such object, so every caller can answer a miss the way it already did before the vault
+// existed. A recording lands in a temp file beside its destination and is renamed into place, so a fetch that
+// fails halfway never leaves a short file that would look like a recording.
+func (s *Service) fetchCold(ctx context.Context, rel string) (bool, error) {
+	if s.Vault == nil {
+		return false, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, coldFetchTimeout)
+	defer cancel()
+	body, err := s.Vault.Fetch(ctx, filepath.ToSlash(rel))
+	if errors.Is(err, vault.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrVaultFetch, err)
+	}
+	defer func() { _ = body.Close() }()
+
+	dest := filepath.Join(s.DataDir, filepath.FromSlash(rel))
+	dir := filepath.Dir(dest)
+	if mkErr := os.MkdirAll(dir, audioDirMode); mkErr != nil {
+		return false, fmt.Errorf("create %s: %w", dir, mkErr)
+	}
+	out, err := os.CreateTemp(dir, filepath.Base(dest)+".*.tmp")
+	if err != nil {
+		return false, fmt.Errorf("create a temp file in %s: %w", dir, err)
+	}
+	tmp := out.Name()
+	n, err := io.Copy(out, body)
+	if err != nil {
+		_ = out.Close()
+		_ = os.Remove(tmp)
+		return false, fmt.Errorf("%w: copy %s: %w", ErrVaultFetch, rel, err)
+	}
+	if err := out.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return false, fmt.Errorf("write %s: %w", tmp, err)
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		_ = os.Remove(tmp)
+		return false, fmt.Errorf("move %s into place: %w", dest, err)
+	}
+	s.log().Info("fetched a cold recording from the vault", "path", rel, "bytes", n)
+	return true, nil
+}
+
+// missingRecording is the miss the caller reports: a recording that is not on the box and that no vault could
+// supply, with the one sentence that says which of the two it was.
+func (s *Service) missingRecording() error {
+	if s.Vault == nil {
+		return fmt.Errorf("%w; no vault is configured to fetch it (%s)", ErrAudioMissing, vault.EnvURL)
+	}
+	return ErrAudioMissing
 }
 
 // Narration is how much of a whole document has a recording in one voice, for a library row.

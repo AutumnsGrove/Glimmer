@@ -284,3 +284,41 @@ func TestNoVoiceBoxIsAWarningNotAFailure(t *testing.T) {
 		}
 	}
 }
+
+// TestTheVaultIsOneLineNotThree: the read-only vault token is three names that only mean anything together, so
+// the report says whether the fetch is on, off, or half-written, and never prints a value.
+func TestTheVaultIsOneLineNotThree(t *testing.T) {
+	dir := newInstall(t)
+	const secret = "vault-secret-do-not-print-1234"
+	base := map[string]string{"GLIMMER_TTS_URL": "https://voicebox.invalid:8880"}
+
+	off := run(t, doctor.Options{Version: "dev", DataDir: dir, MinFreeBytes: 1, Env: base})
+	if c := byName(t, off, "config"); c.Status != doctor.OK || !strings.Contains(c.Detail, "vault off") {
+		t.Errorf("with no vault set, config is %s and %q, want ok and 'vault off'", c.Status, c.Detail)
+	}
+
+	on := map[string]string{
+		"GLIMMER_TTS_URL":      base["GLIMMER_TTS_URL"],
+		"GLIMMER_VAULT_URL":    "https://account.r2.cloudflarestorage.com",
+		"GLIMMER_VAULT_KEY_ID": "key-id",
+		"GLIMMER_VAULT_SECRET": secret,
+	}
+	checks := run(t, doctor.Options{Version: "dev", DataDir: dir, MinFreeBytes: 1, Env: on})
+	if c := byName(t, checks, "config"); c.Status != doctor.OK || !strings.Contains(c.Detail, "vault present") {
+		t.Errorf("with the vault set, config is %s and %q, want ok and 'vault present'", c.Status, c.Detail)
+	}
+	if strings.Contains(doctor.Report("dev", dir, checks), secret) {
+		t.Fatal("the report printed the vault secret")
+	}
+
+	half := run(t, doctor.Options{
+		Version: "dev", DataDir: dir, MinFreeBytes: 1,
+		Env: map[string]string{
+			"GLIMMER_TTS_URL":   base["GLIMMER_TTS_URL"],
+			"GLIMMER_VAULT_URL": "https://account.r2.cloudflarestorage.com",
+		},
+	})
+	if c := byName(t, half, "config"); c.Status != doctor.Warn || !strings.Contains(c.Detail, "vault half-configured") {
+		t.Errorf("with half the vault set, config is %s and %q, want warn and 'vault half-configured'", c.Status, c.Detail)
+	}
+}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/AutumnsGrove/glimmer/internal/human"
 	"github.com/AutumnsGrove/glimmer/internal/store"
+	"github.com/AutumnsGrove/glimmer/internal/vault"
 )
 
 // Status is the outcome of one check. Fail is the only one that changes the exit code; a warning is something
@@ -314,7 +315,33 @@ func checkConfig(env map[string]string) Check {
 			parts = append(parts, name+" present")
 		}
 	}
+	parts = append(parts, vaultDetail(env, &status))
 	return Check{Name: "config", Status: status, Detail: strings.Join(parts, "; ")}
+}
+
+// vaultDetail reports the read-only vault fetch (D63) as one line rather than a line per variable: three names
+// that only mean anything together would otherwise fill the report with "missing" when the feature is simply
+// off, which is the normal state. A half-written set is a warning, because the fetch is off and the operator
+// clearly meant it to be on.
+func vaultDetail(env map[string]string, status *Status) string {
+	names := []string{vault.EnvURL, vault.EnvKeyID, vault.EnvSecret}
+	set := 0
+	for _, name := range names {
+		if strings.TrimSpace(env[name]) != "" {
+			set++
+		}
+	}
+	switch set {
+	case 0:
+		return "vault off (optional: a cold recording is not fetched from R2)"
+	case len(names):
+		return "vault present (cold recordings are fetched from R2)"
+	default:
+		if *status == OK {
+			*status = Warn
+		}
+		return "vault half-configured: set " + strings.Join(names, ", ") + " together, or leave all three blank"
+	}
 }
 
 // tokenNames finds the per-consumer bearer tokens, which are named per consumer and cannot be listed as

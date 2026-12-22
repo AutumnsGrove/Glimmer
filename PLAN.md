@@ -11,9 +11,9 @@ and 1440. S3, the library, and S7, annotations, are done. S2, ingest, has txt, m
 Go; only OmniParser's golden fixtures are uncollected. S4, the voice box, has both boxes in the chain, the
 paid fallback and parts for long chapters, live entry health, an explicit paid route and fresh re-narrates;
 its failover drill and catalogue editor are parked for later. S10, the chrome redesign, is done and audited
-(D62); S6's remaining consumers, Polaris and the notebook app, are next, then S5, the vault, which has not
-started. S8 is an idea, and S9's spike is done with its design next. The plan is still the source of truth for
-**what** and **why**.
+(D62); S5, the vault, is under way with the app's cold fetch in (D63), and its working-set cap is the rest of it.
+S6's remaining consumers, Polaris and the notebook app, follow. S8 is an idea, and S9's spike is done with its
+design next. The plan is still the source of truth for **what** and **why**.
 **Repo:** [github.com/AutumnsGrove/glimmer](https://github.com/AutumnsGrove/glimmer), public, MIT
 **Port:** 8900, reserved 2026-12-07. Loopback only; `tailscale serve` is the only way in.
 **Box doc:** [homelab/docs/glimmer.md](https://github.com/AutumnsGrove/homelab/blob/main/docs/glimmer.md)
@@ -505,7 +505,7 @@ right. So a one-day spike proves the feeling, then the plumbing lands, then the 
 | S4 | Voice box | The voice box (built, `voicebox/`) deployed to the Air and the mini, catalogue editor, circuit breaker, re-narrate a chapter | both boxes deployed and in the chain (`GLIMMER_TTS_URL=<Air>,<mini>`); the paid fallback is a chapter-granularity entry when `GLIMMER_OPENROUTER_KEY` is set (D35), and the parts for chapters past its context are in (D15, D35: migration 0005, shipped parts with one timeline); measurement and wiring are in `docs/spikes/2026-12-11-mini-voicebox.md`; the catalogue reports live entry health from a probe (#115); the paid entry has its own 3 s probe deadline, and a voice a box lacks cached falls through to the next entry (D54); a narration can ask for the paid voice explicitly (`route: paid`, D55); re-narrating a chapter records a fresh take and commits it whole (D56). Parked for later: the failover drill and the catalogue editor |
 | S6 | A consumer | Headless read-along in host-owned readers (Harbor, the notebook, Polaris): Glimmer supplies audio, timings and word highlight, hosts keep their own UI; bearer-token door; shared narration memory with separate databases | under way: the bearer door (`D59`), Harbor's Listen reader (#165), the shared read-along client package (`D60`) and Harbor's switch to it (Harbor #170) are in and live-verified; Polaris and the notebook app are next, after the chrome redesign |
 | S10 | The chrome | Everything outside the reading pane redrawn: the shelf, settings, shell and every sheet, in direction C (D62). The player is not touched | done: product and design context (`PRODUCT.md`, `DESIGN.md`) and the boards (`mockups/directions/`, D62), then one pull request each: `origin` on documents (#128), tokens and the shell (#129), the tinted shelf (#130), settings (#131), every sheet one anatomy (#132); the six superseded boards retired and the C stills re-rendered, and the audit: every redrawn screen and sheet at 390, 1024 and 1440, axe with no serious or critical violations, the 44 px sweep, 320 px and 200% text with nothing clipped, overlapped or off-screen, visible focus rings, reduced motion, and the copy rules read through. Quiet Text (`--text-3`) moved to `oklch(0.7 0.026 295)` to clear 4.5:1 on Lift |
-| S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | not started; moved after S6 (D57) |
+| S5 | The vault | content-addressed segments, R2 as authority, cold fetch, nightly sync, restore drill, per-chapter rendition history | under way: the nightly backup, the restore drill and per-chapter takes were in earlier slices (D56); the app's cold fetch is in (D63), a recording the working set has evicted is fetched from R2 with the app's own read-only token (`GLIMMER_VAULT_*`), bounded at 20 s and never a second synthesis. Still to build: the working-set cap (evict by `last_played_at`, 8 GiB, never the open document) |
 | R | Release | `v1.0.0` on a green main, notes, digest | not started |
 | P | Polish | runbook, papercuts, remove scratch installs | not started |
 
@@ -1490,3 +1490,30 @@ steps and a top-edge highlight, still dark only; the colour comes from the docum
 - **Build order.** `origin`, then tokens and the shell, the shelf, settings, and the sheets, one pull request
   each, each changing its boards in the same PR (D26). A and B stay on the shelf of `mockups/directions/` as the
   record of what was not chosen.
+
+**D63 — The app fetches a cold recording from R2 over the S3 API, with its own read-only token.** Settled
+2026-12-22, the first piece of S5. A recording the database points at and the working set has evicted is a cache
+miss (AGENTS.md), and the first answer to a miss is the vault, never a second synthesis.
+
+- **A second, read-only credential, in the app's own environment.** D22 kept the backup's rclone keys on the
+  host; the app gets its own read-only view of `glimmer-backups` minted with `cf` (docs/BACKUP.md §2), set as
+  `GLIMMER_VAULT_URL` (the S3 endpoint), `GLIMMER_VAULT_KEY_ID` and `GLIMMER_VAULT_SECRET`, with
+  `GLIMMER_VAULT_BUCKET` optional and defaulting to the backup bucket. All three set turns the fetch on; all
+  three blank leaves it off, which is the normal state; half a set is a warning and the fetch stays off, so a
+  typo cannot stop the library from opening. The values are never logged, and `doctor` reports the trio as one
+  line (`vault present`, `vault off`, `vault half-configured`).
+- **A bodyless signed GET, signed by hand.** SigV4 in the standard library rather than an S3 SDK: the only
+  request the app ever makes is one GET of one object by key (`audio/<xx>/<hash>.mp3` for a segment,
+  `audio/renditions/<hash>.mp3` for a paid take), signed with the host, `x-amz-date` and the empty-body hash,
+  region `auto`, service `s3`. The signer reproduces AWS's published S3 GET Object signature; the test pins a
+  synthetic vector computed independently so no AWS-shaped key id sits in the repository.
+- **Where a miss is noticed.** Two places: joining a chapter from segments (`internal/narrate.join`, when a
+  segment file is not on disk) and serving any audio URL (`OpenAudio`, which covers a missing paid take as well
+  as a segment). An assembly under `data/assemblies/` is never fetched: the bucket never held one, and the next
+  timeline request rebuilds it from its segments.
+- **Bounded, atomic, and honest when it fails.** One fetch is bounded at 20 s, lands in a temp file beside its
+  destination and is renamed into place, so a half-written download never looks like a recording. A 404 is
+  reported as the same missing recording the box reported before; a timeout, a 403 or a 5xx is the same 503 to
+  the client with the reason in the log. The fetch never triggers a synthesis.
+- **Not in this decision.** The working-set cap (evict by `last_played_at`, 8 GiB, never the open document) is
+  still to build, and should only evict what the vault can answer for.

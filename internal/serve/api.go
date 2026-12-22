@@ -233,7 +233,7 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 		// The request was for a job that has already finished, which is a state the client can see rather than a
 		// failure: it asks again with a fresh job or not at all.
 		writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, narrate.ErrAudioMissing), errors.Is(err, voice.ErrNoVoice):
+	case errors.Is(err, narrate.ErrAudioMissing), errors.Is(err, narrate.ErrVaultFetch), errors.Is(err, voice.ErrNoVoice):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 	case r.Context().Err() != nil:
 		// The client went away. There is nobody to tell.
@@ -1234,7 +1234,7 @@ func (a *API) segmentAudio(w http.ResponseWriter, r *http.Request) {
 // (PLAN.md, "Playback"). The name in the URL is a content hash, so the file behind it never changes and the
 // browser may keep it; "private" because it is behind a login and no shared cache should hold it.
 func (a *API) serveAudio(w http.ResponseWriter, r *http.Request, rel string) {
-	f, err := a.Narrate.OpenAudio(rel)
+	f, err := a.Narrate.OpenAudio(r.Context(), rel)
 	if err != nil {
 		a.fail(w, r, err)
 		return

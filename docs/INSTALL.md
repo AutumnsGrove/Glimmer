@@ -137,11 +137,14 @@ GLIMMER_OPENROUTER_KEY=
 GLIMMER_TTS_URL=
 GLIMMER_TTS_KEY=
 GLIMMER_TOKEN_<CONSUMER>=
+GLIMMER_VAULT_URL=
+GLIMMER_VAULT_KEY_ID=
+GLIMMER_VAULT_SECRET=
 ```
 
 Each slice adds a variable to `docker-compose.yml` in the same commit that first reads it, so the
 container holds exactly what the binary uses. Today that is `GLIMMER_TTS_URL`, `GLIMMER_TTS_KEY`,
-`GLIMMER_OPENROUTER_KEY`, `GLIMMER_TOKEN_HARBOR` and `GLIMMER_SIGNAL_DIR`:
+`GLIMMER_OPENROUTER_KEY`, `GLIMMER_TOKEN_HARBOR`, the `GLIMMER_VAULT_*` trio and `GLIMMER_SIGNAL_DIR`:
 
 - `GLIMMER_TTS_URL` is the voice boxes in the order they are tried, one address or several separated by
   commas, for example `https://autumns-macbook-air-2.taild95077.ts.net:8880,https://mini.taild95077.ts.net:8880`.
@@ -158,6 +161,13 @@ container holds exactly what the binary uses. Today that is `GLIMMER_TTS_URL`, `
   plaintext after that; the logs name the consumer, never the token. A blank value is not a token. Revoking
   is one command: blank the line in `~/Glimmer/.env` and recreate the container
   (`docker compose up -d --force-recreate` in `~/Glimmer`), after which the old value opens nothing.
+- `GLIMMER_VAULT_URL`, `GLIMMER_VAULT_KEY_ID` and `GLIMMER_VAULT_SECRET` are the app's own read-only view of
+  the audio bucket in R2 (`D63`, `docs/BACKUP.md` §2). They are optional and only work as a trio: with all three
+  set, a recording the working set has evicted is fetched back from the vault when a chapter needs it; with all
+  three blank the fetch is off and a missing recording is the 503 it has always been. `GLIMMER_VAULT_URL` is the
+  S3 endpoint (`https://<account id>.r2.cloudflarestorage.com`), and `GLIMMER_VAULT_BUCKET` is optional and
+  defaults to `glimmer-backups`. Half a set is a warning and the fetch stays off, so a typo cannot stop the
+  library from opening.
 - `GLIMMER_SIGNAL_DIR` is the folder shared with the update watcher (`D20`, `D42`). `docker-compose.yml` sets it
   to `/update-signal` and mounts the host's `~/Glimmer/update-signal` there, writable while the rest of the
   container stays read-only. It is not a `.env` secret; leave it alone unless the install moved.

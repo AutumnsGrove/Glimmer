@@ -25,6 +25,7 @@ import (
 	"github.com/AutumnsGrove/glimmer/internal/serve"
 	"github.com/AutumnsGrove/glimmer/internal/store"
 	"github.com/AutumnsGrove/glimmer/internal/update"
+	"github.com/AutumnsGrove/glimmer/internal/vault"
 	"github.com/AutumnsGrove/glimmer/internal/version"
 	"github.com/AutumnsGrove/glimmer/internal/voice"
 )
@@ -220,7 +221,19 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 	if chain.CanSpeakChapter(narrate.DefaultModel) {
 		logger.Info("the paid fallback is in the chain, for when both voice boxes are asleep")
 	}
-	svc := narrate.New(narrate.Config{Store: db, Speaker: chain, DataDir: dataDir, Logger: logger})
+	// The read-only view of the audio vault (D63). It is optional: without it a recording the working set has
+	// evicted is the 503 it has always been, and nothing tries to reach the bucket. A half-written set of lines
+	// is a warning and the fetch stays off, so a typo cannot stop the library from opening.
+	var fetcher narrate.Fetcher
+	vaultClient, vaultErr := vault.FromEnv(environ())
+	if vaultErr != nil {
+		logger.Warn("the vault fetch is off", "error", vaultErr)
+	}
+	if vaultClient != nil {
+		logger.Info("the vault is configured: a cold recording is fetched from R2", "bucket", vaultClient.Bucket())
+		fetcher = vaultClient
+	}
+	svc := narrate.New(narrate.Config{Store: db, Speaker: chain, Vault: fetcher, DataDir: dataDir, Logger: logger})
 	// The update handshake is the app's half of D20: a folder shared with the host watcher, empty on a
 	// checkout, mounted at /update-signal in the container (D42).
 	signalDir := strings.TrimSpace(os.Getenv("GLIMMER_SIGNAL_DIR"))
