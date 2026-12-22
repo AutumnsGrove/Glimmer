@@ -15,6 +15,12 @@ services:
     image: ${GLIMMER_IMAGE:-ghcr.io/autumnsgrove/glimmer:latest}
     restart: unless-stopped
     network_mode: host
+    # House standard 2.17 (issue #125): a 2 GB board cannot absorb a runaway container, so the service is
+    # capped instead of being allowed to take the potato down with it. The measured idle baseline is 16.8 MiB
+    # (homelab/docs/glimmer.md); 256 MiB leaves room for narration and a TTS request, and the swap cap is
+    # separate so a leak dies rather than thrashing. Re-measure after a real narration peak before tuning.
+    mem_limit: 256m
+    memswap_limit: 384m
     # Runs as the same user that owns ./data on the host, so the database and audio are hers, not root's.
     user: "${GLIMMER_UID:-1000}:${GLIMMER_GID:-1000}"
     environment:

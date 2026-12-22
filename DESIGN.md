@@ -9,7 +9,7 @@ colors:
   line: "oklch(0.45 0.03 295 / 0.3)"
   text: "oklch(0.955 0.01 295)"
   text-2: "oklch(0.77 0.022 295)"
-  text-3: "oklch(0.6 0.026 295)"
+  text-3: "oklch(0.7 0.026 295)"
   chalk: "oklch(0.94 0.01 295)"
   chalk-ink: "oklch(0.2 0.02 295)"
   pill: "oklch(0.82 0.15 80)"
@@ -157,8 +157,9 @@ A violet-navy night with four steps of depth, chalk for action, and colour only 
 - **Panel** (`oklch(0.225 0.035 295)`), **Raised** (`oklch(0.275 0.04 295)`), **Lift** (`oklch(0.325 0.045 295)`):
   cards and fields, then sheets and the nav, then selected states. The boards draw these a hair darker; the build
   keeps the app's existing `--bg`, `--panel` and `--raised`, and adds one step.
-- **Page Text** (`oklch(0.955 0.01 295)`), **Soft Text** (`oklch(0.77 0.022 295)`), **Quiet Text** (`oklch(0.6
-  0.026 295)`): the three text ranks.
+- **Page Text** (`oklch(0.955 0.01 295)`), **Soft Text** (`oklch(0.77 0.022 295)`), **Quiet Text** (`oklch(0.7
+  0.026 295)`): the three text ranks. Quiet Text carries small labels and metadata, so it is set to clear
+  4.5:1 on the lightest step it sits on, Lift (4.69:1), not only on the ground.
 - **Hairline** (`oklch(0.45 0.03 295 / 0.3)`): dividers and outlines.
 - **Sentence Band** (`oklch(0.31 0.05 75)`) and **Already Read** (`oklch(0.25 0.04 295)`): the highlight's other
   two states, written out. **Danger** (`oklch(0.77 0.13 25)`), and **Danger Fill** (`oklch(0.74 0.15 25)`) for the

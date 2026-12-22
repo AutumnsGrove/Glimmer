@@ -610,9 +610,12 @@
 
   .top {
     display: flex;
+    /* min-height, not height: at 200% text the heading and the buttons no longer share one line and the row
+       grows rather than letting the Add button slip behind the panel. */
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.375rem;
-    height: 3.5rem;
+    min-height: 3.5rem;
   }
 
   h1 {
@@ -698,6 +701,7 @@
 
   .search-field {
     width: 15.625rem;
+    max-width: 100%;
     height: var(--target);
     display: flex;
     align-items: center;
@@ -708,6 +712,12 @@
     box-shadow: inset 0 0 0 1px var(--line);
     color: var(--text-3);
     font-size: 0.875rem;
+  }
+
+  /* The input draws no outline of its own, so the field wears the ring the rest of the app shows (app.css). */
+  .search-field:focus-within {
+    outline: 2px solid var(--pill);
+    outline-offset: 3px;
   }
 
   .search-field :global(svg) {
@@ -857,9 +867,12 @@
 
   .sh {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
-    height: var(--target);
+    gap: 0.25rem 0.5rem;
+    /* At 200% text the title, count and status filter no longer share one line, so the row grows instead of
+       pushing the filter past the edge of the screen. */
+    min-height: var(--target);
     margin: 1.375rem 0 0.375rem;
   }
 
@@ -1182,7 +1195,9 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Two across at the design size and one across at 200% text, where a 9 rem card no longer holds a
+       two-line title inside its cover. The minimum is in rem so the cards grow with the text. */
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
     gap: 1.25rem 1rem;
   }
 
@@ -1421,7 +1436,7 @@
   }
 
   .ipad .top {
-    height: 4rem;
+    min-height: 4rem;
   }
 
   .ipad h1 {
@@ -1435,12 +1450,12 @@
   }
 
   .ipad .grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
     gap: 1.625rem 1.125rem;
   }
 
   .ipad .sk-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
   }
 
   .ipad .sh {
@@ -1453,7 +1468,9 @@
     max-width: none;
     padding: 0;
     gap: 0;
-    grid-template-columns: minmax(0, 1fr) 25rem;
+    /* The detail panel is physical chrome, like the rail: in px it keeps its 400 px at 200% text instead of
+       doubling to 800 and crushing the shelf beside it. */
+    grid-template-columns: minmax(0, 1fr) 400px;
     align-content: stretch;
   }
 
@@ -1482,12 +1499,12 @@
   }
 
   .laptop .grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
     gap: 1.625rem 1.125rem;
   }
 
   .laptop .sk-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   }
 
   .laptop .card.on :global(.cover) {
