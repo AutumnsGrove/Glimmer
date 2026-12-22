@@ -1500,9 +1500,9 @@ miss (AGENTS.md), and the first answer to a miss is the vault, never a second sy
   `GLIMMER_VAULT_URL` (the S3 endpoint), `GLIMMER_VAULT_KEY_ID` and `GLIMMER_VAULT_SECRET`, with
   `GLIMMER_VAULT_BUCKET` optional and defaulting to the backup bucket. All three set turns the fetch on; all
   three blank leaves it off, which is the normal state; half a set is a warning and the fetch stays off, so a
-  typo cannot stop the library from opening. The values are never logged, and `doctor` reports the trio as one
-  line by asking `vault.FromEnv` the same question the binary does (`vault present`, `vault off`, or
-  `vault misconfigured` for half a trio or a URL that is not https).
+  typo cannot stop the library from opening. The values are never logged or echoed in an error, and `doctor`
+  reports the trio as one line by asking `vault.FromEnv` the same question the binary does (`vault present`,
+  `vault off`, or `vault misconfigured` for half a trio or a URL that is not https).
 - **A bodyless signed GET, signed by hand.** SigV4 in the standard library rather than an S3 SDK: the only
   request the app ever makes is one GET of one object by key (`audio/<xx>/<hash>.mp3` for a segment,
   `audio/renditions/<hash>.mp3` for a paid take), signed with the host, `x-amz-date` and the empty-body hash,
@@ -1514,8 +1514,9 @@ miss (AGENTS.md), and the first answer to a miss is the vault, never a second sy
   timeline request rebuilds it from its segments.
 - **Bounded, atomic, and honest when it fails.** One fetch is bounded at 20 s, lands in a temp file beside its
   destination and is renamed into place, so a half-written download never looks like a recording; a temp a
-  killed process left behind is swept at startup, the audio tree as well as the assemblies cache, because the
-  nightly backup copies the audio tree and would otherwise upload it to the vault for ever. A 404 is reported as
+  killed process left behind is swept at startup before any listener opens (`SweepTemps`), the audio tree as
+  well as the assemblies cache, because the nightly backup copies the audio tree and would otherwise upload it
+  to the vault for ever. A 404 is reported as
   the same missing recording the box reported before; a timeout, a 403 or a 5xx is the same 503 to the client
   with the reason in the log and none of it in the response. The fetch never triggers a synthesis.
 - **Not in this decision.** The working-set cap (evict by `last_played_at`, 8 GiB, never the open document) is

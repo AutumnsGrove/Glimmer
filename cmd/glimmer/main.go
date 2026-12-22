@@ -234,6 +234,9 @@ func serveUntilInterrupted(addr, dataDir string, stderr io.Writer) error {
 		fetcher = vaultClient
 	}
 	svc := narrate.New(narrate.Config{Store: db, Speaker: chain, Vault: fetcher, DataDir: dataDir, Logger: logger})
+	// Half-written temps from a killed process go now, while nothing else can be writing: a request arriving
+	// after the listeners open is also writing temps under the same trees.
+	svc.SweepTemps()
 	// The update handshake is the app's half of D20: a folder shared with the host watcher, empty on a
 	// checkout, mounted at /update-signal in the container (D42).
 	signalDir := strings.TrimSpace(os.Getenv("GLIMMER_SIGNAL_DIR"))

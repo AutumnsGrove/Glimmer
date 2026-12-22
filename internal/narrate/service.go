@@ -130,7 +130,6 @@ func (s *Service) Run(ctx context.Context) error {
 	if n > 0 {
 		s.log().Info("requeued jobs a previous run left running", "jobs", n)
 	}
-	s.sweepTemps()
 
 	var wg sync.WaitGroup
 	for range Concurrency {
@@ -140,13 +139,15 @@ func (s *Service) Run(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// sweepTemps removes the temp files a previous process left half-written, under the assemblies cache and the
+// SweepTemps removes the temp files a previous process left half-written, under the assemblies cache and the
 // audio tree both. Each join and each cold fetch builds its own temp beside its destination so two requests
 // cannot collide on one, which also means a process killed mid-write (every update sends SIGTERM) leaves its
 // temp behind. A temp under data/audio is the worse of the two: the nightly backup copies that tree to the
-// vault, where audio is never pruned, so it would be uploaded and kept forever. Only one process writes to the
-// data directory, so anything here at startup is a leftover rather than a write in progress.
-func (s *Service) sweepTemps() {
+// vault, where audio is never pruned, so it would be uploaded and kept forever.
+//
+// Call it once at startup, before any listener opens: a request in flight is also writing temps under these
+// trees, and sweeping one of those would fail the request that owns it.
+func (s *Service) SweepTemps() {
 	removed := 0
 	for _, sub := range []string{AssemblyDir, AudioDir} {
 		dir := filepath.Join(s.DataDir, sub)

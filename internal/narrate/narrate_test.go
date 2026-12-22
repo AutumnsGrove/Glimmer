@@ -638,7 +638,7 @@ func TestAJobCountsARepeatedSentenceAtEachPlaceItAppears(t *testing.T) {
 	}
 }
 
-func TestAStartSweepsHalfWrittenAudioAndNothingElse(t *testing.T) {
+func TestStartupSweepsHalfWrittenAudioAndNothingElse(t *testing.T) {
 	r := newRig(t)
 	// What a process killed mid-join or mid-fetch leaves: the name os.CreateTemp made for that write. The audio
 	// tree matters most, because the nightly backup copies it to the vault, where nothing is ever pruned.
@@ -666,7 +666,8 @@ func TestAStartSweepsHalfWrittenAudioAndNothingElse(t *testing.T) {
 		}
 	}
 
-	r.start(t)
+	// What main does before it opens a listener.
+	r.svc.SweepTemps()
 
 	deadline := time.Now().Add(5 * time.Second)
 	for _, path := range left {

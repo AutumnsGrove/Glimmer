@@ -74,7 +74,9 @@ func FromEnv(env map[string]string) (*Client, error) {
 	}
 	u, err := url.Parse(strings.TrimRight(rawURL, "/"))
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("%s: want https://<account id>.r2.cloudflarestorage.com, got %q", EnvURL, rawURL)
+		// The value is not echoed: a URL can carry userinfo or a query token, and this error reaches the log and
+		// doctor's report, neither of which may print a value (docs/STANDARDS.md 6).
+		return nil, fmt.Errorf("%s is not an https:// R2 endpoint (want https://<account id>.r2.cloudflarestorage.com)", EnvURL)
 	}
 	return &Client{base: u, bucket: bucket, keyID: keyID, secret: secret, http: &http.Client{}, now: time.Now}, nil
 }

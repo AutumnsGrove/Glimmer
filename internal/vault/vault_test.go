@@ -197,6 +197,8 @@ func TestFromEnv(t *testing.T) {
 	bad := map[string]string{EnvURL: "http://account.r2.cloudflarestorage.com", EnvKeyID: "k", EnvSecret: "s"}
 	if c, err := FromEnv(bad); err == nil || c != nil {
 		t.Errorf("FromEnv(http) = %v, %v, want an error and no client", c, err)
+	} else if strings.Contains(err.Error(), "account.r2.cloudflarestorage.com") {
+		t.Errorf("the error echoed the configured URL: %v", err)
 	}
 }
 

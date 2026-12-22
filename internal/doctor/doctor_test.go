@@ -323,9 +323,11 @@ func TestTheVaultIsOneLineNotThree(t *testing.T) {
 	}
 
 	// A full trio the binary would refuse at startup is not "present": doctor asks the same question main does.
+	// The refused value can carry userinfo or a query token, so it must not come back out in the report.
+	const badValue = "http://user:pw@account.r2.cloudflarestorage.com/?token=do-not-print"
 	badURL := map[string]string{
 		"GLIMMER_TTS_URL":      base["GLIMMER_TTS_URL"],
-		"GLIMMER_VAULT_URL":    "http://account.r2.cloudflarestorage.com",
+		"GLIMMER_VAULT_URL":    badValue,
 		"GLIMMER_VAULT_KEY_ID": "key-id",
 		"GLIMMER_VAULT_SECRET": secret,
 	}
@@ -335,5 +337,10 @@ func TestTheVaultIsOneLineNotThree(t *testing.T) {
 	}
 	if strings.Contains(byName(t, checks, "config").Detail, "vault present") {
 		t.Error("doctor said the vault fetch is on for a URL the binary refuses")
+	}
+	for _, leaked := range []string{badValue, "account.r2.cloudflarestorage.com", "do-not-print", "user:pw"} {
+		if strings.Contains(doctor.Report("dev", dir, checks), leaked) {
+			t.Errorf("the report printed part of the refused URL: %q", leaked)
+		}
 	}
 }
