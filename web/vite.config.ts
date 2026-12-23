@@ -1,6 +1,10 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import adapter from '@sveltejs/adapter-static';
 import { defineConfig } from 'vite';
+import { buildRevision } from '@autumnsgrove/shell/node';
+import { fileURLToPath } from 'node:url';
+
+const webRoot = fileURLToPath(new URL('.', import.meta.url));
 
 // In production `tailscale serve` sets Tailscale-User-Login and the Go binary serves the app and the API from
 // one origin. The dev server is a second origin with no such proxy, so it forwards the service's paths to a
@@ -19,6 +23,10 @@ export default defineConfig(async () => ({
   build: { assetsInlineLimit: 0 },
   plugins: [
     await sveltekit({
+      // Pinned to the house digest of the build's sources (src/, static/, config and lockfile), so two builds
+      // from the same source are byte-identical, the cache turns over exactly when the build changes, and
+      // SvelteKit's _app/version.json moves on a source-only release too. Kit's default is a timestamp.
+      version: { name: buildRevision(webRoot) },
       // A static fallback document, because the app routes on the client (src/routes/+layout.ts) and the
       // Go server hands every unknown path the same document (internal/serve).
       adapter: adapter({
