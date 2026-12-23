@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { CACHE_PREFIX, SHELL, cacheName, fallbackCaches, precachePaths, route, staleCaches } from './shell.ts';
+import {
+  CACHE_PREFIX,
+  SHELL,
+  cacheName,
+  fallbackCaches,
+  precachePaths,
+  route,
+  staleCaches,
+} from './shell.ts';
 
 const worker = readFileSync(new URL('../service-worker/index.ts', import.meta.url), 'utf8');
 
@@ -24,12 +32,17 @@ describe('the precache list', () => {
     const current = cacheName('new');
     const previous = cacheName('previous');
     const oldest = cacheName('oldest');
-    assert.deepEqual(staleCaches([oldest, previous, current, 'another-app-cache'], current), [oldest]);
+    assert.deepEqual(staleCaches([oldest, previous, current, 'another-app-cache'], current), [
+      oldest,
+    ]);
   });
 
   it('serves a miss from the previous shell, never from a foreign cache', () => {
     assert.deepEqual(
-      fallbackCaches(['other-app-cache', cacheName('previous'), cacheName('new')], cacheName('new')),
+      fallbackCaches(
+        ['other-app-cache', cacheName('previous'), cacheName('new')],
+        cacheName('new'),
+      ),
       [cacheName('previous')],
     );
   });
