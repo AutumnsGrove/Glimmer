@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { CACHE_PREFIX, SHELL, cacheName, precachePaths, route, staleCaches } from './shell.ts';
+import { CACHE_PREFIX, SHELL, cacheName, fallbackCaches, precachePaths, route, staleCaches } from './shell.ts';
 
 const worker = readFileSync(new URL('../service-worker/index.ts', import.meta.url), 'utf8');
 
@@ -19,10 +19,19 @@ describe('the precache list', () => {
     assert.notEqual(cacheName('build-a'), cacheName('build-b'));
   });
 
-  it('activation deletes only old shells, leaving anything else in the origin alone', () => {
+  it('activation keeps the previous shell for still-open pages, and drops older ones', () => {
+    // caches.keys() is in creation order, so the last other shell is the previous build's.
     const current = cacheName('new');
-    const old = cacheName('old');
-    assert.deepEqual(staleCaches([current, old, 'another-app-cache'], current), [old]);
+    const previous = cacheName('previous');
+    const oldest = cacheName('oldest');
+    assert.deepEqual(staleCaches([oldest, previous, current, 'another-app-cache'], current), [oldest]);
+  });
+
+  it('serves a miss from the previous shell, never from a foreign cache', () => {
+    assert.deepEqual(
+      fallbackCaches(['other-app-cache', cacheName('previous'), cacheName('new')], cacheName('new')),
+      [cacheName('previous')],
+    );
   });
 });
 
@@ -67,6 +76,17 @@ describe('the fetch decision', () => {
     }
   });
 
+  it('sends a chunk this build does not list to the previous cache, not the network', () => {
+    // A page still open on the previous build asks for its own hashed chunk, which the new build no longer
+    // lists — answering it with 'network' is what made the kept previous cache unreachable.
+    const oldChunk = '/_app/immutable/chunks/old-build.js';
+    assert.equal(ask(oldChunk), 'previous');
+    assert.equal(ask(oldChunk, { precached: ['/_app/immutable/chunks/new-build.js'] }), 'previous');
+    // Writes and ranges are still never answered from a cache.
+    assert.equal(ask(oldChunk, { method: 'POST' }), 'network');
+    assert.equal(ask(oldChunk, { range: true }), 'network');
+  });
+
   it('leaves everything else to the network, including writes, ranges and the version probe', () => {
     assert.equal(ask('/api/v1/documents', { method: 'POST' }), 'network');
     assert.equal(ask('/favicon.svg', { precached: ['/favicon.svg'], method: 'POST' }), 'network');
@@ -82,5 +102,10 @@ describe('the worker wiring', () => {
     assert.match(worker, /\$app\/manifest/, 'the build lists come from the manifest');
     assert.match(worker, /precachePaths\(/, 'the worker builds its list with the tested helper');
     assert.doesNotMatch(worker, /\.put\(/, 'nothing beyond the precache list may be cached');
+  });
+
+  it('answers a previous chunk from the older cache before the network', () => {
+    assert.match(worker, /decision !== 'previous'/);
+    assert.match(worker, /fallbackCaches\(/);
   });
 });
