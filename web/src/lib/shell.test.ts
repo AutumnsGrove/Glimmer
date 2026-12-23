@@ -31,9 +31,10 @@ describe('the worker wiring', () => {
     assert.doesNotMatch(worker, /\.put\(/, 'nothing beyond the precache list may be cached');
   });
 
-  it('keys the cache by the house digest of app.html and static/', () => {
-    // Without the content digest a release that only touches the shell ships a byte-identical worker.
-    assert.match(viteConfig, /shellRevision\(webRoot\)/);
-    assert.match(viteConfig, /version: \{ name: shellRevision\(webRoot\) \}/);
+  it('keys the cache by the house digest of the build sources', () => {
+    // Without the content digest a release that only touches the shell ships a byte-identical worker, and a
+    // source-only release would leave _app/version.json reporting the old app version.
+    assert.match(viteConfig, /buildRevision\(webRoot\)/);
+    assert.match(viteConfig, /version: \{ name: buildRevision\(webRoot\) \}/);
   });
 });
