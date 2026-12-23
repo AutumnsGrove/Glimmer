@@ -2,91 +2,17 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 
-// The shell-caching worker (docs/STANDARDS.md 5, homelab rule 2.16). One build's own files are precached and
-// served cache-first so an installed launch paints without a network round trip; every data request goes to
-// the network untouched, and nothing but the build's files is ever written to a cache.
-//
-// SvelteKit 3 removed `$service-worker`: the build lists come from `$app/manifest`, the cache version from
-// `$app/env`. The shell is the static fallback `index.html` at `/`, which is in neither list, so it is added
-// by hand in `precachePaths`. The decisions live in `src/lib/shell.ts` where the node tests pin them.
+// The shell-caching worker (docs/STANDARDS.md 5, homelab rule 2.16). All of it is the house package: the
+// precache list, the cache-first fetch decision, the kept previous build, the cache reads that pass
+// `ignoreVary` and the install/activate/fetch wiring live in `@autumnsgrove/shell`. What stays here is the one
+// thing that is Glimmer's own — the kit 3 imports that hand over this build's file lists and its digest
+// (vite.config.ts makes `version` the content digest of app.html and static/, so a release that only touches
+// those still turns the cache over). The shell is the static fallback `index.html` at `/`, which is in neither
+// build list, so the package adds it by hand.
 
-import { self } from '$app/service-worker';
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
-import {
-  SHELL,
-  cacheName,
-  fallbackCaches,
-  precachePaths,
-  route,
-  staleCaches,
-  type Route,
-} from '../lib/shell.ts';
+import { shellWorker } from '@autumnsgrove/shell';
+import { policy } from '../lib/shell.ts';
 
-// Both build lists are relative to the base path. The app is served at the root (no base in vite.config.ts),
-// so an absolute pathname is one leading slash in front.
-const absolute = (path: string) => `/${path.replace(/^\/+/, '')}`;
-
-const CACHE = cacheName(version);
-const PRECACHE = precachePaths(
-  immutable.map((asset) => absolute(asset.path)),
-  assets.map((asset) => absolute(asset.path)),
-);
-const PRECACHED = new Set(PRECACHE);
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    (async () => {
-      const cache = await caches.open(CACHE);
-      await cache.addAll(PRECACHE);
-      // A new build takes over without waiting for every tab to close, so a release replaces the cache on the
-      // next load instead of leaving an installed app on the build before it (homelab trap 23).
-      await self.skipWaiting();
-    })(),
-  );
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    (async () => {
-      const keys = await caches.keys();
-      await Promise.all(staleCaches(keys, CACHE).map((key) => caches.delete(key)));
-    })(),
-  );
-});
-
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-  const decision = route({
-    method: event.request.method,
-    pathname: url.pathname,
-    navigate: event.request.mode === 'navigate',
-    range: event.request.headers.has('range'),
-    precached: PRECACHED,
-  });
-  if (decision === 'network') return;
-  event.respondWith(fromCache(decision, event.request, url.pathname));
-});
-
-// Cache-first for the precache list and the shell. A miss — and every `previous` chunk, which this build's
-// cache does not hold — looks in the previous build's cache before the network. Nothing from the network is
-// ever written into a cache: only the build's own files belong there.
-async function fromCache(
-  decision: Exclude<Route, 'network'>,
-  request: Request,
-  pathname: string,
-): Promise<Response> {
-  const key = decision === 'shell' ? SHELL : pathname;
-  if (decision !== 'previous') {
-    const cache = await caches.open(CACHE);
-    const hit = await cache.match(key);
-    if (hit) return hit;
-  }
-  for (const name of fallbackCaches(await caches.keys(), CACHE)) {
-    const older = await caches.open(name);
-    const old = await older.match(key);
-    if (old) return old;
-  }
-  return fetch(request);
-}
+shellWorker({ ...policy, version, immutable, assets });

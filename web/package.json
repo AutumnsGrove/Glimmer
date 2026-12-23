@@ -18,6 +18,7 @@
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@autumnsgrove/shell": "github:AutumnsGrove/shared-shell#77e19519f74b7459225b3d783c48d8a8be281c8a",
     "@fontsource/asimovian": "^5.3.1",
     "@fontsource/atkinson-hyperlegible": "^5.3.1",
     "@fontsource/lexend": "^5.3.1",

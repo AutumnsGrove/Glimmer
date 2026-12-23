@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@autumnsgrove/shell':
+        specifier: github:AutumnsGrove/shared-shell#77e19519f74b7459225b3d783c48d8a8be281c8a
+        version: https://codeload.github.com/AutumnsGrove/shared-shell/tar.gz/77e19519f74b7459225b3d783c48d8a8be281c8a
       '@fontsource/asimovian':
         specifier: ^5.3.1
         version: 5.3.1
@@ -64,6 +67,10 @@ importers:
         version: 8.4.2(@types/node@26.6.11)
 
 packages:
+
+  '@autumnsgrove/shell@https://codeload.github.com/AutumnsGrove/shared-shell/tar.gz/77e19519f74b7459225b3d783c48d8a8be281c8a':
+    resolution: {tarball: https://codeload.github.com/AutumnsGrove/shared-shell/tar.gz/77e19519f74b7459225b3d783c48d8a8be281c8a}
+    version: 0.1.0
 
   '@cacheable/memory@2.2.0':
     resolution: {integrity: sha512-CTLKqLItRCEixEAewD3/j9DB3/o96gpTPD4eJ1v+DGOlxZRZncRQkGYqqnAGCscYd6RNeXfGeiuCphsPtqyIfQ==}
@@ -1008,6 +1015,8 @@ packages:
     resolution: {integrity: sha512-msJxIvYDYcoNL+PJsu+7qmpDWsYmAxTY+2TNYXXF0hzBzBk0BMecOqDOG/EckUoKCuKwObfbugIl8QpqHDXeFA==}
 
 snapshots:
+
+  '@autumnsgrove/shell@https://codeload.github.com/AutumnsGrove/shared-shell/tar.gz/77e19519f74b7459225b3d783c48d8a8be281c8a': {}
 
   '@cacheable/memory@2.2.0':
     dependencies:
