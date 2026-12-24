@@ -511,8 +511,11 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.5rem var(--gutter);
-    background: linear-gradient(var(--bg) 70%, transparent);
+    /* The installed app paints under the status bar, so a header stuck at 0 would sit behind the clock. It
+       reaches up over the inset body already keeps and pads it back: the same place at rest, clear when stuck. */
+    margin-top: calc(-1 * env(safe-area-inset-top));
+    padding: calc(0.5rem + env(safe-area-inset-top)) var(--gutter) 0.5rem;
+    background: linear-gradient(var(--bg) calc(100% - 1.125rem), transparent);
   }
 
   .back {
