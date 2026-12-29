@@ -22,6 +22,7 @@ import (
 	"github.com/AutumnsGrove/glimmer/internal/fetch"
 	"github.com/AutumnsGrove/glimmer/internal/human"
 	"github.com/AutumnsGrove/glimmer/internal/narrate"
+	"github.com/AutumnsGrove/glimmer/internal/notebook"
 	"github.com/AutumnsGrove/glimmer/internal/serve"
 	"github.com/AutumnsGrove/glimmer/internal/store"
 	"github.com/AutumnsGrove/glimmer/internal/update"
@@ -47,6 +48,7 @@ const (
 	commandSnapshot    = "snapshot"
 	commandDoctor      = "doctor"
 	commandOrigin      = "origin"
+	commandExport      = "export"
 )
 
 // defaultDataDir is where the database and audio live when GLIMMER_DATA_DIR says nothing. The container sets
@@ -70,6 +72,12 @@ type invocation struct {
 	// documents that have none.
 	originID   string
 	originName string
+	// exportOut, exportPush and exportIngest are `glimmer export`'s: where the standalone files go, whether
+	// to also send each note to the notebook's ingest door, and the door's base URL (default
+	// GLIMMER_INGEST_URL, then http://127.0.0.1:8902).
+	exportOut    string
+	exportPush   bool
+	exportIngest string
 }
 
 func main() {
@@ -104,6 +112,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return runDoctor(context.Background(), inv.dataDir, stdout)
 	case commandOrigin:
 		return runOrigin(context.Background(), inv.dataDir, inv.originID, inv.originName, stdout)
+	case commandExport:
+		return runExport(context.Background(), inv, stdout)
 	case commandServe:
 		return serveUntilInterrupted(inv.addr, inv.dataDir, stderr)
 	default:
@@ -132,21 +142,39 @@ func parseInvocation(args []string, stderr io.Writer) (invocation, error) {
 		defaultDir = defaultDataDir
 	}
 	flags.StringVar(&inv.dataDir, "data", defaultDir, "directory holding the database (or GLIMMER_DATA_DIR)")
-	flags.StringVar(&inv.snapshotOut, "out", store.SnapshotName, "file `glimmer snapshot` writes, relative to -data")
+	var outFlag string
+	flags.StringVar(&outFlag, "out", "", "file `glimmer snapshot` writes, or directory `glimmer export` writes to")
 	flags.StringVar(&inv.originID, "id", "", "document to give an origin, for `glimmer origin`")
 	flags.StringVar(&inv.originName, "origin", "", "app name to set on -id, for `glimmer origin`")
+	flags.BoolVar(&inv.exportPush, "push", false, "for `glimmer export`: also send each note to the notebook's ingest door")
+	flags.StringVar(&inv.exportIngest, "ingest", "", "for `glimmer export -push`: the notebook's base URL (default GLIMMER_INGEST_URL or "+notebook.DefaultIngestURL+")")
 	if err := flags.Parse(rest); err != nil {
 		return invocation{}, err
 	}
 	if extra := flags.Args(); len(extra) > 0 {
 		return invocation{}, fmt.Errorf("unexpected argument %q after %s", extra[0], inv.command)
 	}
-	if inv.command == commandSnapshot {
-		out, err := cleanSnapshotOut(inv.snapshotOut)
+	outSet := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "out" {
+			outSet = true
+		}
+	})
+	switch inv.command {
+	case commandSnapshot:
+		if !outSet {
+			outFlag = store.SnapshotName
+		}
+		out, err := cleanSnapshotOut(outFlag)
 		if err != nil {
 			return invocation{}, err
 		}
 		inv.snapshotOut = out
+	case commandExport:
+		if outSet {
+			inv.exportOut = strings.TrimSpace(outFlag)
+		}
+		inv.exportIngest = strings.TrimSpace(inv.exportIngest)
 	}
 	if inv.command == commandOrigin {
 		inv.originID = strings.TrimSpace(inv.originID)
@@ -175,6 +203,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "       glimmer snapshot [-data DIR] [-out FILE]")
 	fmt.Fprintln(w, "       glimmer doctor [-data DIR]")
 	fmt.Fprintln(w, "       glimmer origin [-data DIR] [-id ID -origin NAME]")
+	fmt.Fprintln(w, "       glimmer export [-data DIR] [-out DIR] [-push] [-ingest URL]")
 	fmt.Fprintln(w, "       glimmer version")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "commands:")
@@ -183,6 +212,7 @@ func usage(w io.Writer) {
 	fmt.Fprintln(w, "  snapshot     write a consistent copy of the database to data/backups/pre-update.db, or to -out")
 	fmt.Fprintln(w, "  doctor       report on the data directory, the database, the disk and the config, then exit")
 	fmt.Fprintln(w, "  origin       list documents with no origin, or give one an origin with -id and -origin")
+	fmt.Fprintln(w, "  export       write the library as notebook markdown (-out DIR), send it to the notebook (-push)")
 	fmt.Fprintln(w, "  version      print the build stamp and exit")
 }
 

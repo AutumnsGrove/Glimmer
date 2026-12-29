@@ -140,11 +140,14 @@ GLIMMER_TOKEN_<CONSUMER>=
 GLIMMER_VAULT_URL=
 GLIMMER_VAULT_KEY_ID=
 GLIMMER_VAULT_SECRET=
+GLIMMER_INGEST_TOKEN=
+GLIMMER_INGEST_URL=
 ```
 
 Each slice adds a variable to `docker-compose.yml` in the same commit that first reads it, so the
 container holds exactly what the binary uses. Today that is `GLIMMER_TTS_URL`, `GLIMMER_TTS_KEY`,
-`GLIMMER_OPENROUTER_KEY`, `GLIMMER_TOKEN_HARBOR`, the `GLIMMER_VAULT_*` trio and `GLIMMER_SIGNAL_DIR`:
+`GLIMMER_OPENROUTER_KEY`, `GLIMMER_TOKEN_HARBOR`, the `GLIMMER_VAULT_*` trio, `GLIMMER_INGEST_TOKEN`,
+`GLIMMER_INGEST_URL` and `GLIMMER_SIGNAL_DIR`:
 
 - `GLIMMER_TTS_URL` is the voice boxes in the order they are tried, one address or several separated by
   commas, for example `https://autumns-macbook-air-2.taild95077.ts.net:8880,https://mini.taild95077.ts.net:8880`.
@@ -168,6 +171,11 @@ container holds exactly what the binary uses. Today that is `GLIMMER_TTS_URL`, `
   S3 endpoint (`https://<account id>.r2.cloudflarestorage.com`), and `GLIMMER_VAULT_BUCKET` is optional and
   defaults to `glimmer-backups`. Half a set, or a URL that is not https, is a warning and the fetch stays off,
   so a typo cannot stop the library from opening.
+- `GLIMMER_INGEST_TOKEN` is the token the notebook minted for glimmer (`ink ingest-token mint glimmer`,
+  ink `docs/INGEST.md`, D64). Only `glimmer export -push` reads it, and it is never printed, logged or put in
+  an error. `GLIMMER_INGEST_URL` is the notebook's base URL and defaults to `http://127.0.0.1:8902` (both apps
+  use the host network on the potato). Leaving both blank turns nothing on and breaks nothing: the standalone
+  export needs no network. Revoking is `ink ingest-token revoke glimmer` on the notebook's side.
 - `GLIMMER_SIGNAL_DIR` is the folder shared with the update watcher (`D20`, `D42`). `docker-compose.yml` sets it
   to `/update-signal` and mounts the host's `~/Glimmer/update-signal` there, writable while the rest of the
   container stays read-only. It is not a `.env` secret; leave it alone unless the install moved.

@@ -1521,3 +1521,22 @@ miss (AGENTS.md), and the first answer to a miss is the vault, never a second sy
   with the reason in the log and none of it in the response. The fetch never triggers a synthesis.
 - **Not in this decision.** The working-set cap (evict by `last_played_at`, 8 GiB, never the open document) is
   still to build, and should only evict what the vault can answer for.
+
+**D64 — The notebook export: one markdown note per document, and a push to Inky Letters' ingest door.**
+Settled 2026-12-29 (ink D121, qa round 50). The library's way out is `glimmer export`.
+
+- **One renderer, two destinations.** `internal/notebook` is pure: `Notes` turns each document into
+  `Literature/Glimmer/<slug>.md` in the shared EXPORT.md shape (frontmatter in the fixed key order with
+  `glimmer_author` last; one managed `highlights` section with quotes, notes and `hl` comments; `stale=true`
+  on a moved mark). `glimmer export -out DIR` writes those files and `manifest.json` to a new or empty
+  directory (staged beside it, renamed into place when complete); `glimmer export -push` sends the same note
+  to the notebook's `POST /api/ingest` with `GLIMMER_INGEST_TOKEN`. Colliding titles append the document's
+  short id; the id is the identity.
+- **The token lives in `~/Glimmer/.env`, never in the notebook's.** Minted on the box with
+  `ink ingest-token mint glimmer`; the notebook stores only its SHA-256. `GLIMMER_INGEST_URL` defaults to
+  `http://127.0.0.1:8902` (host network). Neither value is logged or put in an error; `doctor` reports them
+  as present/missing only.
+- **A conflict fails that item and leaves the note alone.** A `409` from the notebook (she edited the marked
+  section since the last send) is printed with its short reason and makes the run exit non-zero; a `401`
+  stops the run; every other item continues. Re-running is idempotent: unchanged sections come back
+  `unchanged`.

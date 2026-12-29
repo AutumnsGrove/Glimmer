@@ -69,6 +69,8 @@ var secretVars = []string{
 	"GLIMMER_TTS_URL",
 	"GLIMMER_TTS_KEY",
 	"GLIMMER_OPENROUTER_KEY",
+	"GLIMMER_INGEST_TOKEN",
+	"GLIMMER_INGEST_URL",
 }
 
 // Run performs every check and returns them in report order. It returns an error only for a failure that
@@ -304,6 +306,10 @@ func checkConfig(env map[string]string) Check {
 			parts = append(parts, name+" missing (optional: no key is sent to the voice boxes)")
 		case !ok && name == "GLIMMER_OPENROUTER_KEY":
 			parts = append(parts, name+" missing (optional: no paid fallback when both voice boxes are asleep)")
+		case !ok && name == "GLIMMER_INGEST_TOKEN":
+			parts = append(parts, name+" missing (optional: `glimmer export -push` cannot reach the notebook)")
+		case !ok && name == "GLIMMER_INGEST_URL":
+			parts = append(parts, name+" missing (optional: `glimmer export -push` uses http://127.0.0.1:8902)")
 		case !ok:
 			parts = append(parts, name+" missing")
 		case strings.TrimSpace(value) == "":
