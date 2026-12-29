@@ -46,6 +46,11 @@ services:
       GLIMMER_VAULT_BUCKET: ${GLIMMER_VAULT_BUCKET:-}
       GLIMMER_VAULT_KEY_ID: ${GLIMMER_VAULT_KEY_ID:-}
       GLIMMER_VAULT_SECRET: ${GLIMMER_VAULT_SECRET:-}
+      # The notebook's ingest token for glimmer (D64; minted with `ink ingest-token mint glimmer` on the
+      # box, ink docs/INGEST.md) and its base URL. Only `glimmer export -push` reads them; empty leaves the
+      # push off. The token lives in ~/Glimmer/.env, is never printed or logged, and never reaches Inky's.
+      GLIMMER_INGEST_TOKEN: ${GLIMMER_INGEST_TOKEN:-}
+      GLIMMER_INGEST_URL: ${GLIMMER_INGEST_URL:-}
       # The folder shared with the host update watcher (D20, D42). Empty means updates are managed on the
       # box and the Settings screen says so; the mount below is the one writable place in a read-only
       # container.
