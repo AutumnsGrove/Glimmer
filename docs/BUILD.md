@@ -64,6 +64,7 @@ internal/ingest/   what was handed to us, into chapters: paste, link, epub, and 
 internal/store/    the only SQLite: open, migrations, snapshot (docs/BUILD.md §9)
 internal/doctor/   the report: data, database, disk, config; read-only and offline
 internal/human/    the byte counts a report and a snapshot both print
+internal/notebook/ the notebook export: one markdown note per document, manifest.json, and the ingest push
 internal/serve/    the one HTTP surface: /healthz and the embedded frontend today
 internal/version/  the build stamp, set by -ldflags
 web/               the SvelteKit app; web/embed.go carries the build into the binary
