@@ -104,7 +104,7 @@ func libraryDocs(ctx context.Context, db *store.Store) ([]notebook.Document, err
 			}
 			nd := notebook.Document{
 				ID: doc.ID, Title: doc.Title, Author: doc.Author, SourceKind: doc.SourceKind,
-				SourceRef: doc.SourceRef, Text: doc.Text, CreatedAt: doc.CreatedAt,
+				Text: doc.Text, CreatedAt: doc.CreatedAt,
 			}
 			for _, c := range chapters {
 				nd.Chapters = append(nd.Chapters, notebook.Chapter{Idx: c.Idx, Title: c.Title, Start: c.Start, End: c.End})

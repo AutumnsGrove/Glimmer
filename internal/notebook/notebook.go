@@ -9,6 +9,7 @@ package notebook
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -135,9 +136,8 @@ func metadataFor(doc Document) map[string]any {
 		"deleted":        false,
 		"export_version": ExportVersion,
 	}
-	if ref := strings.TrimSpace(doc.SourceRef); strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") {
-		meta["source_url"] = ref
-	}
+	// no source_url: the library keeps the fetched page, not the address (D38, #42), so there is never one
+	// to write
 	if author := strings.TrimSpace(doc.Author); author != "" {
 		meta["glimmer_author"] = author
 	}
@@ -352,18 +352,65 @@ func writeMarks(b *strings.Builder, text string, list []Annotation) {
 		if quoteAt(text, an.Start, an.End) != an.Quote {
 			stale = " stale=true"
 		}
-		color := strings.TrimSpace(an.Color)
-		if color == "" {
-			color = "amber"
-		}
-		fmt.Fprintf(b, "<!-- hl id=%s color=%s%s -->\n", an.ID, color, stale)
+		id := markerToken(an.ID, "highlight")
+		color := markerToken(an.Color, "amber")
+		fmt.Fprintf(b, "<!-- hl id=%s color=%s%s -->\n", id, color, stale)
 		if note := strings.TrimSpace(an.Note); note != "" {
 			b.WriteString("\n")
-			b.WriteString(note)
+			b.WriteString(neutraliseMarkers(note))
 			b.WriteString("\n")
 		}
 		b.WriteString("\n")
 	}
+}
+
+var (
+	markerStartRE = regexp.MustCompile(`^<!-- app:[a-z0-9-]+ section=[a-z0-9-]+ -->$`)
+	markerEndRE   = regexp.MustCompile(`^<!-- /app -->$`)
+)
+
+// neutraliseMarkers keeps her own words from closing or opening a managed section: a line that would read as
+// a section marker on its own (surrounding whitespace ignored, the same rule the notebook's ingest parser
+// uses) has its leading "<" written as &lt;, which renders as the same text and can never be a marker. Quotes
+// and chapter headings are already prefixed ("> ", "### "), so only raw paragraphs need it.
+func neutraliseMarkers(text string) string {
+	if !strings.Contains(text, "<!--") {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	changed := false
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if markerStartRE.MatchString(trimmed) || markerEndRE.MatchString(trimmed) {
+			lines[i] = strings.Replace(line, "<", "&lt;", 1)
+			changed = true
+		}
+	}
+	if !changed {
+		return text
+	}
+	return strings.Join(lines, "\n")
+}
+
+// markerToken keeps an id or colour to the plain token the hl comment expects ([A-Za-z0-9_-]), turning
+// anything else into "-" and falling back when nothing is left, so an id can never end the comment early or
+// carry a section marker into the file.
+func markerToken(raw, fallback string) string {
+	var b strings.Builder
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		keep := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+		if keep || c == '-' {
+			b.WriteByte(c)
+			continue
+		}
+		b.WriteByte('-')
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		return fallback
+	}
+	return out
 }
 
 // escapeMarkdownLine keeps a quote line from becoming a heading or a list inside the blockquote it sits in.

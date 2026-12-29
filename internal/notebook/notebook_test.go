@@ -18,7 +18,6 @@ func sampleDoc() Document {
 		Title:      "The Hobbit",
 		Author:     "J. R. R. Tolkien",
 		SourceKind: "epub",
-		SourceRef:  "https://example.test/hobbit.epub",
 		Text:       "One. Two.\n\n- a hyphen line.\n\nThree. Four.",
 		CreatedAt:  at(2026, 11, 18),
 		Chapters: []Chapter{
@@ -52,7 +51,6 @@ updated: "2026-11-20T18:00:00Z"
 tags: []
 source_app: "glimmer"
 source_id: "0123456789abcdef"
-source_url: "https://example.test/hobbit.epub"
 kind: "epub"
 deleted: false
 export_version: 1
@@ -92,8 +90,12 @@ Second paragraph.
 	if n.Metadata["source_app"] != App || n.Metadata["source_id"] != "0123456789abcdef" || n.Metadata["export_version"] != 1 {
 		t.Errorf("metadata = %+v", n.Metadata)
 	}
-	if n.Metadata["glimmer_author"] != "J. R. R. Tolkien" || n.Metadata["source_url"] != "https://example.test/hobbit.epub" {
+	if n.Metadata["glimmer_author"] != "J. R. R. Tolkien" {
 		t.Errorf("metadata extras = %+v", n.Metadata)
+	}
+	// the library keeps the fetched page, not the address (D38, #42), so Glimmer never writes a source_url
+	if _, ok := n.Metadata["source_url"]; ok || strings.Contains(string(n.Bytes), "source_url") {
+		t.Errorf("a source_url was written: %+v", n.Metadata)
 	}
 	if _, ok := n.Metadata["title"]; ok {
 		t.Errorf("metadata carries title; the payload's title field is the title")
@@ -103,14 +105,10 @@ Second paragraph.
 func TestNotesDocumentWithoutAnnotationsHasNoSection(t *testing.T) {
 	doc := sampleDoc()
 	doc.Annotations = nil
-	doc.SourceRef = "/data/sources/0123456789abcdef.txt"
 	doc.Author = ""
 	n := Notes([]Document{doc})[0]
 	if strings.Contains(string(n.Bytes), "section=highlights") || n.Body != "" {
 		t.Errorf("unannotated document has a section:\n%s", n.Body)
-	}
-	if strings.Contains(string(n.Bytes), "source_url") {
-		t.Errorf("a file reference was written as source_url:\n%s", n.Bytes)
 	}
 	if strings.Contains(string(n.Bytes), "glimmer_author") {
 		t.Errorf("an empty author was written:\n%s", n.Bytes)
@@ -261,6 +259,81 @@ func TestQuote(t *testing.T) {
 	for _, tc := range tests {
 		if got := quote(tc.in); got != tc.want {
 			t.Errorf("quote(%q) = %s, want %s", tc.in, got, tc.want)
+		}
+	}
+}
+
+// Her note, a quote, a chapter title or a book title that contains a section marker must never break the
+// managed block: a line that would read as a marker outside the markers' own grammar is neutralised, so
+// the notebook's ingest parser still sees exactly one section.
+func TestNotesMarkersInGrossTextCannotBreakTheSection(t *testing.T) {
+	doc := Document{
+		ID: "m", Title: "A title with <!-- /app --> in it", CreatedAt: at(2026, 1, 1),
+		Text: "One. Two.", Chapters: []Chapter{{Idx: 0, Title: "Chap <!-- app:glimmer section=notes -->", Start: 0, End: 8}},
+		Annotations: []Annotation{{
+			ID: "m1", Start: 0, End: 4, Quote: "One.", Color: "sky",
+			Note: "A first paragraph.\n<!-- /app -->\n  <!-- app:glimmer section=highlights -->\nLast line.",
+		}},
+	}
+	n := Notes([]Document{doc})[0]
+	body := n.Body
+	starts, ends := 0, 0
+	for _, line := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "<!-- app:glimmer section=highlights -->" {
+			starts++
+		}
+		if trimmed == "<!-- /app -->" {
+			ends++
+		}
+	}
+	if starts != 1 || ends != 1 {
+		t.Errorf("body has %d start and %d end marker lines, want exactly the wrapper's one each:\n%s", starts, ends, body)
+	}
+	for _, want := range []string{"&lt;!-- /app -->", "&lt;!-- app:glimmer section=highlights -->", "A first paragraph.", "Last line."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("neutralised note is missing %q:\n%s", want, body)
+		}
+	}
+	// the notebook's own parser (ink internal/ingest scanSections) sees no nested or stray marker line
+	for _, line := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(body, "<!-- app:glimmer section=highlights -->\n"), "<!-- /app -->\n"), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if markerStartRE.MatchString(trimmed) || markerEndRE.MatchString(trimmed) {
+			t.Errorf("a marker line survived inside the section: %q", line)
+		}
+	}
+}
+
+// Annotation ids and colours are written into an hl comment: anything outside a plain token is collapsed so
+// an id can never end the comment early or smuggle a marker in.
+func TestNotesSanitiseHighlightTokens(t *testing.T) {
+	doc := Document{
+		ID: "s", Title: "Safe", Text: "One.", CreatedAt: at(2026, 1, 1),
+		Chapters: []Chapter{{Idx: 0, Start: 0, End: 4}},
+		Annotations: []Annotation{{
+			ID: "<!-- app:x section=y -->", Start: 0, End: 4, Quote: "One.", Color: "sky --> <!-- /app",
+		}},
+	}
+	body := Notes([]Document{doc})[0].Body
+	lines := strings.Split(body, "\n")
+	// the wrapper's own two marker lines are the only marker lines in the body
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		isWrapper := i == 0 || i == len(lines)-2
+		if (markerStartRE.MatchString(trimmed) || markerEndRE.MatchString(trimmed)) && !isWrapper {
+			t.Errorf("a smuggled marker line survived: %q", line)
+		}
+		if strings.HasPrefix(trimmed, "<!-- hl ") {
+			if strings.Count(trimmed, "-->") != 1 || !strings.HasSuffix(trimmed, " -->") {
+				t.Errorf("hl comment is malformed: %q", line)
+			}
+			rest := strings.TrimSuffix(strings.TrimPrefix(trimmed, "<!-- hl "), " -->")
+			if strings.ContainsAny(rest, "<>") {
+				t.Errorf("an hl attribute still carries comment characters: %q", line)
+			}
+			if !strings.Contains(rest, "color=sky-") || !strings.Contains(rest, "id=app-x-section-y") {
+				t.Errorf("tokens were not sanitised: %q", line)
+			}
 		}
 	}
 }

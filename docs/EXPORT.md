@@ -46,7 +46,6 @@ updated: "2026-11-20T18:00:00Z"
 tags: []
 source_app: "glimmer"
 source_id: "0123456789abcdef"
-source_url: "https://example.test/hobbit.epub"
 kind: "epub"
 deleted: false
 export_version: 1
@@ -55,8 +54,8 @@ glimmer_author: "J. R. R. Tolkien"
 ```
 
 `created` is the document's saved time, `updated` is its newest annotation (or `created` with none);
-`source_url` is written only when the source reference is an `http(s)` URL; `glimmer_author` only when the
-document has an author.
+`glimmer_author` is written only when the document has an author. There is no `source_url`: Glimmer keeps
+the fetched page, not the address it came from (D38, #42), so it has none to write.
 
 **Body:** one managed section, `highlights`, holding every annotation in text order under its chapter
 heading (`### Chapter`, or `### Chapter N` when the chapter has no title):
@@ -77,7 +76,9 @@ Her note on the quote, as the paragraph after it.
 ```
 
 A stale mark (the text moved under its offsets after a reparse) keeps its place with `stale=true`, never
-dropped. A document with no annotations has no section.
+dropped. A document with no annotations has no section. A line in her note that would read as a section
+marker on its own (`<!-- /app -->`, `<!-- app:… section=… -->`) has its `<` written as `&lt;`, so her words
+render the same and can never break the managed block.
 
 ## How a re-send behaves in the notebook
 

@@ -15,6 +15,7 @@ func FuzzNotesInvariants(f *testing.F) {
 	f.Add("", "", "", "", "", "", "id", "")
 	f.Add("Café — \"quotes\"", "- list", "# heading", "note\n\nparagraph", "amber", "id-2", "id-2", "Chapter")
 	f.Add("' single", "> quote", "1. numbered", "tab\there", "rose", "x", strings.Repeat("z", 90), "Long")
+	f.Add("Markers", "One.", "<!-- /app -->", "note\n<!-- /app -->\n<!-- app:glimmer section=highlights -->", "sky", "<!-- app:x section=y -->", "m", "<!-- /app -->")
 	f.Fuzz(func(t *testing.T, title, text, quote, note, color, anID, docID, chapter string) {
 		doc := Document{
 			ID: docID, Title: title, Author: title, SourceKind: "epub", SourceRef: quote,
@@ -51,8 +52,22 @@ func FuzzNotesInvariants(f *testing.F) {
 			}
 		}
 		body := rest[end+len("\n---\n"):]
-		if strings.Count(body, "<!-- app:glimmer section=highlights -->") != 1 || strings.Count(body, "<!-- /app -->") != 1 {
-			t.Fatalf("section markers are not balanced: %q", body)
+		// exactly one wrapper section, and no line inside it may read as a marker on its own
+		starts, ends := 0, 0
+		for _, line := range strings.Split(strings.TrimSuffix(body, "\n"), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "<!-- app:glimmer section=highlights -->" {
+				starts++
+			}
+			if trimmed == "<!-- /app -->" {
+				ends++
+			}
+			if strings.Count(trimmed, "<!-- hl ") == 1 && (strings.Count(trimmed, "-->") != 1 || !strings.HasSuffix(trimmed, " -->")) {
+				t.Fatalf("hl comment is malformed: %q", line)
+			}
+		}
+		if starts != 1 || ends != 1 {
+			t.Fatalf("section markers are not balanced (%d start, %d end): %q", starts, ends, body)
 		}
 		if again := Notes([]Document{doc}); string(again[0].Bytes) != got {
 			t.Fatalf("Notes is not deterministic")

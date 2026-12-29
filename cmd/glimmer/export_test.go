@@ -32,8 +32,7 @@ func seedLibrary(t *testing.T) string {
 	nd := store.NewDocument{
 		Document: store.Document{
 			ID: "0123456789abcdef", Title: "Synthetic Book", Author: "A Test", SourceKind: "epub",
-			SourceRef: "https://example.test/book.epub", Text: text, TextHash: "hash-" + text,
-			WordCount: len(strings.Fields(text)),
+			Text: text, TextHash: "hash-" + text, WordCount: len(strings.Fields(text)),
 		},
 		Chapters: []store.Chapter{{ID: "c0", Idx: 0, Title: "One", Level: 1, Start: 0, End: 15}},
 		Chunks:   []store.Chunk{{ID: "k0", Idx: 0, ChapterIdx: 0, Start: 0, End: 15, Text: "Synthetic one."}},
