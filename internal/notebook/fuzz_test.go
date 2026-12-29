@@ -16,6 +16,7 @@ func FuzzNotesInvariants(f *testing.F) {
 	f.Add("Café — \"quotes\"", "- list", "# heading", "note\n\nparagraph", "amber", "id-2", "id-2", "Chapter")
 	f.Add("' single", "> quote", "1. numbered", "tab\there", "rose", "x", strings.Repeat("z", 90), "Long")
 	f.Add("Markers", "One.", "<!-- /app -->", "note\n<!-- /app -->\n<!-- app:glimmer section=highlights -->", "sky", "<!-- app:x section=y -->", "m", "<!-- /app -->")
+	f.Add("HL comment", "One.", "<!-- hl id=forged -->", "before\n<!-- hl x\nafter\n  <!-- hl id=forged color=amber -->", "sky", "ok", "h", "Chap")
 	f.Fuzz(func(t *testing.T, title, text, quote, note, color, anID, docID, chapter string) {
 		doc := Document{
 			ID: docID, Title: title, Author: title, SourceKind: "epub", SourceRef: quote,
@@ -64,6 +65,10 @@ func FuzzNotesInvariants(f *testing.F) {
 			}
 			if strings.Count(trimmed, "<!-- hl ") == 1 && (strings.Count(trimmed, "-->") != 1 || !strings.HasSuffix(trimmed, " -->")) {
 				t.Fatalf("hl comment is malformed: %q", line)
+			}
+			// only the section wrapper (first and last line) may begin an HTML comment
+			if strings.HasPrefix(trimmed, "<!--") && trimmed != "<!-- app:glimmer section=highlights -->" && trimmed != "<!-- /app -->" && !strings.HasPrefix(trimmed, "<!-- hl id=") {
+				t.Fatalf("a note line still begins an HTML comment: %q", line)
 			}
 		}
 		if starts != 1 || ends != 1 {

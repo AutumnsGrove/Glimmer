@@ -76,9 +76,9 @@ Her note on the quote, as the paragraph after it.
 ```
 
 A stale mark (the text moved under its offsets after a reparse) keeps its place with `stale=true`, never
-dropped. A document with no annotations has no section. A line in her note that would read as a section
-marker on its own (`<!-- /app -->`, `<!-- app:… section=… -->`) has its `<` written as `&lt;`, so her words
-render the same and can never break the managed block.
+dropped. A document with no annotations has no section. A line in her note that begins an HTML comment
+(`<!-- /app -->`, `<!-- app:… section=… -->`, `<!-- hl … -->`) has its `<` written as `&lt;`, so her words
+render the same and can never add a marker, break the managed block or forge a highlight comment.
 
 ## How a re-send behaves in the notebook
 

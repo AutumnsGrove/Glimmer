@@ -295,10 +295,11 @@ func TestNotesMarkersInGrossTextCannotBreakTheSection(t *testing.T) {
 			t.Errorf("neutralised note is missing %q:\n%s", want, body)
 		}
 	}
-	// the notebook's own parser (ink internal/ingest scanSections) sees no nested or stray marker line
+	// the notebook's own parser (ink internal/ingest scanSections) sees no nested or stray marker line, and
+	// no comment of any kind opened by her words
 	for _, line := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(body, "<!-- app:glimmer section=highlights -->\n"), "<!-- /app -->\n"), "\n") {
 		trimmed := strings.TrimSpace(line)
-		if markerStartRE.MatchString(trimmed) || markerEndRE.MatchString(trimmed) {
+		if strings.HasPrefix(trimmed, "<!--") && !strings.HasPrefix(trimmed, "<!-- hl id=") {
 			t.Errorf("a marker line survived inside the section: %q", line)
 		}
 	}
@@ -320,7 +321,7 @@ func TestNotesSanitiseHighlightTokens(t *testing.T) {
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		isWrapper := i == 0 || i == len(lines)-2
-		if (markerStartRE.MatchString(trimmed) || markerEndRE.MatchString(trimmed)) && !isWrapper {
+		if strings.HasPrefix(trimmed, "<!--") && !isWrapper && !strings.HasPrefix(trimmed, "<!-- hl ") {
 			t.Errorf("a smuggled marker line survived: %q", line)
 		}
 		if strings.HasPrefix(trimmed, "<!-- hl ") {
@@ -334,6 +335,43 @@ func TestNotesSanitiseHighlightTokens(t *testing.T) {
 			if !strings.Contains(rest, "color=sky-") || !strings.Contains(rest, "id=app-x-section-y") {
 				t.Errorf("tokens were not sanitised: %q", line)
 			}
+		}
+	}
+}
+
+// A note line that begins an HTML comment of any kind — the hl comment included — is neutralised, so her
+// words can never add highlight markup or a marker line to the managed block.
+func TestNotesHLLikeLinesInNotesAreNeutralised(t *testing.T) {
+	doc := Document{
+		ID: "h", Title: "Safe", Text: "One.", CreatedAt: at(2026, 1, 1),
+		Chapters: []Chapter{{Idx: 0, Start: 0, End: 4}},
+		Annotations: []Annotation{{
+			ID: "h1", Start: 0, End: 4, Quote: "One.", Color: "sky",
+			Note: "before\n<!-- hl x\nafter\n<!-- hl id=forged color=amber -->\n  <!-- hl indented -->",
+		}},
+	}
+	body := Notes([]Document{doc})[0].Body
+	lines := strings.Split(body, "\n")
+	hlLines := 0
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if i == 0 || i == len(lines)-2 {
+			continue // the wrapper's two marker lines
+		}
+		if trimmed == "<!-- hl id=h1 color=sky -->" {
+			hlLines++
+			continue
+		}
+		if strings.HasPrefix(trimmed, "<!--") {
+			t.Errorf("a note line still begins an HTML comment: %q", line)
+		}
+	}
+	if hlLines != 1 {
+		t.Errorf("hl comment lines = %d, want only the one written for the annotation:\n%s", hlLines, body)
+	}
+	for _, want := range []string{"&lt;!-- hl x", "&lt;!-- hl id=forged", "before", "after"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("neutralised note is missing %q:\n%s", want, body)
 		}
 	}
 }

@@ -9,7 +9,6 @@ package notebook
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -364,15 +363,11 @@ func writeMarks(b *strings.Builder, text string, list []Annotation) {
 	}
 }
 
-var (
-	markerStartRE = regexp.MustCompile(`^<!-- app:[a-z0-9-]+ section=[a-z0-9-]+ -->$`)
-	markerEndRE   = regexp.MustCompile(`^<!-- /app -->$`)
-)
-
-// neutraliseMarkers keeps her own words from closing or opening a managed section: a line that would read as
-// a section marker on its own (surrounding whitespace ignored, the same rule the notebook's ingest parser
-// uses) has its leading "<" written as &lt;, which renders as the same text and can never be a marker. Quotes
-// and chapter headings are already prefixed ("> ", "### "), so only raw paragraphs need it.
+// neutraliseMarkers keeps her own words from becoming markup the notebook's parser reads: a line that
+// begins an HTML comment (surrounding whitespace ignored) — a section marker, an hl comment or anything
+// that looks like one — has its leading "<" written as &lt;, which renders as the same text and can never
+// open a comment, a marker or a highlight. Quotes and chapter headings are already prefixed ("> ", "### "),
+// so only raw paragraphs need it.
 func neutraliseMarkers(text string) string {
 	if !strings.Contains(text, "<!--") {
 		return text
@@ -380,8 +375,7 @@ func neutraliseMarkers(text string) string {
 	lines := strings.Split(text, "\n")
 	changed := false
 	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if markerStartRE.MatchString(trimmed) || markerEndRE.MatchString(trimmed) {
+		if strings.HasPrefix(strings.TrimSpace(line), "<!--") {
 			lines[i] = strings.Replace(line, "<", "&lt;", 1)
 			changed = true
 		}
