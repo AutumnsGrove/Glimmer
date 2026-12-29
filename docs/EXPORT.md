@@ -26,7 +26,7 @@ glimmer export -push -ingest https://host:8902       # a notebook somewhere else
 
   ```bash
   cd ~/Glimmer
-  docker compose run --rm --entrypoint /glimmer glimmer export -data /data -push
+  docker compose run --rm --no-deps --entrypoint /app/glimmer glimmer export -data /data -push
   ```
 
 ## One note per document
