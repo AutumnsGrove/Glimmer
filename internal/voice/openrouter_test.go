@@ -119,6 +119,9 @@ func TestSpeakSortsAProviderRefusalIntoTheRequestsFault(t *testing.T) {
 	if !errors.Is(err, ErrRejected) {
 		t.Fatalf("err = %v, want a rejection", err)
 	}
+	if !strings.Contains(err.Error(), "voice not found") {
+		t.Errorf("err = %v, want the provider's own reason", err)
+	}
 }
 
 func TestSpeakDoesNotBlameTheRequestForAnEmptyAccount(t *testing.T) {
