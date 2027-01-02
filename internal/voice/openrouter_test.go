@@ -111,6 +111,19 @@ func TestSpeakRefusesAChapterPastTheModelsReach(t *testing.T) {
 	}
 }
 
+// The provider that serves word timings takes 10,000 characters and no more.
+func TestSpeakDoesNotSendWhatTheProviderWouldRefuse(t *testing.T) {
+	o := openRouter(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Fatal("a request past the provider's limit should never be sent")
+	})
+	_, err := o.Speak(t.Context(), Request{
+		Text: strings.Repeat("a", 10_001), Model: ModelKokoro, Voice: "af_heart",
+	})
+	if !errors.Is(err, ErrRejected) {
+		t.Fatalf("err = %v, want a rejection", err)
+	}
+}
+
 func TestSpeakSortsAProviderRefusalIntoTheRequestsFault(t *testing.T) {
 	o := openRouter(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":{"message":"voice not found"}}`, http.StatusBadRequest)

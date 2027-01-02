@@ -154,7 +154,7 @@ container holds exactly what the binary uses. Today that is `GLIMMER_TTS_URL`, `
   The first that is awake answers; a box that fails three times in a row is skipped for five minutes.
 - `GLIMMER_TTS_KEY` is optional, sent as a bearer token to every box if it is set.
 - `GLIMMER_OPENROUTER_KEY` puts the paid fallback in the chain, after the boxes (D35). It is only asked when no
-  box answers, it records a whole chapter in one request (about three thousand words at a time), and it costs
+  box answers, it records a whole chapter in one request (in parts of up to 9,500 characters), and it costs
   about $0.05 an audio-hour. Unset or empty, it is not in the chain and nothing is ever sent to it. A chapter
   past that size is requested in parts, which the player plays in order, so the limit is per request rather
   than per chapter; a single sentence longer than the budget is refused with a message saying so.

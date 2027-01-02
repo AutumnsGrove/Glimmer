@@ -695,6 +695,9 @@ be stored as shipped parts the player walks through, not as one file. The local 
 it splits internally, and a 1,224-word chapter came back with every offset exact and a timeline ending
 0.3 s before the audio did, at RTF 0.198.
 
+A third ceiling, measured 2027-01-02 and the tightest: only one provider behind OpenRouter, DeepInfra,
+returns word timings for Kokoro, and it refuses more than 10,000 characters with a 400.
+
 **D16 — The default voice is `af_heart`.** Settled 2026-12-08. It is the only voice Kokoro grades **A**
 (`af_bella` is A−, and the model has no A+), it was already cached on the Air, and it is the voice the
 X1 paragraph was rendered in and judged good by ear. The voice is part of a segment's spec, so changing
@@ -1009,8 +1012,8 @@ ninety seconds, because a chapter can be minutes of synthesis and cutting it off
 with nothing to show for it. And an answer that arrived, was billed and cannot be read is a rejection: the job
 fails once with the reason instead of buying the same chapter up to eight times.
 
-*Parts.* A chapter past the model's reach, about three thousand words, is requested in parts of at most twelve
-thousand characters. Each part is its own rendition row (`part`, `parts_total`) with its own file, because
+*Parts.* A chapter past the provider's reach (D15) is requested in parts of at most nine and a half thousand
+characters. Each part is its own rendition row (`part`, `parts_total`) with its own file, because
 nothing VBR can be joined. The timeline carries the parts in order with the word clock continued across them,
 so the player switches source at a boundary and the highlight never jumps. A part already recorded under the
 same plan is never bought again, so a retry after a failed part pays only for the missing ones, and a set that

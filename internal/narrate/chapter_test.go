@@ -3,6 +3,7 @@ package narrate
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -248,7 +249,14 @@ func TestAMisreadPaidAnswerFailsOnceInsteadOfBuyingTheChapterAgain(t *testing.T)
 }
 
 // longText is comfortably more than one paid request: about 21,000 characters of ordinary sentences.
-var longText = strings.Repeat("The curb was wet and the bus was already pulling away. ", 400)
+// Each sentence is numbered, so no two parts hold the same text and so the same audio.
+var longText = func() string {
+	var b strings.Builder
+	for i := range 400 {
+		fmt.Fprintf(&b, "The curb was wet and bus %d was already pulling away. ", i)
+	}
+	return b.String()
+}()
 
 func TestPackSentencesFillsRequestsWithoutSplittingSentences(t *testing.T) {
 	sentences := []chapterSentence{

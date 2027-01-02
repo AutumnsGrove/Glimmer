@@ -25,11 +25,10 @@ type ChapterSpeaker interface {
 // segment's file is addressed by its text, and this one by its sound.
 const RenditionDir = "renditions"
 
-// maxChapterRequest is how much text one paid request may carry. The model reads about three thousand words
-// and its buffered answer has a cap of its own (D15), so a chapter is requested in parts of at most this many
-// characters. It is deliberately below the driver's own ceiling: a part that is refused for size after being
-// sent is a charge with nothing to show for it.
-const maxChapterRequest = 12_000
+// maxChapterRequest is how much text one paid request may carry. The provider that serves word timings
+// refuses more than 10,000 characters (D15), so a chapter is requested in parts of at most this many. It is
+// deliberately below the driver's own ceiling.
+const maxChapterRequest = 9_500
 
 // chapterPart is one sentence's spoken text, where it sits in the request being made, and the chunk it came
 // from.

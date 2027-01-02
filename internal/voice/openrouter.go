@@ -30,10 +30,10 @@ const (
 	// openRouterCost is the measured price of an audio-hour through OpenRouter (PLAN.md, "The chain").
 	openRouterCost = 0.054
 
-	// openRouterMaxInput is the largest chapter, in bytes, worth sending. Kokoro's context is about 4.1k
-	// tokens, near three thousand words, so this refuses locally with a sentence a person can act on rather
-	// than spending a round trip to be told the same thing by a 400.
-	openRouterMaxInput = 15_000
+	// openRouterMaxInput is the largest request, in bytes, worth sending. Word timings are served by one
+	// provider behind OpenRouter, DeepInfra, which refuses more than 10,000 characters with a 400. A byte
+	// count is never smaller than a character count, so this refuses locally and never too late.
+	openRouterMaxInput = 10_000
 
 	// openRouterProbeTimeout is the deadline for the paid entry's health probe. It fetches the speech
 	// catalogue over the internet, 156 KB measured at about half a second, which the chain's 500 ms tailnet
@@ -112,8 +112,8 @@ func (o *OpenRouter) Speak(ctx context.Context, req Request) (Result, error) {
 		return Result{}, fmt.Errorf("%s serves %q, not %q", o.Name(), o.model, req.Model)
 	}
 	if len(req.Text) > openRouterMaxInput {
-		return Result{}, Rejected("%s reads about three thousand words at a time, and this is %d characters; "+
-			"narrate it in smaller chapters or wake a voice box", o.Name(), len(req.Text))
+		return Result{}, Rejected("%s reads %d characters at a time, and this is %d; "+
+			"narrate it in smaller chapters or wake a voice box", o.Name(), openRouterMaxInput, len(req.Text))
 	}
 	body, err := json.Marshal(map[string]any{
 		"model":                   openRouterModel,
