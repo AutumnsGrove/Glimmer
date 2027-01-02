@@ -274,11 +274,19 @@ func boxStatusError(name string, code int, body []byte) error {
 
 func statusErrorFor(name string, code int, body []byte, voiceNotFound bool) error {
 	var detail struct {
-		Detail string `json:"detail"`
+		Detail string `json:"detail"` // a voice box
+		Error  struct {
+			Message string `json:"message"` // OpenRouter
+		} `json:"error"`
 	}
 	msg := http.StatusText(code)
-	if err := json.Unmarshal(body, &detail); err == nil && detail.Detail != "" {
-		msg = detail.Detail
+	if err := json.Unmarshal(body, &detail); err == nil {
+		switch {
+		case detail.Detail != "":
+			msg = detail.Detail
+		case detail.Error.Message != "":
+			msg = detail.Error.Message
+		}
 	}
 	switch code {
 	case http.StatusBadRequest, http.StatusUnprocessableEntity:
